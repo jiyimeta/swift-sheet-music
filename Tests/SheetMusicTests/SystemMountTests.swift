@@ -94,7 +94,7 @@
                         subtype: "hidden", origin: CGPoint(x: m.width / 2, y: 0), halfHeight: 4,
                         measureIndex: nil, role: .explicit,
                     )],
-                    chordNorthByTick: m.chordNorthByTick, dynamicExtents: m.dynamicExtents,
+                    chordNorthByStaff: m.chordNorthByStaff, dynamicExtents: m.dynamicExtents,
                 )
             }
             return LayoutSystem(
@@ -215,7 +215,7 @@
                     width: m.width, elements: m.elements, markers: m.markers, jumps: m.jumps,
                     lineBreak: m.lineBreak, pageBreak: m.pageBreak, tickColumns: m.tickColumns,
                     multiMeasureRest: m.multiMeasureRest, invisibleElements: m.invisibleElements,
-                    chordNorthByTick: m.chordNorthByTick, dynamicExtents: m.dynamicExtents,
+                    chordNorthByStaff: m.chordNorthByStaff, dynamicExtents: m.dynamicExtents,
                 )
             }
             let shifted = LayoutSystem(

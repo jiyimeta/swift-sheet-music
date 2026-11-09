@@ -88,7 +88,7 @@
                 tickColumns: original.tickColumns,
                 multiMeasureRest: original.multiMeasureRest,
                 invisibleElements: original.invisibleElements,
-                chordNorthByTick: original.chordNorthByTick,
+                chordNorthByStaff: original.chordNorthByStaff,
                 dynamicExtents: original.dynamicExtents,
             )
             return LayoutSystem(
@@ -238,7 +238,7 @@
                     tickColumns: m.tickColumns,
                     multiMeasureRest: m.multiMeasureRest,
                     invisibleElements: m.invisibleElements,
-                    chordNorthByTick: m.chordNorthByTick,
+                    chordNorthByStaff: m.chordNorthByStaff,
                     dynamicExtents: m.dynamicExtents,
                 )
             }

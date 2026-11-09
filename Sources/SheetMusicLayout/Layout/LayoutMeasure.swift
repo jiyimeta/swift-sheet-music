@@ -50,13 +50,14 @@ public struct LayoutMeasure: Sendable, Equatable {
     /// at 50 % opacity (MuseScore `#808080` on white). Empty in print
     /// layout. Origins follow the same convention as `elements`.
     public let invisibleElements: [LayoutElement]
-    /// Per-tick minimum (highest) Y of chord noteheads in this measure,
-    /// aggregated across all staves and voices. Y values are system-level
-    /// (Y-down): smaller = higher on screen. Populated by `buildSystem`
-    /// from the placed chord elements so vibrato autoplace can push the
-    /// spanner above high notes. Empty for multi-measure-rest measures
-    /// and measures with no timed chords.
-    public let chordNorthByTick: [Int: CGFloat]
+    /// Per-staff, per-tick minimum (highest) Y of chord noteheads in this measure, across that staff's voices. Y
+    /// values are system-level (Y-down): smaller = higher on screen. Populated by `buildSystem` from each staff's
+    /// placed chord elements so vibrato autoplace can push the spanner above its own staff's high notes. A staff with
+    /// no timed chords here has no entry; empty for multi-measure-rest measures.
+    ///
+    /// Keyed by staff because the one reader must see only its own staff: a map aggregated across every staff lifted
+    /// a vibrato on a lower staff above the system's top staff whenever that staff held the higher note.
+    public let chordNorthByStaff: [StaffAddress: [Int: CGFloat]]
     /// Horizontal ink extent of every dynamic placed in this measure,
     /// tagged with the staff it belongs to and the tick it is anchored
     /// at. Populated by `buildSystem` while the per-staff element
@@ -108,7 +109,7 @@ public struct LayoutMeasure: Sendable, Equatable {
         tickColumns: [Int: CGFloat] = [:],
         multiMeasureRest: Int? = nil,
         invisibleElements: [LayoutElement] = [],
-        chordNorthByTick: [Int: CGFloat] = [:],
+        chordNorthByStaff: [StaffAddress: [Int: CGFloat]] = [:],
         dynamicExtents: [DynamicExtent] = [],
         measureRestsAreBreves: Bool = false,
         measureRepeatRests: [RestID] = [],
@@ -126,7 +127,7 @@ public struct LayoutMeasure: Sendable, Equatable {
         self.tickColumns = tickColumns
         self.multiMeasureRest = multiMeasureRest
         self.invisibleElements = invisibleElements
-        self.chordNorthByTick = chordNorthByTick
+        self.chordNorthByStaff = chordNorthByStaff
         self.dynamicExtents = dynamicExtents
     }
 
@@ -180,7 +181,7 @@ public struct LayoutMeasure: Sendable, Equatable {
     ///   separate SwiftUI overlay recomputed from the `LayoutSystem` on
     ///   every body evaluation — it never reads the layer tree this
     ///   predicate gates.
-    /// - `tickColumns`, `chordNorthByTick`, and `dynamicExtents` are
+    /// - `tickColumns`, `chordNorthByStaff`, and `dynamicExtents` are
     ///   consumed only by `SheetMusicLayout`'s own spanner-anchoring and
     ///   autoplace passes, upstream of this measure; any effect they have
     ///   on what gets drawn is already baked into `elements` by this point.

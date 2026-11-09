@@ -1133,6 +1133,7 @@ extension LayoutEngine {
             var markers: [LayoutElement] = []
             var jumps: [LayoutElement] = []
             var dynamicExtents: [LayoutMeasure.DynamicExtent] = []
+            var chordNorthByStaff: [StaffAddress: [Int: CGFloat]] = [:]
             for staffIdx in shownIndices {
                 // Placement emits positions relative to "staff top
                 // at sp*2" (see `staffMidY` inside
@@ -1160,9 +1161,14 @@ extension LayoutEngine {
                         firstStepBelow: geometry.firstLedgerStepBelow,
                         invisibleNotes: false,
                     )
+                    let translated = withLedgers.map { translate(element: $0, dy: yOffset) }
+                    // Per staff, while the staff each chord belongs to is still known: a vibrato clears its own
+                    // staff's notes only (`LayoutMeasure.chordNorthByStaff`).
+                    let north = buildChordNorthByTick(from: translated, tickColumns: um.tickCols, sp: metrics.sp)
+                    if !north.isEmpty { chordNorthByStaff[addresses[staffIdx]] = north }
                     // Markers and jumps rode the top staff's buffer through autoplace; they leave it here for the
                     // lists the renderers, hit-testing and the bridge read them from.
-                    for element in withLedgers.map({ translate(element: $0, dy: yOffset) }) {
+                    for element in translated {
                         switch element {
                         case .marker: markers.append(element)
                         case .jump: jumps.append(element)
@@ -1249,10 +1255,7 @@ extension LayoutEngine {
                 pageBreak: sourceMeasure?.pageBreak ?? false,
                 tickColumns: um.tickCols,
                 invisibleElements: aggregatedInvisible,
-                chordNorthByTick: buildChordNorthByTick(
-                    from: aggregated, tickColumns: um.tickCols,
-                    sp: metrics.sp,
-                ),
+                chordNorthByStaff: chordNorthByStaff,
                 dynamicExtents: dynamicExtents,
                 measureRestsAreBreves: sharedMeasureDurations.indices.contains(measureIdx)
                     && Self.measureRestBase(in: sharedMeasureDurations[measureIdx]) == .breve,

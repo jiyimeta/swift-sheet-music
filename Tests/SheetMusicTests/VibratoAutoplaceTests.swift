@@ -57,24 +57,21 @@ struct VibratoAutoplaceTests {
         return nil
     }
 
-    // MARK: - chordNorthByTick population
+    // MARK: - chordNorthByStaff population
 
-    @Test("chordNorthByTick is populated for a measure with a chord")
-    func chordNorthByTickPopulated() {
+    @Test("chordNorthByStaff is populated for the staff of a measure with a chord")
+    func chordNorthByStaffPopulated() throws {
         guard #available(macOS 15.0, *) else { return }
         // C6 (MIDI 84) sits well above the treble staff.
         let score = Self.makeScore(notePitch: 84, tpc: 14)
         let doc = LayoutEngine.layout(
             score: score, options: .init(), availableWidth: 800,
         )
-        let measure = doc.systems.first?.measures.first
-        #expect(measure != nil)
-        if let m = measure {
-            // The whole-note chord is at tick 0. The north map
-            // must contain at least that entry.
-            #expect(!m.chordNorthByTick.isEmpty)
-            #expect(m.chordNorthByTick[0] != nil)
-        }
+        let system = try #require(doc.systems.first)
+        let m = try #require(system.measures.first)
+        // The whole-note chord is at tick 0. The staff's north map must contain at least that entry.
+        let north = try #require(m.chordNorthByStaff[system.staffAddresses[0]])
+        #expect(north[0] != nil)
     }
 
     // MARK: - Vibrato anchorY with high note
@@ -152,8 +149,8 @@ struct VibratoAutoplaceTests {
             Issue.record("expected system and measure")
             return
         }
-        guard let noteTop = measure.chordNorthByTick.values.min() else {
-            Issue.record("expected chordNorthByTick to be populated")
+        guard let noteTop = measure.chordNorthByStaff[system.staffAddresses[0]]?.values.min() else {
+            Issue.record("expected chordNorthByStaff to be populated")
             return
         }
         guard let vibratoY = Self.vibratoY(in: system) else {
@@ -185,6 +182,34 @@ struct VibratoAutoplaceTests {
             vibrato anchorY \(vibratoY) should equal clearance formula \
             \(expectedY) (noteTop=\(noteTop), sp=\(sp), halfH=\(halfH))
             """,
+        )
+    }
+
+    /// A vibrato on the LOWER staff of a two-staff system clears that staff's own notes, not the upper staff's: the
+    /// upper staff's C6 used to win the per-tick minimum (the north map was aggregated across every staff), which
+    /// lifted the lower staff's vibrato above the TOP staff — drawn over another part entirely.
+    @Test("A vibrato on the second staff stays on the second staff")
+    func secondStaffVibratoIgnoresUpperStaffNotes() throws {
+        guard #available(macOS 15.0, *) else { return }
+        let upper = Measure(voices: [Voice(elements: [
+            .chord(Chord(duration: .whole, notes: [Note(pitch: 84, tpc: 14)])), // C6, above the upper staff
+        ])])
+        let lowerScore = Self.makeScore(notePitch: 60, tpc: 14) // C4 with the vibrato
+        let lowerStaff = try #require(lowerScore.parts.first?.staves.first)
+        let score = Score(
+            division: 480,
+            parts: [
+                Part(id: "1", instrument: Instrument(id: "x"), staves: [Staff(measures: [upper])]),
+                Part(id: "2", instrument: Instrument(id: "x"), staves: [lowerStaff]),
+            ],
+        )
+        let doc = LayoutEngine.layout(score: score, options: .init(), availableWidth: 800)
+        let system = try #require(doc.systems.first)
+        let vibratoY = try #require(Self.vibratoY(in: system))
+        let defaultY = system.staffOrigins[1].y - system.sp * 1.5
+        #expect(
+            abs(vibratoY - defaultY) < 0.5,
+            "vibrato Y \(vibratoY) should sit at the second staff's default \(defaultY)",
         )
     }
 

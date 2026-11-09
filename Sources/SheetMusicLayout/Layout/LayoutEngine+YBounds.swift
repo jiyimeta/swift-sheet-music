@@ -316,7 +316,7 @@ extension LayoutEngine {
                 .map { translate(element: $0, dy: dy) },
             // Shift chord north Y values by the same dy so vibrato
             // autoplace remains valid after a top-clip correction.
-            chordNorthByTick: measure.chordNorthByTick.mapValues { $0 + dy },
+            chordNorthByStaff: measure.chordNorthByStaff.mapValues { $0.mapValues { $0 + dy } },
             // Dynamic extents are horizontal only — a vertical shift
             // leaves them valid as-is.
             dynamicExtents: measure.dynamicExtents,

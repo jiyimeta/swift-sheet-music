@@ -268,7 +268,7 @@ extension LayoutEngine {
                     metrics: metrics,
                     kind: kind,
                     minNorthY: vibratoMinNorthY(
-                        in: system.measures,
+                        in: system, row: row,
                         localRange: startLocal ... endLocal,
                         startTick: anchor.startTick,
                         endTick: anchor.endTick,
@@ -310,7 +310,7 @@ extension LayoutEngine {
                         metrics: metrics,
                         kind: kind,
                         minNorthY: vibratoMinNorthY(
-                            in: startSystem.measures,
+                            in: startSystem, row: startRow,
                             localRange: startLocal ... startEnd,
                             startTick: anchor.startTick,
                             endTick: 0,
@@ -343,7 +343,7 @@ extension LayoutEngine {
                             metrics: metrics,
                             kind: kind,
                             minNorthY: vibratoMinNorthY(
-                                in: midSystem.measures,
+                                in: midSystem, row: midRow,
                                 localRange: 0 ... midEnd,
                                 startTick: 0,
                                 endTick: 0,
@@ -389,7 +389,7 @@ extension LayoutEngine {
                     metrics: metrics,
                     kind: kind,
                     minNorthY: vibratoMinNorthY(
-                        in: endSystem.measures,
+                        in: endSystem, row: endRow,
                         localRange: 0 ... endLocal,
                         startTick: 0,
                         endTick: anchor.endTick,
@@ -834,20 +834,26 @@ extension LayoutEngine {
             : -metrics.sp * 4
     }
 
-    /// Minimum (highest) notehead Y across all chords in the given
-    /// local measure range, for vibrato autoplace. Returns nil when
-    /// there are no chords in the range (vibrato stays at default Y).
+    /// Minimum (highest) notehead Y across the chords of the staff at `row` in the given local measure range, for
+    /// vibrato autoplace. Returns nil when that staff has no chords in the range (vibrato stays at default Y).
+    ///
+    /// Only the vibrato's OWN staff counts. Reading every staff's notes lifted a vibrato on a lower staff above the
+    /// system's top staff, over another part entirely, whenever the top staff had the higher note at those ticks.
     private static func vibratoMinNorthY(
-        in measures: [LayoutMeasure],
+        in system: LayoutSystem,
+        row: Int,
         localRange: ClosedRange<Int>,
         startTick: Int,
         endTick: Int,
     ) -> CGFloat? {
+        guard system.staffAddresses.indices.contains(row) else { return nil }
+        let staff = system.staffAddresses[row]
+        let measures = system.measures
         var minY: CGFloat?
         for localIdx in localRange {
             guard localIdx < measures.count else { break }
             let m = measures[localIdx]
-            for (tick, northY) in m.chordNorthByTick {
+            for (tick, northY) in m.chordNorthByStaff[staff] ?? [:] {
                 // Start measure: only ticks at or after the spanner start
                 if localIdx == localRange.lowerBound, tick < startTick { continue }
                 // End measure: only ticks before endTick (0 = end-of-measure)
