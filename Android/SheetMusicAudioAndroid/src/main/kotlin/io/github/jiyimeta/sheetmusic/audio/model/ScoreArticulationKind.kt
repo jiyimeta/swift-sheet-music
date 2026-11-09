@@ -28,4 +28,8 @@ sealed class ScoreArticulationKind {
     object DownBow : ScoreArticulationKind()
     object LaissezVibrer : ScoreArticulationKind()
     object ChokeCymbal : ScoreArticulationKind()
+    object VibratoSawtooth : ScoreArticulationKind()
+    object VibratoSawtoothWide : ScoreArticulationKind()
+    object VibratoLargeFaster : ScoreArticulationKind()
+    object VibratoLargeSlowest : ScoreArticulationKind()
 }

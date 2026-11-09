@@ -2830,6 +2830,10 @@ extension LayoutEngine {
         case .downBow: .downBow
         case .laissezVibrer: .laissezVibrer
         case .chokeCymbal: .chokeCymbal
+        case .vibratoSawtooth: .vibratoSawtooth
+        case .vibratoSawtoothWide: .vibratoSawtoothWide
+        case .vibratoLargeFaster: .vibratoLargeFaster
+        case .vibratoLargeSlowest: .vibratoLargeSlowest
         case .unknown: nil
         }
     }
@@ -2853,7 +2857,8 @@ extension LayoutEngine {
         case .staccatissimo, .accent, .marcato, .accentStaccato, .marcatoStaccato, .tenutoStaccato, .tenutoAccent,
              .marcatoTenuto, .staccatissimoStroke, .staccatissimoWedge, .stress, .unstress, .softAccent,
              .softAccentStaccato, .softAccentTenuto, .softAccentTenutoStaccato, .muteOpen, .muteClosed, .harmonic,
-             .upBow, .downBow, .laissezVibrer, .chokeCymbal:
+             .upBow, .downBow, .laissezVibrer, .chokeCymbal, .vibratoSawtooth, .vibratoSawtoothWide,
+             .vibratoLargeFaster, .vibratoLargeSlowest:
             false
         }
     }
@@ -2873,8 +2878,35 @@ extension LayoutEngine {
             true
         case .staccato, .staccatissimo, .tenuto, .accent, .accentStaccato, .tenutoStaccato, .tenutoAccent,
              .staccatissimoStroke, .staccatissimoWedge, .stress, .unstress, .softAccent, .softAccentStaccato,
-             .softAccentTenuto, .softAccentTenutoStaccato, .laissezVibrer:
+             .softAccentTenuto, .softAccentTenutoStaccato, .laissezVibrer,
+             // The one-note vibrato marks are MuseScore's `AnchorGroup::ARTICULATION`, not `OTHER`: they follow the
+             // stem to the notehead side like an accent (MuseScore 4.6 draws them below a stem-up note).
+             .vibratoSawtooth, .vibratoSawtoothWide, .vibratoLargeFaster, .vibratoLargeSlowest:
             false
+        }
+    }
+
+    /// The vertical ink extent, in sp with the font's Y up, of an articulation glyph whose ink STRADDLES its baseline;
+    /// `nil` for the glyphs that rest on it.
+    ///
+    /// Every other articulation glyph is drawn from its baseline outward — an `…Above` glyph's ink sits on the
+    /// baseline, a `…Below` glyph's hangs from it, and the one-form technique marks stand on it — so placement puts
+    /// the baseline at the edge nearest the note. The one-note vibrato marks are segments of SMuFL's wiggle LINES,
+    /// centred on the baseline the line runs along, so the same origin left half of each inside the staff, over the
+    /// notehead. MuseScore places every articulation by its bounding box (`ChordLayout::layoutArticulations`); these
+    /// are the four whose box differs from "rests on the baseline". Bravura `glyphBBoxes` (`bBoxSW.y`, `bBoxNE.y`).
+    static func baselineStraddlingInk(
+        _ kind: LayoutElement.ArticulationKind,
+    ) -> (bottom: CGFloat, top: CGFloat)? {
+        switch kind {
+        case .vibratoSawtooth: (-1.068, 1.06)
+        case .vibratoSawtoothWide: (-1.064, 1.064)
+        case .vibratoLargeFaster, .vibratoLargeSlowest: (-0.508, 1.272)
+        case .staccato, .staccatissimo, .tenuto, .accent, .marcato, .accentStaccato, .marcatoStaccato, .tenutoStaccato,
+             .tenutoAccent, .marcatoTenuto, .staccatissimoStroke, .staccatissimoWedge, .stress, .unstress, .softAccent,
+             .softAccentStaccato, .softAccentTenuto, .softAccentTenutoStaccato, .muteOpen, .muteClosed, .harmonic,
+             .upBow, .downBow, .laissezVibrer, .chokeCymbal:
+            nil
         }
     }
 
@@ -2925,6 +2957,9 @@ extension LayoutEngine {
         let lastStaffLine = 4 - lineGeometry.bottomStep
         var aboveCount = 0
         var belowCount = 0
+        // Room a mark taller than the 1 sp stacking slot takes beyond it, per side (`baselineStraddlingInk`).
+        var aboveExtra: CGFloat = 0
+        var belowExtra: CGFloat = 0
         var result: [LayoutElement] = []
         for art in articulations {
             guard let artKind = renderableArticulationKind(art.kind)
@@ -2941,26 +2976,11 @@ extension LayoutEngine {
                 : (stem == .down)
             let positioned: CGFloat
             if articulationHugsNote(artKind) {
-                // `line` is MuseScore's half-space index from the top staff
-                // line (lines even, spaces odd); higher line == lower.
-                let refY = isAbove
-                    ? (noteYs.min() ?? staffMidY)
-                    : (noteYs.max() ?? staffMidY)
-                let line = Int(((refY - topLineY) * 2 / metrics.sp).rounded())
-                let halfSpaces: Int
-                if isAbove {
-                    halfSpaces = line > 0 ? ((line + 1) & ~1) - 3 : line - 2
-                } else {
-                    halfSpaces = line < lastStaffLine ? (line & ~1) + 3 : line + 2
-                }
-                let reference = topLineY + CGFloat(halfSpaces) * 0.5 * metrics.sp
-                let cp = UInt16(truncatingIfNeeded: ArticulationGlyph.codepoint(
+                positioned = closeToNoteY(
                     kind: artKind, isAbove: isAbove,
-                ))
-                let inkOffset = ArticulationGlyphMetrics.inkCenterOffset(
-                    codepoint: cp,
+                    refY: isAbove ? (noteYs.min() ?? staffMidY) : (noteYs.max() ?? staffMidY),
+                    topLineY: topLineY, lastStaffLine: lastStaffLine, metrics: metrics,
                 )
-                positioned = reference - inkOffset * metrics.sp
             } else if isAbove {
                 let baseY = (noteYs.min() ?? staffMidY) - metrics.sp * 0.5
                 positioned = min(baseY, staffTopY - metrics.sp * 0.5)
@@ -2969,8 +2989,17 @@ extension LayoutEngine {
                 positioned = max(baseY, staffBottomY + metrics.sp * 0.5)
             }
             let stackUnits = isAbove ? aboveCount : belowCount
-            let stackOffset = metrics.sp * CGFloat(stackUnits)
-            let y = positioned + (isAbove ? -stackOffset : stackOffset)
+            let stackOffset = metrics.sp * CGFloat(stackUnits) + (isAbove ? aboveExtra : belowExtra)
+            var y = positioned + (isAbove ? -stackOffset : stackOffset)
+            if let ink = baselineStraddlingInk(artKind) {
+                // `y` is where a resting glyph's baseline — its edge nearest the note — goes; move this glyph's ink
+                // edge nearest the note there instead (Y-down page, Y-up font).
+                y += (isAbove ? ink.bottom : ink.top) * metrics.sp
+                // Taller than the 1 sp slot: the next mark on this side stacks clear of the whole mark, a quarter
+                // space past it.
+                let room = max(0, ink.top - ink.bottom + 0.25 - 1) * metrics.sp
+                if isAbove { aboveExtra += room } else { belowExtra += room }
+            }
             result.append(.articulation(
                 kind: artKind,
                 origin: CGPoint(x: chordX, y: y),
@@ -2980,5 +3009,24 @@ extension LayoutEngine {
             if isAbove { aboveCount += 1 } else { belowCount += 1 }
         }
         return result
+    }
+
+    /// Where a close-to-note glyph (staccato / tenuto) goes, staff-line aware: 1 sp into a space, 1.5 sp when the
+    /// note is on a staff line, and 1 sp once the note reaches the outer staff line or beyond, then shifted by the
+    /// glyph's ink-centre offset so the rendered mark lands exactly there. `refY` is the outermost notehead on the
+    /// mark's side; `lastStaffLine` is the bottom drawn line as a half-space index down from the top line.
+    private static func closeToNoteY(
+        kind: LayoutElement.ArticulationKind, isAbove: Bool, refY: CGFloat, topLineY: CGFloat, lastStaffLine: Int,
+        metrics: StaffMetrics,
+    ) -> CGFloat {
+        // `line` is MuseScore's half-space index from the top staff line (lines even, spaces odd); higher line ==
+        // lower.
+        let line = Int(((refY - topLineY) * 2 / metrics.sp).rounded())
+        let halfSpaces = isAbove
+            ? (line > 0 ? ((line + 1) & ~1) - 3 : line - 2)
+            : (line < lastStaffLine ? (line & ~1) + 3 : line + 2)
+        let reference = topLineY + CGFloat(halfSpaces) * 0.5 * metrics.sp
+        let cp = UInt16(truncatingIfNeeded: ArticulationGlyph.codepoint(kind: kind, isAbove: isAbove))
+        return reference - ArticulationGlyphMetrics.inkCenterOffset(codepoint: cp) * metrics.sp
     }
 }

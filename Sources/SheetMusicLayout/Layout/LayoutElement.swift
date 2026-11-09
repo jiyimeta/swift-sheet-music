@@ -515,6 +515,10 @@ public enum LayoutElement: Sendable, Equatable {
         case downBow
         case laissezVibrer
         case chokeCymbal
+        case vibratoSawtooth
+        case vibratoSawtoothWide
+        case vibratoLargeFaster
+        case vibratoLargeSlowest
     }
 
     public enum TextMarkKind: Sendable, Equatable {

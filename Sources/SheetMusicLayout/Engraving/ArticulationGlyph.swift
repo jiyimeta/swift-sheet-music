@@ -47,6 +47,10 @@ public enum ArticulationGlyph {
         case .downBow: (C.stringsDownBow, C.stringsDownBow)
         case .laissezVibrer: (C.articLaissezVibrerAbove, C.articLaissezVibrerBelow)
         case .chokeCymbal: (C.pictChokeCymbal, C.pictChokeCymbal)
+        case .vibratoSawtooth: (C.wiggleSawtooth, C.wiggleSawtooth)
+        case .vibratoSawtoothWide: (C.wiggleSawtoothWide, C.wiggleSawtoothWide)
+        case .vibratoLargeFaster: (C.wiggleVibratoLargeFaster, C.wiggleVibratoLargeFaster)
+        case .vibratoLargeSlowest: (C.wiggleVibratoLargeSlowest, C.wiggleVibratoLargeSlowest)
         }
     }
 }

@@ -20,6 +20,8 @@ struct LayoutArticulationKindsTests {
         (.softAccentTenutoStaccato, 0xED46, 0xED47), (.muteOpen, 0xE5E7, 0xE5E7), (.muteClosed, 0xE5E5, 0xE5E5),
         (.harmonic, 0xE614, 0xE614), (.upBow, 0xE612, 0xE612), (.downBow, 0xE610, 0xE610),
         (.laissezVibrer, 0xE4BA, 0xE4BB), (.chokeCymbal, 0xE805, 0xE805),
+        (.vibratoSawtooth, 0xEABB, 0xEABB), (.vibratoSawtoothWide, 0xEABC, 0xEABC),
+        (.vibratoLargeFaster, 0xEAE4, 0xEAE4), (.vibratoLargeSlowest, 0xEAE8, 0xEAE8),
     ] as [(ChordArticulation.Kind, UInt32, UInt32)])
     func everyKindIsDrawn(kind: ChordArticulation.Kind, above: UInt32, below: UInt32) throws {
         guard #available(macOS 15.0, iOS 16.0, *) else { return }
@@ -47,6 +49,40 @@ struct LayoutArticulationKindsTests {
         let (art, _) = try #require(LayoutArticulationTests.soleArtAndChord(doc))
         guard case let .articulation(_, _, isAbove, _) = art else { Issue.record("not articulation"); return }
         #expect(isAbove)
+    }
+
+    /// The one-note vibrato marks are MuseScore's `AnchorGroup::ARTICULATION`, so they go to the notehead side like an
+    /// accent — below a stem-up chord, above a stem-down one — and clear the staff rather than hug the note.
+    /// MuseScore 4.6 draws them exactly so (G4 → below, F5 → above).
+    ///
+    /// Judged by the INK, not the origin: these glyphs are line segments whose ink straddles the baseline (Bravura
+    /// `glyphBBoxes`, in sp), unlike an accent's, which rests on it. An origin placed where an accent's goes left half
+    /// the mark inside the staff, over the notehead.
+    @Test("A one-note vibrato mark follows the stem and its ink clears the staff", arguments: [
+        (ChordArticulation.Kind.vibratoSawtooth, -1.068, 1.06), (.vibratoSawtoothWide, -1.064, 1.064),
+        (.vibratoLargeFaster, -0.508, 1.272), (.vibratoLargeSlowest, -0.508, 1.272),
+    ] as [(ChordArticulation.Kind, Double, Double)])
+    func vibratoMarksFollowTheStem(kind: ChordArticulation.Kind, inkBottom: Double, inkTop: Double) throws {
+        guard #available(macOS 15.0, iOS 16.0, *) else { return }
+        for (pitch, tpc, expectAbove) in [(67, 15, false), (77, 13, true)] { // G4 stem up, F5 stem down
+            let doc = LayoutArticulationTests.laidOut(LayoutArticulationTests.score(
+                pitch: pitch, tpc: tpc, articulations: [.init(kind: kind)],
+            ))
+            let (art, _) = try #require(LayoutArticulationTests.soleArtAndChord(doc))
+            guard case let .articulation(_, origin, isAbove, _) = art else { Issue.record("not articulation"); return }
+            #expect(isAbove == expectAbove, "\(kind) on pitch \(pitch)")
+            let sp = doc.metrics.sp
+            let staffOriginY = try #require(doc.systems.first?.staffOrigins.first?.y)
+            let staffMidY = staffOriginY + doc.metrics.staffHeight / 2
+            // Y-down page, Y-up font: the ink spans origin.y − top·sp … origin.y − bottom·sp.
+            if isAbove {
+                let inkLowest = origin.y - sp * .init(inkBottom)
+                #expect(inkLowest <= staffMidY - sp * 2.5 + 0.01, "\(kind) above: ink reaches \(inkLowest)")
+            } else {
+                let inkHighest = origin.y - sp * .init(inkTop)
+                #expect(inkHighest >= staffMidY + sp * 2.5 - 0.01, "\(kind) below: ink reaches \(inkHighest)")
+            }
+        }
     }
 
     /// MuseScore 4 counts only the staccato and tenuto categories as close-to-note (`layoutCloseToNote()`), and the

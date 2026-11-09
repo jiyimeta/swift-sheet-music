@@ -212,6 +212,25 @@ extension ScoreItemIDCodecTests {
         #expect(ScoreArticulationKindWire(from: .chokeCymbal).decoded() == .chokeCymbal)
     }
 
+    /// The four one-note vibrato marks append after the choke (25), at 26 through 29, each a one-byte move of the
+    /// choke's payload, and round-trip.
+    @Test("The one-note vibrato articulation kinds append at 26 through 29 and round-trip", arguments: [
+        (ChordArticulation.Kind.vibratoSawtooth, UInt8(26)), (.vibratoSawtoothWide, 27), (.vibratoLargeFaster, 28),
+        (.vibratoLargeSlowest, 29),
+    ])
+    func vibratoArticulationKindsAppend(kind: ChordArticulation.Kind, ordinal: UInt8) throws {
+        let anchor = VoiceElementID(Self.start)
+        let item = ScoreItemID.element(.articulation(anchor: anchor, kind: kind))
+        let choke = [UInt8](ScoreItemIDCodec.encode(.element(.articulation(anchor: anchor, kind: .chokeCymbal))))
+        let bytes = [UInt8](ScoreItemIDCodec.encode(item))
+        #expect(bytes.count == choke.count)
+        let differing = zip(choke, bytes).filter { $0 != $1 }
+        #expect(differing.count == 1)
+        #expect(differing.first.map { [$0.0, $0.1] } == [25, ordinal])
+        #expect(try ScoreItemIDCodec.decode(Data(bytes)) == item)
+        #expect(ScoreArticulationKindWire(from: kind).decoded() == kind)
+    }
+
     @Test("Outer item choices retain 0 through 5")
     func outerWireDiscriminators() throws {
         let items: [ScoreItemID] = [

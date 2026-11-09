@@ -58,6 +58,18 @@ public struct ChordArticulation: Sendable, Equatable {
         /// palette, but MuseScore reads any SymId name as an articulation subtype, so it opens there as this symbol.
         /// One symbol, no `Above` / `Below` pair.
         case chokeCymbal
+        /// wiggleSawtooth — the one-note sawtooth vibrato mark, from MuseScore's master Articulations palette. The
+        /// same glyph a sawtooth vibrato LINE repeats (`VibratoType.sawtooth`), here as a single mark on one chord.
+        /// This and the three below are one symbol each, with no `Above` / `Below` pair, but MuseScore groups them with
+        /// the articulations (`AnchorGroup::ARTICULATION`), so they sit on the notehead side like an accent rather than
+        /// always above.
+        case vibratoSawtooth
+        /// wiggleSawtoothWide — the wide one-note sawtooth vibrato mark.
+        case vibratoSawtoothWide
+        /// wiggleVibratoLargeFaster — "vibrato large, faster": a wide, fast vibrato on one chord.
+        case vibratoLargeFaster
+        /// wiggleVibratoLargeSlowest — "vibrato large, slowest": a wide, slow vibrato on one chord.
+        case vibratoLargeSlowest
         /// Any subtype outside the in-scope set above. The raw MS4
         /// SymId (e.g. `handbellsMartellato`) is preserved verbatim.
         case unknown(subtype: String)
@@ -67,7 +79,8 @@ public struct ChordArticulation: Sendable, Equatable {
             .staccato, .staccatissimo, .tenuto, .accent, .marcato, .accentStaccato, .marcatoStaccato,
             .tenutoStaccato, .tenutoAccent, .marcatoTenuto, .staccatissimoStroke, .staccatissimoWedge, .stress,
             .unstress, .softAccent, .softAccentStaccato, .softAccentTenuto, .softAccentTenutoStaccato, .muteOpen,
-            .muteClosed, .harmonic, .upBow, .downBow, .laissezVibrer, .chokeCymbal,
+            .muteClosed, .harmonic, .upBow, .downBow, .laissezVibrer, .chokeCymbal, .vibratoSawtooth,
+            .vibratoSawtoothWide, .vibratoLargeFaster, .vibratoLargeSlowest,
         ]
 
         /// The MuseScore SymId base this kind spells, with no `Above` / `Below` anchor suffix — the string the
@@ -104,16 +117,23 @@ public struct ChordArticulation: Sendable, Equatable {
             case .downBow: "stringsDownBow"
             case .laissezVibrer: "articLaissezVibrer"
             case .chokeCymbal: "pictChokeCymbal"
+            case .vibratoSawtooth: "wiggleSawtooth"
+            case .vibratoSawtoothWide: "wiggleSawtoothWide"
+            case .vibratoLargeFaster: "wiggleVibratoLargeFaster"
+            case .vibratoLargeSlowest: "wiggleVibratoLargeSlowest"
             case let .unknown(subtype): subtype
             }
         }
 
         /// Whether MuseScore spells this kind as an `Above` / `Below` pair. The `artic…` SymIds do; the brass mutes,
         /// the harmonic, the bow marks and the choke are one symbol each, written bare, and always sit above the staff
-        /// (MuseScore's `AnchorGroup::OTHER`, anchored `TOP`).
+        /// (MuseScore's `AnchorGroup::OTHER`, anchored `TOP`). The four one-note vibrato marks are written bare too,
+        /// though they follow the stem like an accent (`AnchorGroup::ARTICULATION`).
         public var hasPlacementVariants: Bool {
             switch self {
-            case .muteOpen, .muteClosed, .harmonic, .upBow, .downBow, .chokeCymbal: false
+            case .muteOpen, .muteClosed, .harmonic, .upBow, .downBow, .chokeCymbal, .vibratoSawtooth,
+                 .vibratoSawtoothWide, .vibratoLargeFaster, .vibratoLargeSlowest:
+                false
             default: true
             }
         }
@@ -131,7 +151,8 @@ public struct ChordArticulation: Sendable, Equatable {
                  .softAccentStaccato, .softAccentTenuto, .softAccentTenutoStaccato, .chokeCymbal:
                 true
             case .stress, .unstress, .softAccent, .muteOpen, .muteClosed, .harmonic, .upBow, .downBow,
-                 .laissezVibrer, .unknown:
+                 .laissezVibrer, .vibratoSawtooth, .vibratoSawtoothWide, .vibratoLargeFaster, .vibratoLargeSlowest,
+                 .unknown:
                 false
             }
         }

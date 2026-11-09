@@ -125,6 +125,10 @@ extension LayoutElement.ArticulationKind {
         case .downBow: .downBow
         case .laissezVibrer: .laissezVibrer
         case .chokeCymbal: .chokeCymbal
+        case .vibratoSawtooth: .vibratoSawtooth
+        case .vibratoSawtoothWide: .vibratoSawtoothWide
+        case .vibratoLargeFaster: .vibratoLargeFaster
+        case .vibratoLargeSlowest: .vibratoLargeSlowest
         }
     }
 }

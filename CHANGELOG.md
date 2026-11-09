@@ -7,6 +7,24 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **The four one-note vibrato marks of MuseScore's master Articulations palette** — `ChordArticulation.Kind`
+  `.vibratoSawtooth`, `.vibratoSawtoothWide`, `.vibratoLargeFaster` and `.vibratoLargeSlowest` spell MuseScore's
+  `wiggleSawtooth`, `wiggleSawtoothWide`, `wiggleVibratoLargeFaster` and `wiggleVibratoLargeSlowest`, which used to
+  decode as `.unknown` and draw nothing. Each is one symbol with no `Above` / `Below` pair, written bare. They go to
+  the notehead side like an accent (MuseScore's `AnchorGroup::ARTICULATION`) and clear the staff, placed by their ink:
+  the glyphs are segments of SMuFL's wiggle lines, centred on the baseline rather than resting on it. They play as
+  written. Appended to `Kind.modeled`, `ScoreArticulationKindWire` (ordinals 26–29) and the Kotlin
+  `ScoreArticulationKind`; `LayoutElement.ArticulationKind` gains the same four cases.
+
+### Fixed
+
+- **A vibrato line on any staff but the first is drawn on its own staff.** Vibrato autoplace cleared the highest
+  notehead at each tick across the whole system, so on a lower staff it rose above the system's top staff — over
+  another part — whenever that staff held the higher note. `LayoutMeasure.chordNorthByTick` is replaced by
+  `chordNorthByStaff`, keyed by `StaffAddress`, and a vibrato reads only its own staff.
+
 ## [4.33.0] - 2026-11-09
 
 ### Added

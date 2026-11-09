@@ -76,6 +76,8 @@ extension SMuFLCodepoint {
     public static let wiggleTrillSlowerStill: UInt32 = 0xEAA7
     public static let wiggleTrillSlowest: UInt32 = 0xEAA8
     public static let wiggleVibrato: UInt32 = 0xEAB0
+    public static let wiggleVibratoLargeFaster: UInt32 = 0xEAE4
+    public static let wiggleVibratoLargeSlowest: UInt32 = 0xEAE8
     public static let wiggleVibratoWide: UInt32 = 0xEAB1
     public static let wiggleWavy: UInt32 = 0xEAB5
     public static let wiggleWavyNarrow: UInt32 = 0xEAB4

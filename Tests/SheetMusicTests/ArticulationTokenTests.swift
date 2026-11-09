@@ -21,7 +21,9 @@ struct ArticulationTokenTests {
         (.softAccentTenuto, "articSoftAccentTenuto"), (.softAccentTenutoStaccato, "articSoftAccentTenutoStaccato"),
         (.muteOpen, "brassMuteOpen"), (.muteClosed, "brassMuteClosed"), (.harmonic, "stringsHarmonic"),
         (.upBow, "stringsUpBow"), (.downBow, "stringsDownBow"), (.laissezVibrer, "articLaissezVibrer"),
-        (.chokeCymbal, "pictChokeCymbal"),
+        (.chokeCymbal, "pictChokeCymbal"), (.vibratoSawtooth, "wiggleSawtooth"),
+        (.vibratoSawtoothWide, "wiggleSawtoothWide"), (.vibratoLargeFaster, "wiggleVibratoLargeFaster"),
+        (.vibratoLargeSlowest, "wiggleVibratoLargeSlowest"),
     ]
 
     @Test("each known kind spells its MuseScore SymId base, and reads back", arguments: known)
@@ -54,6 +56,10 @@ struct ArticulationTokenTests {
         ("articLaissezVibrerBelow", ChordArticulation(kind: .laissezVibrer, anchor: .below)),
         ("articAccent", ChordArticulation(kind: .accent, anchor: nil)),
         ("pictChokeCymbal", ChordArticulation(kind: .chokeCymbal, anchor: nil)),
+        ("wiggleSawtooth", ChordArticulation(kind: .vibratoSawtooth, anchor: nil)),
+        ("wiggleSawtoothWide", ChordArticulation(kind: .vibratoSawtoothWide, anchor: nil)),
+        ("wiggleVibratoLargeFaster", ChordArticulation(kind: .vibratoLargeFaster, anchor: nil)),
+        ("wiggleVibratoLargeSlowest", ChordArticulation(kind: .vibratoLargeSlowest, anchor: nil)),
         ("handbellsMartellato", ChordArticulation(kind: .unknown(subtype: "handbellsMartellato"))),
     ])
     func decodeIsUnchanged(subtype: String, expected: ChordArticulation) {
@@ -74,7 +80,10 @@ struct ArticulationTokenTests {
     /// `stringsUpBowAbove`, which MuseScore would not read — so they go out bare whatever the anchor says.
     @Test("a kind with no Above / Below pair writes its token bare")
     func singleFormKindsWriteBare() {
-        let bare: [ChordArticulation.Kind] = [.muteOpen, .muteClosed, .harmonic, .upBow, .downBow, .chokeCymbal]
+        let bare: [ChordArticulation.Kind] = [
+            .muteOpen, .muteClosed, .harmonic, .upBow, .downBow, .chokeCymbal, .vibratoSawtooth, .vibratoSawtoothWide,
+            .vibratoLargeFaster, .vibratoLargeSlowest,
+        ]
         #expect(Self.known.filter { !$0.0.hasPlacementVariants }.map(\.0) == bare)
         for kind in bare {
             #expect(ChordArticulation(kind: kind, anchor: nil).subtypeXML() == kind.mscxToken)
@@ -82,11 +91,34 @@ struct ArticulationTokenTests {
         }
     }
 
-    /// `modeled`'s order feeds the score fingerprint, so a new kind goes last.
-    @Test("the choke is the last modeled kind")
-    func chokeIsAppendedLast() {
-        #expect(ChordArticulation.Kind.modeled.last == .chokeCymbal)
+    /// `modeled`'s order feeds the score fingerprint, so a new kind goes last: the choke, then the four one-note
+    /// vibrato marks after it.
+    @Test("the one-note vibrato marks are appended after the choke")
+    func newKindsAreAppendedLast() {
+        #expect(Array(ChordArticulation.Kind.modeled.suffix(5)) == [
+            .chokeCymbal, .vibratoSawtooth, .vibratoSawtoothWide, .vibratoLargeFaster, .vibratoLargeSlowest,
+        ])
         #expect(ChordArticulation.Kind.chokeCymbal.hasPlacementVariants == false)
+    }
+
+    /// MuseScore writes the one-note vibrato marks as bare SymIds under `<Articulation>` (its master Articulations
+    /// palette), so a file it saved decodes to the kinds and writes back the same bytes.
+    @Test("MuseScore's one-note vibrato marks decode to their kinds and write back byte for byte", arguments: [
+        ("wiggleSawtooth", ChordArticulation.Kind.vibratoSawtooth),
+        ("wiggleSawtoothWide", .vibratoSawtoothWide),
+        ("wiggleVibratoLargeFaster", .vibratoLargeFaster),
+        ("wiggleVibratoLargeSlowest", .vibratoLargeSlowest),
+    ])
+    func vibratoMarksRoundTripThroughMSCX(subtype: String, kind: ChordArticulation.Kind) throws {
+        let fixture = "<Articulation><subtype>\(subtype)</subtype></Articulation>"
+        let root = try XMLTreeParser.parse(Data("""
+        <Chord><durationType>quarter</durationType>\(fixture)<Note><pitch>67</pitch><tpc>15</tpc></Note></Chord>
+        """.utf8))
+        let chord = try Chord.decode(root)
+        #expect(chord.articulations == [ChordArticulation(kind: kind)])
+        let written = try #require(chord.encodeAsChord(eid: .invalid).all("Articulation").first)
+        let original = try #require(root.all("Articulation").first)
+        #expect(XMLTreeSerializer.serialize(written) == XMLTreeSerializer.serialize(original))
     }
 
     /// MuseScore writes the choke as a bare SymId under `<Articulation>` (`TRead::readProperties(Articulation*)` reads

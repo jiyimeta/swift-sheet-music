@@ -314,6 +314,10 @@ public enum ScoreArticulationKindWire {
     case downBow
     case laissezVibrer
     case chokeCymbal
+    case vibratoSawtooth
+    case vibratoSawtoothWide
+    case vibratoLargeFaster
+    case vibratoLargeSlowest
 
     public init(from value: ChordArticulation.Kind) {
         switch value {
@@ -343,6 +347,10 @@ public enum ScoreArticulationKindWire {
         case .downBow: self = .downBow
         case .laissezVibrer: self = .laissezVibrer
         case .chokeCymbal: self = .chokeCymbal
+        case .vibratoSawtooth: self = .vibratoSawtooth
+        case .vibratoSawtoothWide: self = .vibratoSawtoothWide
+        case .vibratoLargeFaster: self = .vibratoLargeFaster
+        case .vibratoLargeSlowest: self = .vibratoLargeSlowest
         }
     }
 
@@ -374,6 +382,10 @@ public enum ScoreArticulationKindWire {
         case .downBow: .downBow
         case .laissezVibrer: .laissezVibrer
         case .chokeCymbal: .chokeCymbal
+        case .vibratoSawtooth: .vibratoSawtooth
+        case .vibratoSawtoothWide: .vibratoSawtoothWide
+        case .vibratoLargeFaster: .vibratoLargeFaster
+        case .vibratoLargeSlowest: .vibratoLargeSlowest
         }
     }
 }
