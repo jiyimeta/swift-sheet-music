@@ -32,6 +32,10 @@ and this project adheres to
 
 ### Fixed
 
+- **A vibrato line keeps its type when saved; so does a trill.** `Spanner.payloadElement` had no branch for either, so
+  the `<subtype>` was never written and all four vibrato types came back `guitarVibrato` (a trill came back as the
+  default `trill`). Both now write `<subtype>` first, and the payload's children nothing models are kept in
+  `payloadMarkup`, as a gradual tempo change's are.
 - **A vibrato line on any staff but the first is drawn on its own staff.** Vibrato autoplace cleared the highest
   notehead at each tick across the whole system, so on a lower staff it rose above the system's top staff — over
   another part — whenever that staff held the higher note. `LayoutMeasure.chordNorthByTick` is replaced by
