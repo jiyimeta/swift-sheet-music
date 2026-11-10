@@ -322,9 +322,12 @@ public struct Spanner: Sendable, Equatable {
     /// C++: `mu::engraving::Vibrato`.
     public struct VibratoPayload: Sendable, Equatable {
         public var type: VibratoType
+        /// User-set width, speed and on/off; `.unset` plays the type's built-in values.
+        public var playback: VibratoPlayback
 
-        public init(type: VibratoType) {
+        public init(type: VibratoType, playback: VibratoPlayback = .unset) {
             self.type = type
+            self.playback = playback
         }
     }
 }

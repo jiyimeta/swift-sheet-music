@@ -85,6 +85,8 @@ public struct ChordLine: Sendable, Equatable {
     /// the chord-level form. Round-trip fidelity: the encoder puts the
     /// element back where it came from.
     public var noteIndex: Int?
+    /// User-set depth and length of the bend; `.unset` plays the kind's built-in values.
+    public var playback: ChordLinePlayback
     /// Base element properties shared with every engravable element.
     public var elementProperties: ElementProperties
 
@@ -103,6 +105,7 @@ public struct ChordLine: Sendable, Equatable {
         lengthY: Double = 0,
         path: [PathElement] = [],
         noteIndex: Int? = nil,
+        playback: ChordLinePlayback = .unset,
     ) {
         self.kind = kind
         self.isStraight = isStraight
@@ -112,6 +115,7 @@ public struct ChordLine: Sendable, Equatable {
         self.lengthY = lengthY
         self.path = path
         self.noteIndex = noteIndex
+        self.playback = playback
         elementProperties = ElementProperties()
     }
 }

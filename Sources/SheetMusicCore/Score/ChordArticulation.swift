@@ -17,9 +17,14 @@ public struct ChordArticulation: Sendable, Equatable {
     /// `Above` / `Below` pair (`Kind.hasPlacementVariants`).
     public var anchor: Anchor?
 
-    public init(kind: Kind, anchor: Anchor? = nil) {
+    /// User-set width, speed and on/off of a one-note vibrato mark (`Kind.vibratoDefaults != nil`); `.unset` plays the
+    /// kind's built-in values. Always `.unset` for every other kind.
+    public var vibratoPlayback: VibratoPlayback
+
+    public init(kind: Kind, anchor: Anchor? = nil, vibratoPlayback: VibratoPlayback = .unset) {
         self.kind = kind
         self.anchor = anchor
+        self.vibratoPlayback = vibratoPlayback
     }
 
     /// Every case but `.unknown` and `.laissezVibrer` is one of MuseScore's Articulations palette entries
