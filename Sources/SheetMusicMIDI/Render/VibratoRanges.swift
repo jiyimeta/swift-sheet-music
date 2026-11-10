@@ -13,6 +13,7 @@ struct VibratoRange: Equatable {
 /// (`compat/midi/compatmidirenderinternal.cpp:1494-1507`): the wave runs over the line's ticks on its voice's channel,
 /// whatever notes or rests sit under it, and stops on the last whole cycle (`collectVibrato` ends at
 /// `offTime − duration % period`, "to make more smooth of the end"); a line shorter than one cycle plays nothing.
+/// A line that sets its own speed is the exception: it plays its whole length (see `collect`).
 enum VibratoRanges {
     static func collect(staff: Staff, voiceIndex: Int, division: Int, tempoMap: ResolvedTempoMap) -> [VibratoRange] {
         var ranges: [VibratoRange] = []
@@ -31,12 +32,25 @@ enum VibratoRanges {
                             startTick: runningTick, startMeasureIndex: measureIndex, spanner: spanner,
                             measures: staff.measures, division: division, tempoMap: tempoMap,
                         )
-                        let wave = VibratoWave.line(spanner.vibrato?.type ?? .guitarVibrato, division: division)
-                        let cycles = wave.periodTicks > 0 ? (endTick - runningTick) / wave.periodTicks : 0
-                        if cycles > 0 {
-                            ranges.append(VibratoRange(
-                                startTick: runningTick, endTick: runningTick + cycles * wave.periodTicks, wave: wave,
-                            ))
+                        let playback = spanner.vibrato?.playback ?? .unset
+                        guard playback.plays else { break }
+                        let wave = VibratoWave.line(
+                            spanner.vibrato?.type ?? .guitarVibrato, playback: playback, division: division,
+                        )
+                        if playback.cyclesPerQuarter != nil {
+                            // A speed the user chose is taken at its word: no cut to whole cycles, and a line shorter
+                            // than one cycle still plays its opening part.
+                            if endTick > runningTick {
+                                ranges.append(VibratoRange(startTick: runningTick, endTick: endTick, wave: wave))
+                            }
+                        } else {
+                            let cycles = wave.periodTicks > 0 ? (endTick - runningTick) / wave.periodTicks : 0
+                            if cycles > 0 {
+                                ranges.append(VibratoRange(
+                                    startTick: runningTick, endTick: runningTick + cycles * wave.periodTicks,
+                                    wave: wave,
+                                ))
+                            }
                         }
                     case let .chord(chord):
                         runningTick += chord.duration.resolved(in: measureDuration).ticks(division: division)

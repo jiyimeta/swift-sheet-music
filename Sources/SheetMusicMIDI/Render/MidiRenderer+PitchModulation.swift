@@ -23,9 +23,11 @@ extension MidiRenderer {
     ) -> [PitchModulation] {
         let end = onset + max(1, span)
         var waves = chord.articulations
-            .compactMap { VibratoWave.articulation($0.kind, division: division) }
+            .compactMap { VibratoWave.articulation($0.kind, playback: $0.vibratoPlayback, division: division) }
             .map { TiedVibrato(wave: $0, anchorTick: onset) }
-        if waves.isEmpty, chord.notes.contains(where: { $0.tieBack != nil }), let tied = tiedVibrato {
+        // A mark of its own that is set not to play still ends the tied wave: the note was told to stop shaking.
+        let hasOwnMark = chord.articulations.contains { $0.kind.vibratoDefaults != nil }
+        if waves.isEmpty, !hasOwnMark, chord.notes.contains(where: { $0.tieBack != nil }), let tied = tiedVibrato {
             waves = [tied]
         }
         tiedVibrato = chord.notes.contains(where: { $0.tieForward != nil }) ? waves.first : nil
@@ -36,7 +38,8 @@ extension MidiRenderer {
         }
         let chordLines = chord.chordLines.filter(\.plays).map {
             PitchModulation(
-                channel: channel, startTick: onset, endTick: end, shape: .envelope(.chordLine($0.kind)),
+                channel: channel, startTick: onset, endTick: end,
+                shape: .envelope(.chordLine($0.kind, playback: $0.playback)),
             )
         }
         return vibratos + chordLines

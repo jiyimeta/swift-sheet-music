@@ -28,7 +28,20 @@ and this project adheres to
   semitones above or below — straight and wavy lines as their curved kind; on every instrument but a drum kit, and from
   the beat rather than MuseScore's 30 % early start. The movements ride on the wheel a portamento or a bend already
   writes and under a microtonal accidental's offset (`PitchModulation`, `PitchModulationPass`). `renderVoice` returns
-  them as a fourth element.
+  them as a fourth element. Those are the per-kind defaults: a mark's own width, speed and `plays` (vibratos) and
+  depth and length (chord lines) override them, and a vibrato line with a set speed is not cut to whole cycles, so even
+  one shorter than a cycle plays its opening part.
+- **Vibrato and chord-line playback values, a second chord line per chord, and three in-place edit intents.**
+  `Spanner.VibratoPayload.playback` and `ChordArticulation.vibratoPlayback` carry `VibratoPlayback` (width, speed,
+  `plays`), `ChordLine.playback` carries `ChordLinePlayback` (depth, length); an absent value means the kind's default
+  (`playbackDefaults`, `vibratoDefaults`), stored clamped and rounded to thousandths, and a score that sets none
+  encodes, fingerprints and renders as before. MSCX reads and writes them as `ssmWidth`, `ssmSpeed`, `ssmPlay`,
+  `ssmDepth` and `ssmLength` children, only when present; the fingerprint takes them as occupants (tags 125–132). A
+  chord can carry an entry line (plop, scoop) and an exit line (fall, doit) at once (`ChordLine.Side`; `SetChordLine`
+  replaces the line of its own side; `ScoreElementID.chordLine(anchor:side:)`, whose wire identity payload changed in
+  place, and `SetChordLineIntentWire.side`). `setVibratoLine`, `setVibratoMark` and `setChordLineShape` change a
+  mark's kind and values in place, keeping its placement and line properties (wire discriminators 97–99, values as
+  fixed-point thousandths).
 
 ### Fixed
 

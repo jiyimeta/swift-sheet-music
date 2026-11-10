@@ -72,53 +72,53 @@ extension VibratoWave {
     /// formula, `amplitude · asin(sin 2πx) · 2/π + low` with `amplitude = high − low`, swings `±amplitude` around
     /// `low`: a guitar vibrato the table calls "up only" goes as far below the note as above it, and the wide sawtooth
     /// dives 150 cents under the note to rise 50 over it. The table's intent is the one played here.
-    static func line(_ type: VibratoType, division: Int) -> VibratoWave {
-        switch type {
-        case .guitarVibrato:
-            VibratoWave(lowCents: 0, highCents: 20, periodTicks: division / 3)
-        case .guitarVibratoWide:
-            VibratoWave(lowCents: 0, highCents: 40, periodTicks: division * 2 / 5)
-        case .sawtooth:
-            VibratoWave(lowCents: -24, highCents: 24, periodTicks: division / 2)
-        case .sawtoothWide:
-            VibratoWave(lowCents: -50, highCents: 50, periodTicks: division / 2)
-        }
+    ///
+    /// A value the mark sets (`playback`) replaces the type's width or speed; unset values give the table's numbers.
+    /// The wave is built here whether or not the mark plays — the caller owns `playback.plays`.
+    static func line(_ type: VibratoType, playback: VibratoPlayback = .unset, division: Int) -> VibratoWave {
+        wave(defaults: type.playbackDefaults, playback: playback, division: division)
     }
 
-    /// The wave a one-note vibrato MARK plays over its chord, `nil` for every other articulation. MuseScore plays none
-    /// of these four; the sawtooth pair plays as the lines of the same name, and the two large ones take the wide
-    /// sawtooth's depth at the speed their names give.
-    static func articulation(_ kind: ChordArticulation.Kind, division: Int) -> VibratoWave? {
-        switch kind {
-        case .vibratoSawtooth:
-            line(.sawtooth, division: division)
-        case .vibratoSawtoothWide:
-            line(.sawtoothWide, division: division)
-        case .vibratoLargeFaster:
-            VibratoWave(lowCents: -50, highCents: 50, periodTicks: division / 4)
-        case .vibratoLargeSlowest:
-            VibratoWave(lowCents: -50, highCents: 50, periodTicks: division)
-        case .staccato, .staccatissimo, .tenuto, .accent, .marcato, .accentStaccato, .marcatoStaccato,
-             .tenutoStaccato, .staccatissimoStroke, .staccatissimoWedge, .stress, .unstress, .softAccent,
-             .softAccentStaccato, .softAccentTenuto, .softAccentTenutoStaccato, .tenutoAccent, .marcatoTenuto,
-             .muteOpen, .muteClosed, .harmonic, .upBow, .downBow, .laissezVibrer, .chokeCymbal, .unknown:
-            nil
-        }
+    /// The wave a one-note vibrato MARK plays over its chord, `nil` for every other articulation and for a mark set
+    /// not to play. MuseScore plays none of these four; the sawtooth pair plays as the lines of the same name, and the
+    /// two large ones take the wide sawtooth's depth at the speed their names give.
+    static func articulation(
+        _ kind: ChordArticulation.Kind, playback: VibratoPlayback = .unset, division: Int,
+    ) -> VibratoWave? {
+        guard let defaults = kind.vibratoDefaults, playback.plays else { return nil }
+        return wave(defaults: defaults, playback: playback, division: division)
+    }
+
+    private static func wave(defaults: VibratoDefaults, playback: VibratoPlayback, division: Int) -> VibratoWave {
+        let (width, speed) = playback.resolved(against: defaults)
+        return VibratoWave(
+            lowCents: defaults.isUpOnly ? 0 : -width,
+            highCents: width,
+            periodTicks: Int((Double(division) / speed).rounded()),
+        )
     }
 }
 
-/// A pitch curve over a note: the offset at 0 %, 10 %, … 100 % of its span, joined by straight lines — the eleven-point
-/// pitch patterns of MuseScore 4's articulation profiles.
+/// A pitch curve over a note: the offset at a few breakpoints of its span (0 … 1), joined by straight lines. Two
+/// breakpoints may share a fraction (a curve that starts at once); the later one wins there.
 struct PitchEnvelope: Equatable {
-    var points: [Double]
+    struct Breakpoint: Equatable {
+        var fraction: Double
+        var cents: Double
+    }
+
+    var breakpoints: [Breakpoint]
 
     func cents(atFraction fraction: Double) -> Double {
-        guard let last = points.last else { return 0 }
-        let position = min(1, max(0, fraction)) * Double(points.count - 1)
-        let index = Int(position.rounded(.down))
-        guard index + 1 < points.count else { return last }
-        let within = position - Double(index)
-        return points[index] + (points[index + 1] - points[index]) * within
+        guard let first = breakpoints.first, let last = breakpoints.last else { return 0 }
+        let position = min(1, max(0, fraction))
+        guard position > first.fraction else { return first.cents }
+        for (lower, upper) in zip(breakpoints, breakpoints.dropFirst()) where position <= upper.fraction {
+            let width = upper.fraction - lower.fraction
+            guard width > 0 else { return upper.cents }
+            return lower.cents + (upper.cents - lower.cents) * (position - lower.fraction) / width
+        }
+        return last.cents
     }
 }
 
@@ -131,16 +131,41 @@ extension PitchEnvelope {
     /// Two differences from MuseScore, both so a note keeps its place: every instrument plays the curve (MuseScore's
     /// keyboard, voice and percussion profiles carry no pattern, so a piano's fall is silent there), and a plop or a
     /// scoop slides in from the beat rather than from 30 % of the note earlier (MuseScore's `timestampOffset: -3000`).
-    static func chordLine(_ kind: ChordLine.Kind) -> PitchEnvelope {
+    ///
+    /// A value the line sets (`playback`) replaces the kind's depth (semitones) or length (share of the note): an exit
+    /// line holds the note and drops over its last `length`, an entry line starts `depth` away and settles in its
+    /// first `length`, through the half and quarter of that offset MuseScore's pattern passes at a third and two
+    /// thirds of the way.
+    static func chordLine(_ kind: ChordLine.Kind, playback: ChordLinePlayback = .unset) -> PitchEnvelope {
+        let (depth, length) = playback.resolved(against: kind.playbackDefaults)
+        let offset = depth * 100
         switch kind {
         case .fall:
-            PitchEnvelope(points: [0, 0, 0, 0, 0, 0, -200, -400, -600, -800, -1000])
+            return exit(offset: -offset, length: length)
         case .doit:
-            PitchEnvelope(points: [0, 0, 0, 0, 0, 0, 200, 400, 600, 800, 1000])
+            return exit(offset: offset, length: length)
         case .plop:
-            PitchEnvelope(points: [400, 200, 100, 0, 0, 0, 0, 0, 0, 0, 0])
+            return entry(offset: offset, length: length)
         case .scoop:
-            PitchEnvelope(points: [-400, -200, -100, 0, 0, 0, 0, 0, 0, 0, 0])
+            return entry(offset: -offset, length: length)
         }
+    }
+
+    private static func exit(offset: Double, length: Double) -> PitchEnvelope {
+        PitchEnvelope(breakpoints: [
+            Breakpoint(fraction: 0, cents: 0),
+            Breakpoint(fraction: 1 - length, cents: 0),
+            Breakpoint(fraction: 1, cents: offset),
+        ])
+    }
+
+    private static func entry(offset: Double, length: Double) -> PitchEnvelope {
+        PitchEnvelope(breakpoints: [
+            Breakpoint(fraction: 0, cents: offset),
+            Breakpoint(fraction: length / 3, cents: offset / 2),
+            Breakpoint(fraction: length * 2 / 3, cents: offset / 4),
+            Breakpoint(fraction: length, cents: 0),
+            Breakpoint(fraction: 1, cents: 0),
+        ])
     }
 }

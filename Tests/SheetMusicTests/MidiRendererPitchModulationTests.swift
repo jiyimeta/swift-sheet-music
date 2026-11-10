@@ -194,6 +194,101 @@ struct MidiRendererPitchModulationTests {
         #expect(bends.isEmpty)
     }
 
+    // MARK: - Values set on a mark
+
+    private static let wholeNote = Fraction(numerator: 1, denominator: 1)
+
+    private static func vibratoLine(
+        _ type: VibratoType, playback: VibratoPlayback, over fraction: Fraction,
+    ) -> VoiceElement {
+        .spanner(Spanner(
+            kind: .vibrato, rawType: "Vibrato", nextFractionsOffset: fraction,
+            vibrato: Spanner.VibratoPayload(type: type, playback: playback),
+        ))
+    }
+
+    @Test("A width set on a line is the peak the wheel reaches")
+    func lineWidthSetsThePeak() throws {
+        let values = try Self.bends(Self.score([
+            Self.vibratoLine(.sawtooth, playback: VibratoPlayback(widthCents: 60), over: Self.wholeNote),
+            .chord(Self.note(.whole)),
+        ])).map(\.value)
+        #expect(values.max() == Self.wheel(cents: 60))
+        #expect(values.min() == Self.wheel(cents: -60))
+    }
+
+    @Test("A speed set on a line moves its first crest: one cycle a quarter peaks at tick 240")
+    func lineSpeedSetsThePeriod() throws {
+        let wave = VibratoWave.line(.guitarVibrato, playback: VibratoPlayback(cyclesPerQuarter: 1), division: 480)
+        #expect(wave.periodTicks == 480)
+        let bends = try Self.bends(Self.score([
+            Self.vibratoLine(.guitarVibrato, playback: VibratoPlayback(cyclesPerQuarter: 1), over: Self.wholeNote),
+            .chord(Self.note(.whole)),
+        ]))
+        #expect(bends.contains { $0.tick == 240 && $0.value == Self.wheel(cents: 20) })
+    }
+
+    @Test("A mark set not to play writes no wheel")
+    func silentMark() throws {
+        var chord = Self.note(.quarter)
+        chord.articulations = [ChordArticulation(
+            kind: .vibratoLargeFaster, vibratoPlayback: VibratoPlayback(plays: false),
+        )]
+        #expect(try Self.bends(Self.score([.chord(chord), .chord(Self.note(.quarter, pitch: 62))])).isEmpty)
+    }
+
+    @Test("A line set not to play writes no wheel")
+    func silentLine() throws {
+        #expect(try Self.bends(Self.score([
+            Self.vibratoLine(.sawtooth, playback: VibratoPlayback(plays: false), over: Self.wholeNote),
+            .chord(Self.note(.whole)),
+        ])).isEmpty)
+    }
+
+    @Test("A line with a set speed is not cut to whole cycles, so a short one still plays")
+    func setSpeedKeepsAShortLine() throws {
+        let slow = VibratoPlayback(cyclesPerQuarter: 0.25)
+        let withSpeed = try Self.bends(Self.score([
+            Self.vibratoLine(.sawtooth, playback: slow, over: Fraction(numerator: 1, denominator: 16)),
+            .chord(Self.note(.whole)),
+        ]))
+        #expect(!withSpeed.isEmpty)
+        let without = try Self.bends(Self.score([
+            Self.vibratoLine(.sawtooth, over: Fraction(numerator: 1, denominator: 16)),
+            .chord(Self.note(.whole)),
+        ]))
+        #expect(without.isEmpty)
+    }
+
+    @Test("A fall's depth sets how far it drops")
+    func fallDepth() throws {
+        var fall = Self.note(.quarter)
+        fall.chordLines = [ChordLine(kind: .fall, playback: ChordLinePlayback(depthSemitones: 5))]
+        let deepest = try #require(Self.bends(Self.score([.chord(fall), .chord(Self.note(.quarter, pitch: 62))]))
+            .map(\.value).min())
+        // The last sample is tick 470, so the deepest value is a little short of −500 (−479).
+        #expect(deepest <= Self.wheel(cents: -450) && deepest >= Self.wheel(cents: -500))
+    }
+
+    @Test("A fall's length sets where it starts: over the whole note it is already down at the middle")
+    func fallLength() throws {
+        var fall = Self.note(.quarter)
+        fall.chordLines = [ChordLine(kind: .fall, playback: ChordLinePlayback(lengthFraction: 1))]
+        let bends = try Self.bends(Self.score([.chord(fall), .chord(Self.note(.quarter, pitch: 62))]))
+        let atMiddle = try #require(bends.first { $0.tick == 240 })
+        #expect(atMiddle.value < Self.center)
+    }
+
+    @Test("An envelope's breakpoints reproduce today's curves when nothing is set")
+    func envelopeBreakpoints() {
+        // 0.3 / 3 is not exactly 0.1 in floating point, so the plop's second breakpoint reads within a hair of 200.
+        #expect(abs(PitchEnvelope.chordLine(.plop).cents(atFraction: 0.1) - 200) < 1e-9)
+        #expect(PitchEnvelope.chordLine(.plop).cents(atFraction: 0.3) == 0)
+        #expect(PitchEnvelope.chordLine(.scoop).cents(atFraction: 0) == -400)
+        let shallowDoit = PitchEnvelope.chordLine(.doit, playback: ChordLinePlayback(depthSemitones: 2))
+        #expect(shallowDoit.cents(atFraction: 1) == 200)
+    }
+
     // MARK: - On top of the notes
 
     /// A vibrato over a portamento: the slide still arrives (+2 semitones at its end) and the wave rides on it.
