@@ -61,6 +61,42 @@ extension FNV1a {
         combine(endGraceIndex)
     }
 
+    /// A vibrato's user-set playback values, BY OCCUPANTS: `.unset` (every value nil, plays) feeds nothing, so each
+    /// committed fingerprint stays put. A line takes tags 125 width, 126 speed, 127 silent; a one-note mark 128, 129,
+    /// 130. The values are normalized before they are stored, so "set to the default" is already `nil` here.
+    mutating func combineOccupied(_ playback: VibratoPlayback, widthTag: Int, speedTag: Int, silentTag: Int) {
+        if let width = playback.widthCents {
+            combine(widthTag)
+            combine(width)
+        }
+        if let speed = playback.cyclesPerQuarter {
+            combine(speedTag)
+            combine(speed)
+        }
+        if !playback.plays { combine(silentTag) }
+    }
+
+    /// A vibrato line's type, then its playback values by occupants (kept here so the Parity file stays in budget).
+    mutating func combine(vibrato: Spanner.VibratoPayload?) {
+        combine(vibrato?.type.rawValue)
+        if let playback = vibrato?.playback {
+            combineOccupied(playback, widthTag: 125, speedTag: 126, silentTag: 127)
+        }
+    }
+
+    /// A chord line's user-set depth (tag 131) and length (132), BY OCCUPANTS. Its on/off switch is
+    /// `ChordLine.plays`, which the chord-line walk already hashes.
+    mutating func combineOccupied(_ playback: ChordLinePlayback) {
+        if let depth = playback.depthSemitones {
+            combine(131)
+            combine(depth)
+        }
+        if let length = playback.lengthFraction {
+            combine(132)
+            combine(length)
+        }
+    }
+
     /// Chord ornaments (`Chord.ornaments`), BY OCCUPANTS for the same reason
     /// `combineOccupied(_ spanners:tag:)` is: a chord that carries none must
     /// feed no bytes, or every committed replay golden moves.

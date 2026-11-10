@@ -154,6 +154,69 @@ struct ScoreFingerprintTests {
         #expect(score.stableFingerprint != before)
     }
 
+    // MARK: - Playback values of vibratos and chord lines (by occupants)
+
+    private func fingerprint(withVibrato playback: VibratoPlayback) -> Int64 {
+        var score = EditingFixtures.chordAtIndex1()
+        let slot = VoiceElementID(EditingFixtures.restID(element: 1))
+        guard case var .chord(chord) = score[slot] else { Issue.record("expected a chord"); return 0 }
+        chord.spanners.append(Spanner(
+            kind: .vibrato, rawType: "Vibrato",
+            vibrato: Spanner.VibratoPayload(type: .sawtooth, playback: playback),
+        ))
+        score[slot] = .chord(chord)
+        return score.stableFingerprint
+    }
+
+    private func fingerprint(withArticulationPlayback playback: VibratoPlayback) -> Int64 {
+        var score = EditingFixtures.chordAtIndex1()
+        let slot = VoiceElementID(EditingFixtures.restID(element: 1))
+        guard case var .chord(chord) = score[slot] else { Issue.record("expected a chord"); return 0 }
+        chord.articulations.append(ChordArticulation(kind: .vibratoSawtooth, vibratoPlayback: playback))
+        score[slot] = .chord(chord)
+        return score.stableFingerprint
+    }
+
+    private func fingerprint(withChordLinePlayback playback: ChordLinePlayback) -> Int64 {
+        var score = EditingFixtures.chordAtIndex1()
+        let slot = VoiceElementID(EditingFixtures.restID(element: 1))
+        guard case var .chord(chord) = score[slot] else { Issue.record("expected a chord"); return 0 }
+        var line = ChordLine(kind: .fall)
+        line.playback = playback
+        chord.chordLines.append(line)
+        score[slot] = .chord(chord)
+        return score.stableFingerprint
+    }
+
+    @Test("a vibrato line's width, speed and silence each move the fingerprint")
+    func vibratoPlaybackMovesFingerprint() {
+        let unset = fingerprint(withVibrato: .unset)
+        let width = fingerprint(withVibrato: VibratoPlayback(widthCents: 60))
+        let speed = fingerprint(withVibrato: VibratoPlayback(cyclesPerQuarter: 5))
+        let silent = fingerprint(withVibrato: VibratoPlayback(plays: false))
+        #expect(Set([unset, width, speed, silent]).count == 4)
+        #expect(fingerprint(withVibrato: VibratoPlayback(widthCents: 61)) != width)
+        #expect(fingerprint(withVibrato: VibratoPlayback(widthCents: nil, cyclesPerQuarter: nil, plays: true)) == unset)
+    }
+
+    @Test("a vibrato mark's width, speed and silence each move the fingerprint")
+    func articulationVibratoPlaybackMovesFingerprint() {
+        let unset = fingerprint(withArticulationPlayback: .unset)
+        let width = fingerprint(withArticulationPlayback: VibratoPlayback(widthCents: 60))
+        let speed = fingerprint(withArticulationPlayback: VibratoPlayback(cyclesPerQuarter: 5))
+        let silent = fingerprint(withArticulationPlayback: VibratoPlayback(plays: false))
+        #expect(Set([unset, width, speed, silent]).count == 4)
+    }
+
+    @Test("a chord line's depth and length each move the fingerprint")
+    func chordLinePlaybackMovesFingerprint() {
+        let unset = fingerprint(withChordLinePlayback: .unset)
+        let depth = fingerprint(withChordLinePlayback: ChordLinePlayback(depthSemitones: 5))
+        let length = fingerprint(withChordLinePlayback: ChordLinePlayback(lengthFraction: 0.8))
+        #expect(Set([unset, depth, length]).count == 3)
+        #expect(fingerprint(withChordLinePlayback: ChordLinePlayback(depthSemitones: 6)) != depth)
+    }
+
     @Test("stem and beam visibility move the fingerprint")
     func stemAndBeamVisibilityMoveFingerprint() {
         var stemHidden = EditingFixtures.chordAtIndex1()

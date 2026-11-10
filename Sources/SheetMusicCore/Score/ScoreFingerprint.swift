@@ -28,6 +28,9 @@ import SheetMusicFoundation
 ///   `ChordLine.elementProperties` (visibility/color on those attachments, same reasoning as the two bullets
 ///   above), plus `ChordLine.path` (hand-drawn Bezier control points) — all display-only, none of it set by
 ///   any edit command in this package today.
+/// - The playback values ARE covered, by occupants: a vibrato line's width (tag 125), speed (126) and silence (127), a
+///   one-note vibrato mark's (128, 129, 130) and a chord line's `playback.depthSemitones` (131) and `lengthFraction`
+///   (132). A value left at the kind's default is stored as nil and feeds nothing.
 /// - `Measure`'s `startRepeat`, `endRepeatCount`, `measureRepeatCount`, `markers`, `jumps`, `lineBreak`,
 ///   `pageBreak`, `sectionBreak` ARE covered, by occupants — see `ScoreFingerprintHasher+Parity.swift`'s
 ///   `combineFlags(_:)`. `actualLength` and `irregular` were already covered — M3's re-barring writes both — and

@@ -228,14 +228,12 @@ struct FNV1a {
         } else if let index = ChordArticulation.Kind.modeled.firstIndex(of: articulation.kind) {
             combine(index < 7 ? index : index + 1)
         }
-        guard let anchor = articulation.anchor else {
-            combine(-1)
-            return
-        }
-        switch anchor {
+        switch articulation.anchor {
+        case nil: combine(-1)
         case .above: combine(0)
         case .below: combine(1)
         }
+        combineOccupied(articulation.vibratoPlayback, widthTag: 128, speedTag: 129, silentTag: 130)
     }
 
     /// `nil` sentinel matches `combine(_ accidental:)`: `Tremolo.Subtype`'s raw values are `1...4`, never `-1`.
@@ -269,6 +267,7 @@ struct FNV1a {
         combine(chordLine.lengthX)
         combine(chordLine.lengthY)
         combine(chordLine.noteIndex ?? -1)
+        combineOccupied(chordLine.playback)
     }
 
     mutating func combine(_ chord: Chord) {
