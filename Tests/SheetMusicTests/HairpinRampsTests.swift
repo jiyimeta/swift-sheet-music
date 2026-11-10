@@ -334,7 +334,7 @@ struct HairpinRampsCollectTests {
             instrument: instrument(),
             staves: [s],
         )
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0, staff: s, part: part,
             route: MidiRenderer.PartChannelRoute(defaultChannel: 0, defaultPort: 0, switches: []),
             division: division,
@@ -417,7 +417,7 @@ struct HairpinRampsCollectTests {
             makeMeasure([quarter(), quarter(), quarter(), quarter()]),
         ])
         let part = Part(id: "P1", instrument: instrument(), staves: [s])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0, staff: s, part: part,
             route: MidiRenderer.PartChannelRoute(
                 defaultChannel: 0, defaultPort: 0, switches: [],
@@ -452,7 +452,7 @@ struct HairpinRampsCollectTests {
             makeMeasure([quarter(), quarter(), quarter(), quarter()]),
         ])
         let part = Part(id: "P1", instrument: instrument(), staves: [s])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0, staff: s, part: part,
             route: MidiRenderer.PartChannelRoute(
                 defaultChannel: 0, defaultPort: 0, switches: [],
@@ -516,7 +516,7 @@ struct HairpinRampsCollectTests {
             ]),
         ])
         let part = Part(id: "P1", instrument: instrument(), staves: [s])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0, staff: s, part: part,
             route: MidiRenderer.PartChannelRoute(
                 defaultChannel: 0, defaultPort: 0, switches: [],
@@ -615,7 +615,7 @@ struct HairpinCheckpointTests {
             ]),
         ])
         let part = Part(id: "P1", instrument: instrument(), staves: [s])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0, staff: s, part: part,
             route: MidiRenderer.PartChannelRoute(
                 defaultChannel: 0, defaultPort: 0, switches: [],
@@ -663,7 +663,7 @@ struct HairpinCheckpointTests {
             makeMeasure([quarter(), quarter(), quarter(), quarter()]),
         ])
         let part = Part(id: "P1", instrument: instrument(), staves: [s])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0, staff: s, part: part,
             route: MidiRenderer.PartChannelRoute(
                 defaultChannel: 0, defaultPort: 0, switches: [],

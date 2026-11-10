@@ -35,7 +35,7 @@ struct HairpinLinePlaybackTests {
             instrument: Instrument(id: "piano", articulations: []),
             staves: [staff],
         )
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0, staff: staff, part: part,
             route: MidiRenderer.PartChannelRoute(defaultChannel: 0, defaultPort: 0, switches: []),
             division: 480,

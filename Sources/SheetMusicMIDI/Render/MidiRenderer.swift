@@ -139,6 +139,7 @@ public enum MidiRenderer {
                     tempoMap: tempoMap,
                     noteEvents: noteEvents[s],
                     lyricAnchors: staffVoices[s].lyricAnchors,
+                    modulations: staffVoices[s].modulations,
                     fermataCloseEvents: trackIndex == 0 ? projectedFermataClose : [],
                     fermataOpenEvents: trackIndex == 0 ? projectedFermataOpen : [],
                 )
@@ -294,11 +295,12 @@ public enum MidiRenderer {
         }
     }
 
-    /// One staff's voice walks, before their same-pitch overlaps are resolved: every voice's events end to end, and the
-    /// lyric anchors they collected.
+    /// One staff's voice walks, before their same-pitch overlaps are resolved: every voice's events end to end, the
+    /// lyric anchors they collected, and the pitch movements their marks ask of the wheel.
     private struct StaffVoiceEvents {
         var events: [TimedMidiEvent]
         var lyricAnchors: [LyricMidiCodec.Anchor]
+        var modulations: [PitchModulation]
     }
 
     private static func renderVoices(
@@ -318,11 +320,12 @@ public enum MidiRenderer {
     ) throws -> StaffVoiceEvents {
         var voiceEventBuckets: [[TimedMidiEvent]] = []
         var lyricAnchors: [LyricMidiCodec.Anchor] = []
+        var modulations: [PitchModulation] = []
         // What the tempo-writing walk reads to tell what the track plays at a repeat jump (`tempoEvents`).
         let bookends = BookendTempoTrack(close: fermataCloseEvents, open: fermataOpenEvents)
         let voiceCount = staff.measures.map(\.voices.count).max() ?? 0
         for voiceIndex in 0 ..< voiceCount {
-            let (voiceEvents, _, anchors) = try renderVoice(
+            let (voiceEvents, _, anchors, voiceModulations) = try renderVoice(
                 voiceIndex: voiceIndex,
                 staffIndex: staffIndex,
                 staff: staff,
@@ -339,8 +342,11 @@ public enum MidiRenderer {
             )
             voiceEventBuckets.append(voiceEvents)
             lyricAnchors.append(contentsOf: anchors)
+            modulations.append(contentsOf: voiceModulations)
         }
-        return StaffVoiceEvents(events: voiceEventBuckets.flatMap(\.self), lyricAnchors: lyricAnchors)
+        return StaffVoiceEvents(
+            events: voiceEventBuckets.flatMap(\.self), lyricAnchors: lyricAnchors, modulations: modulations,
+        )
     }
 
     /// One staff's track: its header and the part- and score-level events it carries around `noteEvents`, the staff's
@@ -358,6 +364,7 @@ public enum MidiRenderer {
         tempoMap: ResolvedTempoMap,
         noteEvents: [TimedMidiEvent],
         lyricAnchors: [LyricMidiCodec.Anchor],
+        modulations: [PitchModulation],
         fermataCloseEvents: [TimedMidiEvent],
         fermataOpenEvents: [TimedMidiEvent],
     ) -> MidiTrack {
@@ -412,9 +419,14 @@ public enum MidiRenderer {
         let lastEventTick = events.map(\.tick).max() ?? 0
         events.append(TimedMidiEvent(tick: lastEventTick + 1, event: .endOfTrack))
 
-        // Last, once every note-on is in its place: the microtonal offsets the emit annotated become wheel traffic.
+        // Once every event is in its place, the vibratos and chord lines ride on the wheel the emit wrote, sampled
+        // every 10 ticks of a 480-tick quarter (MuseScore's `PitchWheelSpecs.mStep`)…
+        let modulated = PitchModulationPass.apply(
+            sortedByTick(events), modulations: modulations, stepTicks: division / 48,
+        )
+        // …and last, the microtonal offsets the emit annotated become wheel traffic under all of it.
         return MidiTrack(events: MicrotonalPitchWheel.apply(
-            sortedByTick(events), releaseTicks: division / 2, exemptChannels: [drumChannel],
+            modulated, releaseTicks: division / 2, exemptChannels: [drumChannel],
         ))
     }
 

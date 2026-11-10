@@ -18,7 +18,7 @@ struct MidiRendererTieGateTests {
             ),
             staves: [staff],
         )
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0,
             staff: staff,
             part: part,

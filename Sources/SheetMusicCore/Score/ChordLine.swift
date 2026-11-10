@@ -67,10 +67,10 @@ public struct ChordLine: Sendable, Equatable {
     /// `<wavy>` — draw a SMuFL `brass…` wiggle glyph instead of a path.
     /// C++: `ChordLine::isWavy`.
     public var isWavy: Bool
-    /// `<play>` — whether MuseScore's MPE playback model applies the
-    /// matching articulation pattern. Preserved for round-trip only:
-    /// this package's MIDI renderer mirrors MuseScore's *compat* SMF
-    /// export, which ignores `ChordLine` entirely.
+    /// `<play>` — whether the line bends the note in playback. MuseScore's MPE playback model applies the matching
+    /// articulation pattern only when it is set; this package's MIDI renderer plays the same pitch curve under the same
+    /// flag (`PitchEnvelope.chordLine`), although MuseScore's *compat* SMF export, which it otherwise follows, ignores
+    /// `ChordLine` entirely.
     public var plays: Bool
     /// `<lengthX>` — user drag adjustment, spatium units.
     public var lengthX: Double

@@ -14,9 +14,21 @@ and this project adheres to
   `wiggleSawtooth`, `wiggleSawtoothWide`, `wiggleVibratoLargeFaster` and `wiggleVibratoLargeSlowest`, which used to
   decode as `.unknown` and draw nothing. Each is one symbol with no `Above` / `Below` pair, written bare. They go to
   the notehead side like an accent (MuseScore's `AnchorGroup::ARTICULATION`) and clear the staff, placed by their ink:
-  the glyphs are segments of SMuFL's wiggle lines, centred on the baseline rather than resting on it. They play as
-  written. Appended to `Kind.modeled`, `ScoreArticulationKindWire` (ordinals 26–29) and the Kotlin
+  the glyphs are segments of SMuFL's wiggle lines, centred on the baseline rather than resting on it (how they play:
+  the next entry). Appended to `Kind.modeled`, `ScoreArticulationKindWire` (ordinals 26–29) and the Kotlin
   `ScoreArticulationKind`; `LayoutElement.ArticulationKind` gains the same four cases.
+- **Vibratos and chord lines bend the pitch in the rendered MIDI.** A vibrato line plays a triangle wave on its
+  voice's channel over its whole span, cut to whole cycles — MuseScore's compat renderer (`collectVibrato`,
+  `getVibratoParams`): the guitar vibratos `0…+20` / `0…+40` cents, the sawtooths `±24` / `±50`, at a third, two
+  fifths, a half and a half of a beat. One difference: the wave spans the range MuseScore's table declares, where its
+  formula swings twice as wide around the bottom. The four one-note vibrato marks shake their own chord (and the notes
+  a tie carries it into): the sawtooth pair as the lines of that name, the large ones `±50` cents at a quarter and a
+  whole beat. A chord line whose `plays` is set follows MuseScore 4's `Fall` / `Doit` / `Plop` / `Scoop` pitch pattern
+  over its chord — the note held for half its length and then ten semitones down or up, or slid into from four
+  semitones above or below — straight and wavy lines as their curved kind; on every instrument but a drum kit, and from
+  the beat rather than MuseScore's 30 % early start. The movements ride on the wheel a portamento or a bend already
+  writes and under a microtonal accidental's offset (`PitchModulation`, `PitchModulationPass`). `renderVoice` returns
+  them as a fourth element.
 
 ### Fixed
 

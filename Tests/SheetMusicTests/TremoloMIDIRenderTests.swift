@@ -79,7 +79,7 @@ struct TremoloVoiceRenderTests {
         )
         let measure = Measure(voices: [Voice(elements: [.chord(chord)])])
         let staff = Staff(measures: [measure])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0,
             staff: staff,
             part: Self.makePart(staff: staff),
@@ -111,7 +111,7 @@ struct TremoloVoiceRenderTests {
             .chord(start), .chord(follower),
         ])])
         let staff = Staff(measures: [measure])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0,
             staff: staff,
             part: Self.makePart(staff: staff),
@@ -157,7 +157,7 @@ struct TremoloVoiceRenderTests {
             .chord(Chord(duration: .whole, notes: [note])),
         ])])
         let staff = Staff(measures: [measure1, measure2])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0,
             staff: staff,
             part: Self.makePart(staff: staff),
@@ -213,7 +213,7 @@ struct TremoloVoiceRenderTests {
                 duration: .whole, notes: [Note(pitch: 60, tpc: 14)],
             ))])]),
         ])
-        let (events, _, _) = try MidiRenderer.renderVoice(
+        let (events, _, _, _) = try MidiRenderer.renderVoice(
             voiceIndex: 0,
             staff: staff,
             part: Self.makePart(staff: staff),

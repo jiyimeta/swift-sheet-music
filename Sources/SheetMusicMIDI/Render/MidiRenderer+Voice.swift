@@ -13,7 +13,9 @@ extension MidiRenderer {
     /// map as MuseScore's export does (`importexport/midi/internal/midiexport/exportmidi.cpp:177-204`); `bookends`
     /// are that track's fermata bookends, which decide with it whether a jump's target needs its tempo re-stated.
     /// `staffIndex` is `staff`'s place in `part.staves`: the voice plays every dynamic of the part that reaches it.
-    /// `emitsChokes` appends the choke marker at the end of every choked tie chain (`ChokeChains`).
+    /// `emitsChokes` appends the choke marker at the end of every choked tie chain (`ChokeChains`). `modulations` are
+    /// the pitch movements the voice's vibrato lines, vibrato marks and chord lines ask of the wheel, which the track
+    /// sums once every voice is in (`PitchModulationPass`).
     static func renderVoice( // swiftlint:disable:this function_body_length cyclomatic_complexity
         voiceIndex: Int,
         staffIndex: Int = 0,
@@ -28,7 +30,9 @@ extension MidiRenderer {
         emitsTempoEvents: Bool = false,
         bookends: BookendTempoTrack = BookendTempoTrack(),
         emitsChokes: Bool = false,
-    ) throws -> (events: [TimedMidiEvent], endTick: Int, lyricAnchors: [LyricMidiCodec.Anchor]) {
+    ) throws -> (
+        events: [TimedMidiEvent], endTick: Int, lyricAnchors: [LyricMidiCodec.Anchor], modulations: [PitchModulation],
+    ) {
         let measureDurations = staff.measures.effectiveMeasureDurations()
         // Swing reads a beat position out of a tick, so its grid has to be measured from the BAR rather than from
         // the score's tick 0 — see `anacrusisOffsets()` for the pickup that made this a bug rather than a nicety.
@@ -114,6 +118,14 @@ extension MidiRenderer {
         var chokes = ChokeChains(isEmitted: emitsChokes, isDrumset: part.instrument.useDrumset)
         // The capo an open tie chain's head sounded through (`.some(nil)` for none), for the same reason.
         var sustainedCapo: CapoPoint??
+        // The vibrato mark an open tie chain's head carries, for the same reason (`chordModulations`).
+        var tiedVibrato: TiedVibrato?
+        // What the voice asks of the pitch wheel on top of the notes (`PitchModulation`). A drum kit's keys are
+        // instruments, not pitches, so it asks nothing.
+        var modulations: [PitchModulation] = []
+        let vibratoRanges = part.instrument.useDrumset
+            ? []
+            : VibratoRanges.collect(staff: staff, voiceIndex: voiceIndex, division: division, tempoMap: tempoMap)
 
         // The timeline the run being played hears (`DynamicsTimeline.pass(startingAt:carrying:)`): all of it until a
         // repeat or a jump starts a new run.
@@ -193,6 +205,15 @@ extension MidiRenderer {
             var pauseTicksInMeasure = 0
             var currentKey = firstKeySignature(in: staff)?.concertKey ?? 0
             let originalTickDelta = originalMeasureBase[entry.measureIndex] - entry.tickOffset
+            modulations += VibratoRanges.modulations(
+                in: vibratoRanges,
+                barStart: originalMeasureBase[entry.measureIndex],
+                barEnd: entry.measureIndex + 1 < originalMeasureBase.count
+                    ? originalMeasureBase[entry.measureIndex + 1]
+                    : originalScoreEnd,
+                originalTickDelta: originalTickDelta,
+                channel: channel(atOriginalTick:),
+            )
             // Tempo metas come from the resolved tempo map, written once on track 0 / voice 0
             // (`emitsTempoEvents`; MuseScore writes all tempo into the first track, exportmidi.cpp:55).
             // Rehearsal marks still come from the lifted system elements below, at their
@@ -344,6 +365,8 @@ extension MidiRenderer {
                     originalTickDelta: nominalDelta,
                     tieGateDebt: &tieGateDebt,
                     chokes: &chokes,
+                    tiedVibrato: &tiedVibrato,
+                    modulations: &modulations,
                 )
                 if case .breath = element { pauseTicksInMeasure += localTick - tickBeforeElement }
             }
@@ -366,7 +389,7 @@ extension MidiRenderer {
         } else {
             endTick = 0
         }
-        return (events, endTick, lyricAnchors)
+        return (events, endTick, lyricAnchors, modulations)
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -398,6 +421,8 @@ extension MidiRenderer {
         originalTickDelta: Int,
         tieGateDebt: inout [Int: Int],
         chokes: inout ChokeChains,
+        tiedVibrato: inout TiedVibrato?,
+        modulations: inout [PitchModulation],
     ) {
         switch element {
         case let .keySignature(key):
@@ -525,6 +550,16 @@ extension MidiRenderer {
                     : max(1, chordTicks + adjust.lengthDelta),
                 pitchShift: ottavaShift + (capo?.fret ?? 0),
             )
+            if !instrument.useDrumset, chord.notes.contains(where: \.play) {
+                modulations += chordModulations(
+                    chord,
+                    onset: localTick + adjust.onsetShift,
+                    span: adjust == .none ? chordTicks : chordTicks + adjust.lengthDelta,
+                    channel: channel,
+                    division: division,
+                    tiedVibrato: &tiedVibrato,
+                )
+            }
             localTick += chordTicks
         case .fermata:
             // Held-duration is realised by per-staff tempo bookends
