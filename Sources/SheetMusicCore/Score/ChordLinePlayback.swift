@@ -20,7 +20,8 @@ public struct ChordLinePlayback: Sendable, Equatable {
     public static let depthRange: ClosedRange<Double> = 1 ... 12
     public static let lengthRange: ClosedRange<Double> = 0.1 ... 1
 
-    /// Clamps each present value into its range, then drops a value that equals the kind's default (within 1e-9).
+    /// Clamps each present value into its range and onto the thousandths grid, then drops a value that equals the
+    /// kind's default (within 1e-9). `VibratoPlayback.normalize` says why the grid.
     public func normalized(against defaults: ChordLineDefaults) -> ChordLinePlayback {
         ChordLinePlayback(
             depthSemitones: VibratoPlayback.normalize(

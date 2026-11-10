@@ -40,6 +40,24 @@ struct PlaybackValueTests {
             == ChordLinePlayback(depthSemitones: nil, lengthFraction: 1))
     }
 
+    /// The wire carries thousandths, so the model stores nothing finer: a value off that grid lands on it, one that
+    /// rounds to the default becomes the default, and a value no wire field can hold is no value at all.
+    @Test func normalizationQuantizesToTheWiresThousandths() {
+        let saw = VibratoType.sawtooth.playbackDefaults
+        #expect(VibratoPlayback(widthCents: 37.4821).normalized(against: saw).widthCents == 37.482)
+        // 0.0625 is exactly 62.5 thousandths: half away from zero gives 0.063, banker's rounding would give 0.062.
+        #expect(VibratoPlayback(cyclesPerQuarter: 4.0625).normalized(against: saw).cyclesPerQuarter == 4.063)
+        // 24.0004 rounds to 24, a sawtooth's default width, so it is stored as "the default".
+        #expect(VibratoPlayback(widthCents: 24.0004).normalized(against: saw).widthCents == nil)
+        #expect(VibratoPlayback(widthCents: .nan, cyclesPerQuarter: .infinity).normalized(against: saw) == .unset)
+        #expect(VibratoPlayback(widthCents: -.infinity).normalized(against: saw).widthCents == nil)
+
+        let scoop = ChordLine.Kind.scoop.playbackDefaults
+        #expect(ChordLinePlayback(depthSemitones: 6.66666).normalized(against: scoop).depthSemitones == 6.667)
+        #expect(ChordLinePlayback(lengthFraction: 0.3004).normalized(against: scoop).lengthFraction == nil)
+        #expect(ChordLinePlayback(depthSemitones: .nan).normalized(against: scoop) == .unset)
+    }
+
     @Test func resolutionFallsBackToDefaults() {
         let saw = VibratoType.sawtooth.playbackDefaults
         let r = VibratoPlayback(widthCents: 30).resolved(against: saw)

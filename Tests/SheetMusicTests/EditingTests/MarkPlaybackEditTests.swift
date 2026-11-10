@@ -1,4 +1,5 @@
 @testable import SheetMusicCore
+import SheetMusicEditWire
 import Testing
 
 /// Writes that carry vibrato and chord-line playback values, and the three edits that rewrite such a mark in place
@@ -315,6 +316,45 @@ struct MarkPlaybackEditTests {
             #expect(session.score != before)
             #expect(session.undo())
             #expect(session.score == before)
+        }
+    }
+
+    // MARK: - Replicas
+
+    /// A host applies the intent it built and relays the bytes; a peer applies what it decodes. The wire carries
+    /// thousandths, so the two scores agree only if the model never stores a finer value — off-grid values, and one
+    /// that rounds onto the default (24.0004 cents on a sawtooth), included.
+    @Test("an off-grid value written locally equals what a peer stores from the relayed intent")
+    func relayedWriteMatchesLocalWrite() throws {
+        var score = try Self.scoreWithVibratoLine()
+        score[Self.slot(0, 2)] = .chord(Chord(
+            duration: .quarter, notes: [Note(pitch: 60, tpc: 14)],
+            articulations: [ChordArticulation(kind: .vibratoSawtooth)], chordLines: [ChordLine(kind: .fall)],
+        ))
+        // Identified up front: each session would otherwise mint its own identifiers for the chord inserted above, and
+        // the two scores would differ by those alone.
+        var ids = EIDAllocator()
+        score.assignMissingIDs(using: &ids)
+        let intents: [EditIntent] = [
+            .setVibratoLine(
+                at: Self.lineSlot, type: .sawtooth,
+                playback: VibratoPlayback(widthCents: 24.0004, cyclesPerQuarter: 2.71828),
+            ),
+            .setVibratoMark(
+                at: Self.slot(0, 2), from: .vibratoSawtooth, to: .vibratoSawtooth,
+                playback: VibratoPlayback(widthCents: 37.4821),
+            ),
+            .setChordLineShape(
+                at: Self.slot(0, 2), side: .exit, isStraight: false, plays: true,
+                playback: ChordLinePlayback(depthSemitones: 6.66666, lengthFraction: 0.12345),
+            ),
+        ]
+        for intent in intents {
+            let sender = ScoreEditSession(score: score)
+            let peer = ScoreEditSession(score: score)
+            #expect(sender.apply(intent))
+            #expect(try peer.apply(EditIntentCodec.decode(EditIntentCodec.encode(intent))))
+            #expect(sender.score == peer.score)
         }
     }
 }

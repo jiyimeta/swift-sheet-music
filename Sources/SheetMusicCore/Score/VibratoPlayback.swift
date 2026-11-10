@@ -23,8 +23,9 @@ public struct VibratoPlayback: Sendable, Equatable {
     public static let widthRange: ClosedRange<Double> = 5 ... 200
     public static let speedRange: ClosedRange<Double> = 0.25 ... 8
 
-    /// Clamps each present value into its range, then drops a value that equals the kind's default (within 1e-9), so
-    /// that "set to the default" and "never set" are one state.
+    /// Clamps each present value into its range and onto the thousandths grid, then drops a value that equals the
+    /// kind's default (within 1e-9), so that "set to the default" and "never set" are one state. See `normalize` for
+    /// why the grid.
     public func normalized(against defaults: VibratoDefaults) -> VibratoPlayback {
         VibratoPlayback(
             widthCents: Self.normalize(widthCents, range: Self.widthRange, default: defaults.widthCents),
@@ -39,10 +40,21 @@ public struct VibratoPlayback: Sendable, Equatable {
         (widthCents ?? defaults.widthCents, cyclesPerQuarter ?? defaults.cyclesPerQuarter)
     }
 
+    /// One playback value as the model stores it: `nil` for a value that is absent or not finite, otherwise clamped
+    /// into `range`, rounded to the nearest thousandth (half away from zero), and `nil` again when that lands on the
+    /// default.
+    ///
+    /// The rounding is the edit wire's own (`PlaybackWire` in SheetMusicEditWire carries thousandths), done here so the
+    /// model never holds a value the wire cannot carry: a host applying the intent it built and a peer applying the
+    /// bytes relayed to it store the same thing, so their MSCX and fingerprints agree. It runs before the default
+    /// comparison because a value one rounding away from the default (24.0004 cents on a sawtooth) must become the
+    /// default on both sides, not on the peer's alone. A non-finite value has no wire form either — NaN would also
+    /// survive the clamp — so it is dropped rather than stored.
     static func normalize(_ value: Double?, range: ClosedRange<Double>, default def: Double) -> Double? {
-        guard let value else { return nil }
+        guard let value, value.isFinite else { return nil }
         let clamped = min(max(value, range.lowerBound), range.upperBound)
-        return abs(clamped - def) < 1e-9 ? nil : clamped
+        let quantized = (clamped * 1000).rounded(.toNearestOrAwayFromZero) / 1000
+        return abs(quantized - def) < 1e-9 ? nil : quantized
     }
 }
 
