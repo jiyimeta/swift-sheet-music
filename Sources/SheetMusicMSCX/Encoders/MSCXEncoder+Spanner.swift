@@ -137,6 +137,10 @@ extension Spanner {
         guard let subtype else { return nil }
         var children = [XMLTreeNode(name: "subtype", text: subtype)] + leading
         appendPreservedMarkup(payloadMarkup, to: &children, options: options)
+        // The user's playback values are ssm's own children, so they follow everything MuseScore knows about.
+        if kind == .vibrato, let vibrato {
+            children += vibrato.playback.mscxChildren()
+        }
         return XMLTreeNode(name: rawType, children: children + trailing)
     }
 

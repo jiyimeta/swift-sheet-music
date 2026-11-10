@@ -31,6 +31,7 @@ extension Spanner {
         // A vibrato and a trill are not `TextLineBase` line variants here, but the encoder writes their `<subtype>`
         // from the model, so the bag keeps everything but that.
         if kind == .vibrato || kind == .trill { consumed.insert("subtype") }
+        if kind == .vibrato { consumed.formUnion(PlaybackValueCodec.vibratoChildren) }
         guard lineVariantKinds.contains(kind) else { return consumed }
         consumed.formUnion(linePropertyTags.subtracting(unread))
         switch kind {

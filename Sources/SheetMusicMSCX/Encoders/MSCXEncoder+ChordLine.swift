@@ -38,6 +38,7 @@ extension ChordLine {
                 name: "lengthY", text: Self.format(lengthY),
             ))
         }
+        children += playback.mscxChildren()
         children.append(contentsOf: elementProperties.mscxChildren())
         if hasUserPath {
             children.append(XMLTreeNode(

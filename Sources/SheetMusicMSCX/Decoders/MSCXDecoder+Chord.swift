@@ -46,7 +46,7 @@ extension Chord {
             if ChordOrnament.Kind(mscxToken: subtype) != nil {
                 legacyOrnaments.append(ChordOrnament.decode(artNode))
             } else {
-                articulations.append(ChordArticulation.fromSubtypeXML(subtype))
+                articulations.append(PlaybackValueCodec.decodeArticulation(artNode, subtype: subtype))
             }
         }
 

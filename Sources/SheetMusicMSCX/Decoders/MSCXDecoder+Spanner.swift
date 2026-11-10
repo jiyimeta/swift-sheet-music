@@ -92,13 +92,19 @@ extension Spanner {
     private static func decodeVibrato(_ vib: XMLTreeNode) -> Spanner.VibratoPayload {
         let subtypeText = vib.first("subtype")?.text ?? ""
         if let vibratoType = VibratoType(rawValue: subtypeText) {
-            return Spanner.VibratoPayload(type: vibratoType)
+            return Spanner.VibratoPayload(
+                type: vibratoType,
+                playback: PlaybackValueCodec.decodeVibrato(vib, defaults: vibratoType.playbackDefaults),
+            )
         }
         mscxDecoderWarn(
             code: "mscx.vibrato.unknownSubtype",
             message: "Unknown Vibrato subtype '\(subtypeText)'; defaulting to guitarVibrato",
         )
-        return Spanner.VibratoPayload(type: .guitarVibrato)
+        return Spanner.VibratoPayload(
+            type: .guitarVibrato,
+            playback: PlaybackValueCodec.decodeVibrato(vib, defaults: VibratoType.guitarVibrato.playbackDefaults),
+        )
     }
 
     /// A `TextLineBase` text property — `<beginText>`, `<continueText>`, `<endText>` — lives on the subtype payload

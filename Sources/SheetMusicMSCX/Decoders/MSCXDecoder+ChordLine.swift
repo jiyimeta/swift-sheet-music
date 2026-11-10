@@ -40,6 +40,7 @@ extension ChordLine {
             path: decodePath(node.first("Path")),
             noteIndex: noteIndex,
         )
+        line.playback = PlaybackValueCodec.decodeChordLine(node, defaults: kind.playbackDefaults)
         line.elementProperties = ElementProperties(decodingMSCXChildrenOf: node)
         return line
     }
