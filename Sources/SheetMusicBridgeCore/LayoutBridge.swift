@@ -812,7 +812,7 @@ public enum LayoutBridge { // swiftlint:disable:this type_body_length
                 into: &out,
             )
 
-        case let .chordLine(shape, origin, thickness, _):
+        case let .chordLine(shape, origin, thickness, _, _):
             encodeChordLine(
                 shape: shape,
                 originXPt: mox + Double(origin.x),

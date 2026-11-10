@@ -43,10 +43,12 @@ extension ScoreEditSession {
             let command = SetDots(at: location, dots: dots)
             guard let current = SetDots.current(at: location, in: score) else { return command }
             return current == dots ? nil : command
-        case let .setChordLine(location, kind, isStraight):
-            let command = SetChordLine(at: location, kind: kind, isStraight: isStraight)
+        case let .setChordLine(location, kind, isStraight, side, playback):
+            let command = SetChordLine(at: location, kind: kind, isStraight: isStraight, side: side, playback: playback)
             guard let current = SetChordLine.current(at: location, in: score) else { return command }
-            let wanted = kind.map { [ChordLine(kind: $0, isStraight: isStraight)] } ?? []
+            let wanted = SetChordLine.resulting(
+                current, kind: kind, isStraight: isStraight, side: side, playback: playback,
+            )
             return current == wanted ? nil : command
         case let .setNoteParentheses(location, parentheses):
             let command = SetNoteParentheses(at: location, parentheses: parentheses)

@@ -43,6 +43,9 @@ struct EditIntentCodecNotationTests {
         .setDots(at: slot, dots: 0),
         .setChordLine(at: slot, kind: .scoop, isStraight: true),
         .setChordLine(at: slot, kind: nil, isStraight: false),
+        .setChordLine(at: slot, kind: nil, isStraight: false, side: .entry),
+        .setChordLine(at: slot, kind: nil, isStraight: true, side: .exit),
+        .setChordLine(at: slot, kind: .fall, isStraight: false, side: .exit),
         .setNoteParentheses(at: note, parentheses: .both),
         .setNoteParentheses(at: note, parentheses: .none),
     ]
@@ -105,6 +108,20 @@ struct EditIntentCodecNotationTests {
         }
     }
 
+    /// The side is optional tag 5, written only when named, so an intent without one encodes exactly as one did before
+    /// the side existed — and such a payload, recorded by an older build, decodes as "both sides".
+    @Test func `a chord line intent without a side keeps its old bytes`() throws {
+        let plain = EditIntent.setChordLine(at: Self.slot, kind: nil, isStraight: false)
+        let sided = EditIntent.setChordLine(at: Self.slot, kind: nil, isStraight: false, side: .exit)
+        #expect(EditIntentCodec.encode(sided).count == EditIntentCodec.encode(plain).count + 2)
+        let decoded = try EditIntentCodec.decode(EditIntentCodec.encode(plain))
+        guard case let .setChordLine(_, _, _, side, _) = decoded else {
+            Issue.record("expected a chord line intent")
+            return
+        }
+        #expect(side == nil)
+    }
+
     /// The nested list: a grace chord holding two notes inside a list holding two chords, plus the shape a chord
     /// with NO notes takes — the inner empty list, which is the framing a flat mirror would get wrong.
     @Test func `the nested grace lists round-trip, including an empty inner list`() throws {
@@ -135,6 +152,13 @@ struct EditIntentCodecNotationTests {
         parens.parentheses = 4
         #expect(throws: (any Error).self) {
             try EditIntentCodec.decode(EditIntentWire.setNoteParentheses(parens).encodeToData())
+        }
+        for side: UInt8 in [0, 3] {
+            var line = SetChordLineIntentWire(location: Self.slot, kind: nil, isStraight: false, side: .entry)
+            line.side = side
+            #expect(throws: WireFormatError.unknownChoiceDiscriminator(UInt32(side))) {
+                try EditIntentCodec.decode(EditIntentWire.setChordLine(line).encodeToData())
+            }
         }
         var grace = SetGraceNotesIntentWire(location: Self.slot, before: [Self.grace], after: [])
         grace.before[0].graceType = "quaver"

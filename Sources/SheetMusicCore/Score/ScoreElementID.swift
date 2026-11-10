@@ -100,9 +100,10 @@ public enum ScoreElementID: Hashable, Sendable {
     /// The arpeggio on the chord at `anchor` — `SetArpeggio`'s own address; a `nil` subtype removes it. A chord
     /// carries at most one, so the chord names it.
     case arpeggio(anchor: VoiceElementID)
-    /// The chord line (fall, doit, plop, scoop …) on the chord at `anchor` — `SetChordLine`'s own address; a `nil`
-    /// kind removes it. A chord carries at most one.
-    case chordLine(anchor: VoiceElementID)
+    /// The chord line on `side` of the chord at `anchor` — `SetChordLine`'s own address; a `nil` kind with this side
+    /// removes it. A chord carries one entry line (plop, scoop) and one exit line (fall, doit), so the chord and the
+    /// side name it — every line on that side, should a file carry several.
+    case chordLine(anchor: VoiceElementID, side: ChordLine.Side)
     /// The tremolo on the chord at `anchor` — `SetTremolo`'s own address; a `nil` tremolo removes it. A two-chord
     /// tremolo is stored on, and named by, its first chord.
     case tremolo(anchor: VoiceElementID)
@@ -112,7 +113,7 @@ public enum ScoreElementID: Hashable, Sendable {
         switch self {
         case let .dynamic(anchor), let .fermata(anchor), let .breath(anchor), let .tempo(anchor),
              let .spanner(anchor, _), let .articulation(anchor, _), let .swing(anchor), let .arpeggio(anchor),
-             let .chordLine(anchor), let .tremolo(anchor): return anchor
+             let .chordLine(anchor, _), let .tremolo(anchor): return anchor
         case let .tie(start, _), let .glissando(start): return VoiceElementID(start)
         case let .slur(id): return id.anchor
         case .keySignature, .timeSignature, .barLine, .jump, .marker, .partName: return nil

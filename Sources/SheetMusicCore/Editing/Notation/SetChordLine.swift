@@ -1,30 +1,65 @@
 import SheetMusicFoundation
 
-/// Write (or clear) the jazz / brass inflection line on a chord — a fall, doit, plop or scoop, curved or straight.
+/// Write (or clear) a jazz / brass inflection line on a chord — a fall, doit, plop or scoop, curved or straight.
 ///
-/// ONE line per chord in v1. `Chord.chordLines` is an array and a real score can hold a scoop into the note plus a
-/// fall out of it (`ChordLine.swift`), but the palette gesture this command models drops a single line, and the
-/// wire payload carries a single `kind` + `isStraight` pair (spec row 56). So a write over a chord that carried two
-/// lines REPLACES both, and `kind: nil` clears the chord's lines outright.
+/// A chord holds one ENTRY line (plop, scoop — it approaches the note) and one EXIT line (fall, doit — it leaves it),
+/// so a scoop into the note and a fall out of it, an ordinary pairing, coexist. A write replaces the lines on its
+/// kind's side (`ChordLine.Kind.side`) and keeps the other side's; `kind: nil` clears the lines on `side`, or every
+/// line when `side` is `nil` too. A side means every line on it: a file can carry several (MuseScore attaches a line
+/// to one note, `noteIndex`, so an imported chord may hold a fall on each of two notes), and a write replaces them all
+/// with one chord-level line, a clear removes them all.
 ///
-/// That is why the inverse is the pre-image — a `ReplaceVoiceElement`, not another `SetChordLine`: a chord holding
-/// two lines has no single `SetChordLine` that restores it. Same reasoning as `SetArticulation`'s.
+/// That is why the inverse is the pre-image — a `ReplaceVoiceElement`, not another `SetChordLine`: a side that held
+/// several lines, or lines with fields this command does not name, has no single `SetChordLine` that restores it.
+/// Same reasoning as `SetArticulation`'s.
 ///
-/// `ChordLine`'s other fields keep their `init` defaults: `isWavy`, `plays`, `lengthX` / `lengthY`, `path` and
-/// `noteIndex` are what a palette drop produces. `isWavy` in particular is NOT reachable through this command in
-/// v1 — a caller wanting the rough-slide variant builds the `ChordLine` and writes it with `ReplaceVoiceElement`.
-/// The gap is deliberate rather than forgotten.
+/// A written line keeps `ChordLine`'s `init` defaults for the fields this command does not name: `isWavy`, `plays`,
+/// `lengthX` / `lengthY`, `path` and `noteIndex` are what a palette drop produces, and `playback` is stored normalized
+/// against the kind's defaults, so a value equal to the default is `nil`. `isWavy` in particular is NOT reachable
+/// through this command — a caller wanting the rough-slide variant builds the `ChordLine` and writes it with
+/// `ReplaceVoiceElement`. The gap is deliberate rather than forgotten.
 ///
 /// > Note: This command is sugar over `ReplaceVoiceElement`. See `docs/edit-commands.md`.
 public struct SetChordLine: EditCommand {
     public let location: VoiceElementID
     public let kind: ChordLine.Kind?
     public let isStraight: Bool
+    /// The side a clear removes, both when `nil`. A write's side is its kind's, so a write does not read this.
+    let side: ChordLine.Side?
+    /// The written line's depth and length; a clear does not read this.
+    let playback: ChordLinePlayback
 
-    public init(at location: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool) {
+    public init(
+        at location: VoiceElementID,
+        kind: ChordLine.Kind?,
+        isStraight: Bool,
+        side: ChordLine.Side? = nil,
+        playback: ChordLinePlayback = .unset,
+    ) {
         self.location = location
         self.kind = kind
         self.isStraight = isStraight
+        self.side = side
+        self.playback = playback
+    }
+
+    /// The chord's lines once this command's write or clear has run over `current` — what `apply` stores and what the
+    /// planner compares against, so the two cannot disagree about which lines a side covers.
+    static func resulting(
+        _ current: [ChordLine],
+        kind: ChordLine.Kind?,
+        isStraight: Bool,
+        side: ChordLine.Side?,
+        playback: ChordLinePlayback,
+    ) -> [ChordLine] {
+        guard let kind else {
+            guard let side else { return [] }
+            return current.filter { $0.side != side }
+        }
+        let line = ChordLine(
+            kind: kind, isStraight: isStraight, playback: playback.normalized(against: kind.playbackDefaults),
+        )
+        return current.filter { $0.side != kind.side } + [line]
     }
 
     public var affectedLocation: VoiceElementID {
@@ -46,10 +81,12 @@ public struct SetChordLine: EditCommand {
         guard case var .chord(chord) = element, !chord.notes.isEmpty else {
             throw Self.refused(.wrongElementKind(at: location, expected: .chord))
         }
-        // The pre-image is the inverse's whole payload: a chord that carried two lines, or one carrying fields this
-        // command does not name, has no single `SetChordLine` that restores it.
+        // The pre-image is the inverse's whole payload: a side that carried several lines, or lines carrying fields
+        // this command does not name, has no single `SetChordLine` that restores it.
         let inverse = ReplaceVoiceElement(at: location, with: element, identity: .same)
-        chord.chordLines = kind.map { [ChordLine(kind: $0, isStraight: isStraight)] } ?? []
+        chord.chordLines = Self.resulting(
+            chord.chordLines, kind: kind, isStraight: isStraight, side: side, playback: playback,
+        )
         score[location] = .chord(chord)
         return inverse
     }

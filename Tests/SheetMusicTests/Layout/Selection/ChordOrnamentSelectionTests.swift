@@ -44,7 +44,7 @@ struct ChordOrnamentSelectionTests {
     }
 
     private static let targets: [ScoreElementID] = [
-        .arpeggio(anchor: slot(0, 3)), .chordLine(anchor: slot(1, 0)), .tremolo(anchor: slot(2, 0)),
+        .arpeggio(anchor: slot(0, 3)), .chordLine(anchor: slot(1, 0), side: .exit), .tremolo(anchor: slot(2, 0)),
     ]
 
     @Test("each names its chord, a click on its ink selects it, and its removal takes it off", arguments: targets)

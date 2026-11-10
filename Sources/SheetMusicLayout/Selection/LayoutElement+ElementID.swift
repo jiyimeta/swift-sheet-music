@@ -33,8 +33,9 @@ extension LayoutElement {
             return anchor.map { .articulation(anchor: $0, kind: kind.modelKind) }
         case let .arpeggioWiggle(_, _, _, anchor):
             return anchor.map { .arpeggio(anchor: $0) }
-        case let .chordLine(_, _, _, anchor):
-            return anchor.map { .chordLine(anchor: $0) }
+        case let .chordLine(_, _, _, anchor, side):
+            guard let anchor, let side else { return nil }
+            return .chordLine(anchor: anchor, side: side)
         case let .tremoloBars(_, _, owner):
             return owner.map { .tremolo(anchor: $0) }
         case let .spannerSegment(kind, _, _, _, _, _, anchor, _, _):

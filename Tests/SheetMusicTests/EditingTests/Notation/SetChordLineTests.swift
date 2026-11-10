@@ -1,8 +1,8 @@
 @testable import SheetMusicCore
 import Testing
 
-/// `SetChordLine` and `SetNoteParentheses` — spec rows 56 and 57, including the single-line-per-chord v1 rule and
-/// the pre-image inverse that rule forces.
+/// `SetChordLine` and `SetNoteParentheses` — spec rows 56 and 57, including the pre-image inverse a chord holding
+/// several lines forces. The entry / exit side rules have their own suite, `ChordLineSidesTests`.
 @Suite("SetChordLine")
 struct SetChordLineTests {
     private static let flute = StaffAddress(partIndex: 0, staffIndexInPart: 0)
@@ -44,7 +44,7 @@ struct SetChordLineTests {
         #expect(Self.lines(score, Self.slot(0, 1)) == [ChordLine(kind: .fall, isStraight: false)])
     }
 
-    @Test("a second write replaces rather than appends — one line per chord in v1")
+    @Test("a second write on the same side replaces rather than appends")
     func writeReplaces() throws {
         var score = EditingFixtures.parityFixture()
         let target = Self.slot(0, 1)
@@ -63,7 +63,7 @@ struct SetChordLineTests {
         #expect(Self.lines(score, target) == [])
     }
 
-    @Test("a write over a chord carrying two lines keeps only the new one, and undo restores both")
+    @Test("a write over a chord carrying two lines replaces its own side's, and undo restores both")
     func replacesASeededPair() throws {
         var score = EditingFixtures.parityFixture()
         let target = Self.slot(0, 1)
@@ -75,7 +75,7 @@ struct SetChordLineTests {
         score[target] = .chord(chord)
         let before = score
         let inverse = try SetChordLine(at: target, kind: .doit, isStraight: false).apply(to: &score)
-        #expect(Self.lines(score, target) == [ChordLine(kind: .doit, isStraight: false)])
+        #expect(Self.lines(score, target) == [ChordLine(kind: .scoop), ChordLine(kind: .doit, isStraight: false)])
         _ = try inverse.apply(to: &score)
         #expect(score == before)
     }

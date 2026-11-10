@@ -86,8 +86,12 @@ public struct SetChordLineIntentWire {
     /// `ChordLine.Kind.rawValue`: 1 fall, 2 doit, 3 plop, 4 scoop.
     public var kind: UInt8
     public var isStraight: UInt8
+    /// Tag 5: the side a clear removes — absent = both sides, 1 entry, 2 exit (`ChordLine.Side.wireValue`). Optional,
+    /// so an intent without a side encodes as it did before a chord could hold an entry and an exit line, and such a
+    /// payload from an older build decodes as the "clear both" it meant.
+    public var side: UInt8?
 
-    public init(location: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool) {
+    public init(location: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool, side: ChordLine.Side? = nil) {
         self.location = VoiceElementIDWire(from: location)
         hasLine = kind == nil ? 0 : 1
         self.kind = UInt8(kind?.rawValue ?? 1)
@@ -95,20 +99,24 @@ public struct SetChordLineIntentWire {
         // absent value's fields. `isStraight` is not optional on `EditIntent.setChordLine` — it is a plain `Bool`
         // associated value — so `decoded()` always returns whatever this wire carries; zeroing it here would make
         // `EditIntent` round-trip unequal to itself whenever a caller clears a line with `isStraight: true`. Do
-        // not "fix" this into a zero.
+        // not "fix" this into a zero. `side` passes through on a write for the same reason.
         self.isStraight = isStraight ? 1 : 0
+        self.side = side?.wireValue
     }
 
     /// `ChordLine.Kind`'s raw values ARE MuseScore's `<subtype>` numbers (`ChordLine.swift`), so no second table
     /// is invented; an unknown one throws rather than collapsing to a kind the sender did not send.
-    public func decoded() throws -> (location: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool) {
+    public func decoded() throws -> (
+        location: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool, side: ChordLine.Side?,
+    ) {
+        let side = try side.map(ChordLine.Side.init(wireValue:))
         guard hasLine != 0 else {
-            return (location: location.decoded(), kind: nil, isStraight: isStraight != 0)
+            return (location: location.decoded(), kind: nil, isStraight: isStraight != 0, side: side)
         }
         guard let kind = ChordLine.Kind(rawValue: Int(kind)) else {
             throw WireFormatError.unknownChoiceDiscriminator(UInt32(kind))
         }
-        return (location: location.decoded(), kind: kind, isStraight: isStraight != 0)
+        return (location: location.decoded(), kind: kind, isStraight: isStraight != 0, side: side)
     }
 }
 

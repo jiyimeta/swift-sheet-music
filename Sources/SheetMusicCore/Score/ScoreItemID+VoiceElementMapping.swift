@@ -54,7 +54,7 @@ extension ScoreItemID {
             case let .tempo(anchor): return transform(anchor).map { .element(.tempo(anchor: $0)) }
             case let .swing(anchor): return transform(anchor).map { .element(.swing(anchor: $0)) }
             case let .arpeggio(anchor): return transform(anchor).map { .element(.arpeggio(anchor: $0)) }
-            case let .chordLine(anchor): return transform(anchor).map { .element(.chordLine(anchor: $0)) }
+            case let .chordLine(id, side): return transform(id).map { .element(.chordLine(anchor: $0, side: side)) }
             case let .tremolo(anchor): return transform(anchor).map { .element(.tremolo(anchor: $0)) }
             case let .spanner(anchor, kind): return transform(anchor).map { .element(.spanner(anchor: $0, kind: kind)) }
             case let .articulation(anchor, kind):

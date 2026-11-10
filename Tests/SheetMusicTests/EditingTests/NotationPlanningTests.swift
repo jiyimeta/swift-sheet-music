@@ -134,7 +134,7 @@ struct NotationPlanningTests {
         #expect(ScoreEditSession.notationCommand(for: .setDots(at: target, dots: 0), in: score) is SetDots)
     }
 
-    @Test("a restating chord line plans to nothing, and a second line never restates")
+    @Test("a restating chord line plans to nothing, and a second line on its side never restates")
     func chordLine() throws {
         var score = EditingFixtures.parityFixture()
         let target = Self.bar2(1)
@@ -145,7 +145,7 @@ struct NotationPlanningTests {
         // `isStraight` is part of the comparison.
         let straight = EditIntent.setChordLine(at: target, kind: .fall, isStraight: true)
         #expect(ScoreEditSession.notationCommand(for: straight, in: score) is SetChordLine)
-        // A chord carrying two lines never restates: the v1 single-line write genuinely changes it.
+        // A chord carrying two exit lines never restates: the write replaces both with one.
         guard case var .chord(chord)? = score[target] else { return #expect(Bool(false)) }
         chord.chordLines.append(ChordLine(kind: .doit, isStraight: false))
         score[target] = .chord(chord)

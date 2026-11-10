@@ -119,7 +119,7 @@ extension LayoutEngine {
             return legacyBendYPoints(shape: shape, sp: sp)
         case let .arpeggioWiggle(top, bot, _, _):
             return [top.y, bot.y]
-        case let .chordLine(shape, origin, _, _):
+        case let .chordLine(shape, origin, _, _, _):
             return chordLineYPoints(shape: shape, origin: origin)
         case let .tremoloBars(anchor, _, _):
             switch anchor {

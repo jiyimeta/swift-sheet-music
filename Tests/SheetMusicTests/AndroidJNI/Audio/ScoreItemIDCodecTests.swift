@@ -231,6 +231,30 @@ extension ScoreItemIDCodecTests {
         #expect(ScoreArticulationKindWire(from: kind).decoded() == kind)
     }
 
+    /// Choice 17 carries the chord and the side (field 2, a `u8`: 1 entry, 2 exit) — the anchor alone before a chord
+    /// could hold an entry and an exit line. Element payload 17 (0x11), outer payload 20 (0x14). The Kotlin decoder
+    /// test (`ScoreElementIDDecoderTest.chordLineVectorDecodesAnchorAndSide`) decodes the exit vector.
+    @Test("A chord line names its side on the wire, and a side outside 1…2 is refused")
+    func chordLineWirePayload() throws {
+        let anchor = VoiceElementID(Self.start)
+        for (side, byte) in [(ChordLine.Side.entry, UInt8(0x01)), (.exit, 0x02)] {
+            let item = ScoreItemID.element(.chordLine(anchor: anchor, side: side))
+            let bytes = Data([
+                0x14, 0x05, 0x0A, 0x11, 0x11,
+                0x0A, 0x0C, 0x0A, 0x04, 0x08, 0x04, 0x10, 0x02, 0x10, 0x06, 0x18, 0x02, 0x20, 0x08, 0x10, byte,
+            ])
+            #expect(ScoreItemIDCodec.encode(item) == bytes)
+            #expect(try ScoreItemIDCodec.decode(bytes) == item)
+            #expect(try ScoreItemIDCodec.decodeArray(ScoreItemIDCodec.encodeArray([item])) == [item])
+        }
+        for side: UInt8 in [0, 3] {
+            let wire = ScoreItemIDWire.element(.chordLine(anchor: VoiceElementIDWire(from: anchor), side: side))
+            #expect(throws: WireFormatError.unknownChoiceDiscriminator(UInt32(side))) {
+                _ = try ScoreItemIDCodec.decode(wire.encodeToData())
+            }
+        }
+    }
+
     @Test("Outer item choices retain 0 through 5")
     func outerWireDiscriminators() throws {
         let items: [ScoreItemID] = [

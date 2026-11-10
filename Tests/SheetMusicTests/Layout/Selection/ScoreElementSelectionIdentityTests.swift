@@ -15,7 +15,8 @@ struct ScoreElementSelectionIdentityTests {
         .dynamic(anchor: anchor), .fermata(anchor: anchor), .breath(anchor: anchor),
         .tempo(anchor: anchor), .spanner(anchor: anchor, kind: .hairpin),
         .articulation(anchor: anchor, kind: .accent),
-        .arpeggio(anchor: anchor), .chordLine(anchor: anchor), .tremolo(anchor: anchor),
+        .arpeggio(anchor: anchor), .chordLine(anchor: anchor, side: .entry), .chordLine(anchor: anchor, side: .exit),
+        .tremolo(anchor: anchor),
     ]
 
     private static let barAddressed: [ScoreElementID] = [
@@ -80,7 +81,8 @@ struct ScoreElementSelectionIdentityTests {
             .dynamic(anchor: Self.anchor), .fermata(anchor: Self.anchor), .breath(anchor: Self.anchor),
             .tempo(anchor: Self.anchor), .spanner(anchor: Self.anchor, kind: .hairpin),
             .articulation(anchor: Self.anchor, kind: .accent),
-            .arpeggio(anchor: Self.anchor), .chordLine(anchor: Self.anchor), .tremolo(anchor: Self.anchor),
+            .arpeggio(anchor: Self.anchor), .chordLine(anchor: Self.anchor, side: .entry),
+            .chordLine(anchor: Self.anchor, side: .exit), .tremolo(anchor: Self.anchor),
             .keySignature(measureIndex: 13, staff: Self.anchor.staff),
             .timeSignature(measureIndex: 13, staff: Self.anchor.staff),
             .barLine(measureIndex: 13, role: .explicit),
@@ -114,6 +116,7 @@ struct ScoreElementSelectionIdentityTests {
             { .dynamic(anchor: $0) }, { .fermata(anchor: $0) }, { .breath(anchor: $0) },
             { .tempo(anchor: $0) }, { .spanner(anchor: $0, kind: .pedal) },
             { .articulation(anchor: $0, kind: .unknown(subtype: "custom-mark")) },
+            { .chordLine(anchor: $0, side: .exit) },
             // A signature names its glyph's staff, so it re-stamps exactly as an anchor does.
             { .keySignature(measureIndex: $0.measureIndex, staff: $0.staff) },
             { .timeSignature(measureIndex: $0.measureIndex, staff: $0.staff) },

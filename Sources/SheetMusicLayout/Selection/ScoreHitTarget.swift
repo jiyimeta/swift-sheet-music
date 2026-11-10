@@ -147,8 +147,8 @@ public enum ScoreHitTarget: Hashable, Sendable {
     case partName(partIndex: Int, form: PartNameForm)
     /// A chord's arpeggio, addressed by `SetArpeggio`; see `ScoreElementID.arpeggio`.
     case arpeggio(anchor: VoiceElementID)
-    /// A chord's chord line, addressed by `SetChordLine`; see `ScoreElementID.chordLine`.
-    case chordLine(anchor: VoiceElementID)
+    /// A chord's entry or exit chord line, addressed by `SetChordLine`; see `ScoreElementID.chordLine`.
+    case chordLine(anchor: VoiceElementID, side: ChordLine.Side)
     /// A chord's tremolo, addressed by `SetTremolo`; see `ScoreElementID.tremolo`.
     case tremolo(anchor: VoiceElementID)
 }
@@ -247,7 +247,7 @@ extension ScoreHitTarget {
         case let .swing(anchor): self = .swing(anchor: anchor)
         case let .partName(partIndex, form): self = .partName(partIndex: partIndex, form: form)
         case let .arpeggio(anchor): self = .arpeggio(anchor: anchor)
-        case let .chordLine(anchor): self = .chordLine(anchor: anchor)
+        case let .chordLine(anchor, side): self = .chordLine(anchor: anchor, side: side)
         case let .tremolo(anchor): self = .tremolo(anchor: anchor)
         }
     }
@@ -283,7 +283,7 @@ extension ScoreHitTarget {
         case let .swing(anchor): return .swing(anchor: anchor)
         case let .partName(partIndex, form): return .partName(partIndex: partIndex, form: form)
         case let .arpeggio(anchor): return .arpeggio(anchor: anchor)
-        case let .chordLine(anchor): return .chordLine(anchor: anchor)
+        case let .chordLine(anchor, side): return .chordLine(anchor: anchor, side: side)
         case let .tremolo(anchor): return .tremolo(anchor: anchor)
         case .note, .rest, .stem, .flag, .beam, .tuplet, .clef, .graceNote,
              .lyric, .staffText, .harmony, .rehearsalMark:

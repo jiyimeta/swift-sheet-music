@@ -21,7 +21,8 @@ extension LayoutEngine {
     /// can route hidden lines into the `showsInvisibleElements`
     /// overlay, matching the arpeggio pass.
     ///
-    /// `anchor` is the chord's own slot, which every line it carries names (`ScoreElementID.chordLine`).
+    /// `anchor` is the chord's own slot, which every line it carries names together with the line's side
+    /// (`ScoreElementID.chordLine`).
     static func chordLineElements(
         for chordLines: [ChordLine],
         chordNotes: [LayoutChordNote],
@@ -95,6 +96,7 @@ extension LayoutEngine {
                 origin: origin,
                 thickness: ChordLineGeometry.thickness(sp: sp, mag: mag),
                 anchor: anchor,
+                side: line.side,
             )
         }
 
@@ -116,6 +118,7 @@ extension LayoutEngine {
             ),
             thickness: ChordLineGeometry.thickness(sp: sp, mag: mag),
             anchor: anchor,
+            side: line.side,
         )
     }
 

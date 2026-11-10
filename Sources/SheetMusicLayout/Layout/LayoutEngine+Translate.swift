@@ -125,11 +125,11 @@ extension LayoutEngine {
                 subtype: subtype,
                 anchor: anchor,
             )
-        case let .chordLine(shape, origin, thickness, anchor):
+        case let .chordLine(shape, origin, thickness, anchor, side):
             // The shape payload is origin-relative, so only the origin
             // moves.
             return .chordLine(
-                shape: shape, origin: shift(origin), thickness: thickness, anchor: anchor,
+                shape: shape, origin: shift(origin), thickness: thickness, anchor: anchor, side: side,
             )
         case let .tremoloBars(anchor, barCount, owner):
             let shifted: TremoloAnchor

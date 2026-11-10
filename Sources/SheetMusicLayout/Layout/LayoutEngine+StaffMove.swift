@@ -118,7 +118,7 @@ extension LayoutEngine {
             return slot(owner)
         case let .arpeggioWiggle(_, _, _, anchor):
             return slot(anchor)
-        case let .chordLine(_, _, _, anchor):
+        case let .chordLine(_, _, _, anchor, _):
             return slot(anchor)
         case let .tupletLabel(_, _, _, _, _, tupletID?):
             // A tuplet is drawn on the staff its first chord is drawn on (`Tuplet::vStaffIdx`).

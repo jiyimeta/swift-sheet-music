@@ -121,7 +121,7 @@ own substantive logic.
 | `FormatRhythms` | not in the example — host command registry (a range, one bar or the whole score; re-spells ties, dots and rests by the meter, never dropping a slur, lyric melisma, grace note or any other marking — a span that cannot be rewritten safely is left as written; tuplets untouched) | — |
 | `RetimeRun` | not in the example — folino's pattern edit (gives a run of chords and rests in one bar and one voice a new length each, in place: a dotted eighth and a sixteenth become two eighths with their pitches, lyrics, ties and articulations, the marks between them stay before the chord they preceded, the voice's slurs, lines and melismas reaching into the run are restated to end on the same elements, and a staff text on a member's onset moves with it unless another voice of the staff starts an element there. The new total must equal the old — nothing is filled in or swallowed, which is what sets it apart from `SetDurationInRange`) | sugar |
 | `RevoiceDrumStaff` | the macOS example's toolbar "Drum Voices" menu (`ContentViewMac.swift`) and a host's drum voice conversion (re-voices a drum staff by pitch: one voice, or hands and feet; a bar it cannot convert without changing the sound is left as written) | — |
-| `SetChordLine` | not in the example — host command registry | sugar |
+| `SetChordLine` | not in the example — host command registry (a chord holds one entry line — plop, scoop — and one exit line — fall, doit: a write replaces the lines on its kind's side and keeps the other side's, a clear removes one side or both) | sugar |
 | `SetNoteParentheses` | not in the example — host command registry | sugar |
 | `SetElementVisible` | not in the example — host command registry | sugar |
 | `SetNoteVisible` | not in the example — host command registry | sugar |
@@ -276,7 +276,7 @@ else is known to be missing:
 | Cross-bar lengthening in a range | `SetDurationInRange` refuses a lengthening that crosses the bar line (`insufficientRoom`); no tied chain is spelled. |
 | Ties on added-interval notes | `AddIntervalToSelection` adds notes without ties even where the source note is tied. |
 | Arpeggio stretch, `userLen1`, wavy chord line | `Arpeggio.timeStretch` / `userLen1` and `ChordLine.isWavy` are on the model and round-trip, but the v1 wire keeps intents scalar and carries none of them; reachable only by building the command (or a `ReplaceVoiceElement`) directly. |
-| A second chord line on one chord | `SetChordLine` writes one line per chord and drops a second one a file may legitimately carry. |
+| Several chord lines on one side of a chord | `SetChordLine` keeps one entry and one exit line per chord. A file can carry more on one side (MuseScore attaches a line to one note, so a chord may hold a fall on each of two notes); a write on that side replaces them all with one chord-level line, and a clear removes them all. |
 
 ---
 

@@ -352,9 +352,17 @@ public enum EditIntent: Sendable, Equatable {
     /// that many.
     case setDots(at: VoiceElementID, dots: Int)
 
-    /// Write one chord line (fall / doit / plop / scoop, curved or straight) on the chord at `at`, or clear the
-    /// chord's lines with `nil`. Resolves to nothing to apply when the chord already carries exactly this one.
-    case setChordLine(at: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool)
+    /// Write a chord line (fall / doit / plop / scoop, curved or straight) on the chord at `at`, replacing the lines on
+    /// its kind's side and keeping the other side's; or, with a `nil` kind, clear the lines on `side` — every line when
+    /// `side` is `nil` too. `side` is read by a clear only, `playback` by a write only. Resolves to nothing to apply
+    /// when the chord would read the same afterwards (see `SetChordLine`).
+    case setChordLine(
+        at: VoiceElementID,
+        kind: ChordLine.Kind?,
+        isStraight: Bool,
+        side: ChordLine.Side? = nil,
+        playback: ChordLinePlayback = .unset,
+    )
 
     /// Write the parentheses drawn around the notehead at `at`; `.none` removes them. Resolves to nothing to
     /// apply when the note already reads this way.

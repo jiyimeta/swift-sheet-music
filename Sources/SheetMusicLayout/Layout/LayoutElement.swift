@@ -455,12 +455,14 @@ public enum LayoutElement: Sendable, Equatable {
     /// variants). `origin` is the attachment point next to the
     /// notehead in measure-local coords; the `shape` payload is
     /// expressed relative to it. See `ChordLineGeometry`.
-    /// `anchor` names the chord accepted by `SetChordLine`, or explicitly has no command address.
+    /// `anchor` names the chord accepted by `SetChordLine`, or explicitly has no command address. `side` is the line's
+    /// own (`ChordLine.side`): a chord draws an entry and an exit line, and the side is what tells them apart.
     case chordLine(
         shape: ChordLineShape,
         origin: CGPoint,
         thickness: CGFloat,
         anchor: VoiceElementID?,
+        side: ChordLine.Side?,
     )
     /// Beamed-stem tremolo bars. Bar count comes from
     /// `Tremolo.Subtype.rawValue` (1, 2, 3, or 4). Slant is fixed at +12°

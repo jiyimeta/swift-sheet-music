@@ -122,7 +122,7 @@ extension LayoutElementShape {
             }
         case let .arpeggioWiggle(top, bottom, _, _):
             return [spanRect(top, bottom, thickness: sp)]
-        case let .chordLine(shape, origin, _, _):
+        case let .chordLine(shape, origin, _, _, _):
             return [chordLineRect(shape: shape, origin: origin, sp: sp)]
         case let .tremoloBars(anchor, barCount, _):
             return [tremoloRect(

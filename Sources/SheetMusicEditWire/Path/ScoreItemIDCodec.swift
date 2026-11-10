@@ -169,6 +169,8 @@ public enum ScoreTextIDWire {
 /// Signature tags (5 = keySignature, 6 = timeSignature) are 1 = measureIndex, 2 = staff. Before the selected
 /// glyph's staff joined the identity, both cases carried a bare measure index; the bytes are a host↔bridge
 /// transport that nothing persists, so the payload changed in place rather than taking a new choice.
+/// The chord line (17) changed in place for the same reason when a chord began to hold an entry and an exit line:
+/// tags 1 = anchor, 2 = side (`ChordLine.Side.wireValue`: 1 entry, 2 exit), where it used to carry the anchor alone.
 @WireFormatChoice
 public enum ScoreElementIDWire {
     case dynamic(VoiceElementIDWire)
@@ -193,7 +195,7 @@ public enum ScoreElementIDWire {
     /// Appended for a chord's arpeggio (choice 16), chord line (17) and tremolo (18), each addressed by its chord.
     /// Never renumber anything above them.
     case arpeggio(anchor: VoiceElementIDWire)
-    case chordLine(anchor: VoiceElementIDWire)
+    case chordLine(anchor: VoiceElementIDWire, side: UInt8)
     case tremolo(anchor: VoiceElementIDWire)
 
     public init(from value: ScoreElementID) {
@@ -224,7 +226,8 @@ public enum ScoreElementIDWire {
         case let .partName(partIndex, form):
             self = .partName(partIndex: Int32(partIndex), form: PartNameFormWire(from: form))
         case let .arpeggio(anchor): self = .arpeggio(anchor: VoiceElementIDWire(from: anchor))
-        case let .chordLine(anchor): self = .chordLine(anchor: VoiceElementIDWire(from: anchor))
+        case let .chordLine(anchor, side):
+            self = .chordLine(anchor: VoiceElementIDWire(from: anchor), side: side.wireValue)
         case let .tremolo(anchor): self = .tremolo(anchor: VoiceElementIDWire(from: anchor))
         }
     }
@@ -254,8 +257,28 @@ public enum ScoreElementIDWire {
         case let .swing(anchor): return .swing(anchor: anchor.decoded())
         case let .partName(partIndex, form): return .partName(partIndex: Int(partIndex), form: form.decoded())
         case let .arpeggio(anchor): return .arpeggio(anchor: anchor.decoded())
-        case let .chordLine(anchor): return .chordLine(anchor: anchor.decoded())
+        case let .chordLine(anchor, side):
+            return try .chordLine(anchor: anchor.decoded(), side: ChordLine.Side(wireValue: side))
         case let .tremolo(anchor): return .tremolo(anchor: anchor.decoded())
+        }
+    }
+}
+
+/// A chord line's side as one `u8`, shared by the chord-line identity and the set-chord-line payload. 0 names no side,
+/// so a zeroed field is malformed rather than read as an entry line.
+extension ChordLine.Side {
+    var wireValue: UInt8 {
+        switch self {
+        case .entry: 1
+        case .exit: 2
+        }
+    }
+
+    init(wireValue: UInt8) throws {
+        switch wireValue {
+        case 1: self = .entry
+        case 2: self = .exit
+        default: throw WireFormatError.unknownChoiceDiscriminator(UInt32(wireValue))
         }
     }
 }

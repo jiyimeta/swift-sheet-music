@@ -99,6 +99,21 @@ class ScoreElementIDDecoderTest {
         )
     }
 
+    // Exact vector from ScoreItemIDCodecTests.chordLineWirePayload in
+    // Tests/SheetMusicTests/AndroidJNI/Audio/ScoreItemIDCodecTests.swift (the exit side).
+    @Test
+    fun chordLineVectorDecodesAnchorAndSide() {
+        // Choice 17: the anchor (field 1) and the side (field 2, u8 2 = exit); element payload 17, outer payload 20.
+        val bytes = byteArrayOf(
+            0x14, 0x05, 0x0A, 0x11, 0x11,
+            0x0A, 0x0C, 0x0A, 0x04, 0x08, 0x04, 0x10, 0x02, 0x10, 0x06, 0x18, 0x02, 0x20, 0x08, 0x10, 0x02,
+        )
+        assertEquals(
+            ScoreItemID.Element(ScoreElementID.ChordLine(anchor = anchor, side = 2u)),
+            ScoreItemIDCodec.decode(bytes),
+        )
+    }
+
     @Test
     fun previousElementDiscriminatorsRemainCompatible() {
         // Hand-derived TLV vectors for choices 0..8 except the signatures (5, 6), whose payload changed shape and

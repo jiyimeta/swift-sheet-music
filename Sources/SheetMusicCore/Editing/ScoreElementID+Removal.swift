@@ -14,9 +14,9 @@ extension ScoreElementID {
         // default), so that is the kind this resolver removes. A staff-bound one — which only a file can carry
         // in — is removed through `SetSwing` directly, with the flag its own editor read off the score.
         case let .swing(anchor): return SetSwing(anchor: anchor, settings: nil, isSystemText: true)
-        // Each is its chord's one, so writing none removes it.
+        // Each is its chord's one (a chord line its chord's one on its side), so writing none removes it.
         case let .arpeggio(anchor): return SetArpeggio(at: anchor, arpeggio: nil)
-        case let .chordLine(anchor): return SetChordLine(at: anchor, kind: nil, isStraight: false)
+        case let .chordLine(anchor, side): return SetChordLine(at: anchor, kind: nil, isStraight: false, side: side)
         case let .tremolo(anchor): return SetTremolo(at: anchor, tremolo: nil)
         // A part name is not removed: its label is the part's own, and "no name" is a value `SetPartNames` writes
         // through the editor that shows both names, not something Delete should do to a label clicked in passing.

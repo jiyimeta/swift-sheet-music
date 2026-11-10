@@ -19,6 +19,7 @@ sealed class ScoreElementID {
     data class Swing(val anchor: VoiceElementID) : ScoreElementID()
     data class PartName(val partIndex: Int, val form: PartNameForm) : ScoreElementID()
     data class Arpeggio(val anchor: VoiceElementID) : ScoreElementID()
-    data class ChordLine(val anchor: VoiceElementID) : ScoreElementID()
+    /** [side] is the wire's `u8`: 1 entry (plop, scoop), 2 exit (fall, doit). */
+    data class ChordLine(val anchor: VoiceElementID, val side: UByte) : ScoreElementID()
     data class Tremolo(val anchor: VoiceElementID) : ScoreElementID()
 }

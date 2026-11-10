@@ -256,7 +256,7 @@ extension ScoreLayerBuilder {
                 shape: shape.translated(by: base),
                 metrics: metrics, height: height, into: parent,
             )
-        case let .chordLine(shape, origin, thickness, _):
+        case let .chordLine(shape, origin, thickness, _, _):
             drawChordLine(
                 shape: shape, origin: shift(origin),
                 thickness: thickness,

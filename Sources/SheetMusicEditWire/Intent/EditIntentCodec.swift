@@ -26,10 +26,11 @@ import Wirelet
 /// does the same for every case payload — there is no "omit a zero-valued scalar" shortcut. Every tag listed below
 /// must be written on encode, including zero-valued ones (a committed golden fixture emits literal `08 00` / `10 00`
 /// / `20 00` triples for exactly this reason), or decoding throws `unknownTag`. The one exception the macro allows
-/// is an `Optional<T>` (`T?`) stored property, written only when non-nil: `SetTempoIntentWire`'s tags 6–9 and
-/// `SetDynamicIntentWire`'s tag 4 are the only ones, so an unstamped number-only tempo edit and a dynamic written
-/// without its own text encode exactly as before (a stamped tempo edit adds tag 9, 2 bytes; a dynamic's own text adds
-/// tag 4, 2 bytes and the text). Every other field below is mandatory.
+/// is an `Optional<T>` (`T?`) stored property, written only when non-nil: `SetTempoIntentWire`'s tags 6–9,
+/// `SetDynamicIntentWire`'s tag 4 and `SetChordLineIntentWire`'s tag 5 are the only ones, so an unstamped number-only
+/// tempo edit, a dynamic written without its own text and a chord-line intent naming no side encode exactly as before
+/// (a stamped tempo edit adds tag 9, 2 bytes; a dynamic's own text adds tag 4, 2 bytes and the text; a side adds tag
+/// 5, 2 bytes). Every other field below is mandatory.
 ///
 /// Two decode behaviors of Wirelet's struct decoder (`WireFormatMacro.swift`) keep that compatible.
 /// `unknownTag` is thrown for a MISSING mandatory field, not for an extra one. A field NUMBER the decoder does not
@@ -689,9 +690,10 @@ import Wirelet
 /// `SetChordLineIntentWire` (`setChordLine`'s payload):
 /// ```
 /// tag 1: location    VoiceElementIDWire, see PathIDCodecs.swift
-/// tag 2: hasLine     u8, varint — 0 = clear the chord's lines, 1 = write one
+/// tag 2: hasLine     u8, varint — 0 = clear lines (tag 5 says which side), 1 = write one on its kind's side
 /// tag 3: kind        u8, varint — `ChordLine.Kind.rawValue`: 1 fall, 2 doit, 3 plop, 4 scoop; else throws
 /// tag 4: isStraight  u8, varint
+/// tag 5: side        u8, varint, OPTIONAL — absent = both sides, 1 = entry, 2 = exit; else throws
 /// ```
 ///
 /// `SetNoteParenthesesIntentWire` (`setNoteParentheses`'s payload):
@@ -1326,8 +1328,11 @@ public enum EditIntentWire {
             self = .setGlissando(SetGlissandoIntentWire(location: location, glissando: glissando))
         case let .setDots(location, dots):
             self = .setDots(SetDotsIntentWire(location: location, dots: dots))
-        case let .setChordLine(location, kind, isStraight):
-            self = .setChordLine(SetChordLineIntentWire(location: location, kind: kind, isStraight: isStraight))
+        // The playback values are not on this payload yet, so an intent carrying them decodes with `.unset`.
+        case let .setChordLine(location, kind, isStraight, side, _):
+            self = .setChordLine(
+                SetChordLineIntentWire(location: location, kind: kind, isStraight: isStraight, side: side),
+            )
         case let .setNoteParentheses(location, parentheses):
             self = .setNoteParentheses(
                 SetNoteParenthesesIntentWire(location: location, parentheses: parentheses),
@@ -1607,7 +1612,9 @@ public enum EditIntentWire {
             return .setDots(at: decoded.location, dots: decoded.dots)
         case let .setChordLine(wire):
             let decoded = try wire.decoded()
-            return .setChordLine(at: decoded.location, kind: decoded.kind, isStraight: decoded.isStraight)
+            return .setChordLine(
+                at: decoded.location, kind: decoded.kind, isStraight: decoded.isStraight, side: decoded.side,
+            )
         case let .setNoteParentheses(wire):
             let decoded = try wire.decoded()
             return .setNoteParentheses(at: decoded.location, parentheses: decoded.parentheses)

@@ -350,7 +350,7 @@ public enum ScoreCanvasDrawing { // swiftlint:disable:this type_body_length
                 shape: shape.translated(by: base),
                 metrics: metrics,
             )
-        case let .chordLine(shape, origin, thickness, _):
+        case let .chordLine(shape, origin, thickness, _, _):
             ChordLineRenderer.draw(
                 context: &context,
                 shape: shape, origin: shift(origin),
