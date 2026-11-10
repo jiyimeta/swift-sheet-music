@@ -319,9 +319,11 @@ public enum EditIntent: Sendable, Equatable {
 
     /// Put `kind` on the chord at `at` (with `anchor`, or the encoder's default side when `nil`), or take every
     /// entry of that kind off it with `present: false`. Other kinds are untouched. Resolves to nothing to apply
-    /// when the chord already reads exactly this way.
+    /// when the chord already reads exactly this way. `vibratoPlayback` is a one-note vibrato mark's width, speed and
+    /// on/off, stored normalized against the kind's defaults; a write of any other kind ignores it.
     case setArticulation(
         at: VoiceElementID, kind: ChordArticulation.Kind, anchor: ChordArticulation.Anchor?, present: Bool,
+        vibratoPlayback: VibratoPlayback = .unset,
     )
 
     /// Replace BOTH grace lists of the chord at `at`. Two empty lists clear them. Resolves to nothing to apply
@@ -420,8 +422,8 @@ public enum EditIntent: Sendable, Equatable {
     /// Draw a trill of `type` over `over`.
     case setTrill(over: VoiceElementRange, type: TrillType)
 
-    /// Draw a vibrato of `type` over `over`.
-    case setVibrato(over: VoiceElementRange, type: VibratoType)
+    /// Draw a vibrato of `type` over `over`, playing `playback` (stored normalized against the type's defaults).
+    case setVibrato(over: VoiceElementRange, type: VibratoType, playback: VibratoPlayback = .unset)
 
     /// Draw a palm-mute line over `over`.
     case setPalmMute(over: VoiceElementRange)
@@ -597,4 +599,28 @@ public enum EditIntent: Sendable, Equatable {
     /// abbreviation; `factor` is the target tempo as a multiple of the tempo where it starts, `nil` for the type's
     /// default. See `SetGradualTempoChange`.
     case setGradualTempoChange(over: VoiceElementRange, type: GradualTempoChangeType, factor: Double?)
+
+    // Appended for vibrato and chord-line playback properties (spec 2026-11-10) — indices 97…99. Each edits one mark
+    // in place, addressed the way its selection names it, as one undo step that keeps every field it does not name,
+    // where removing the mark and writing it again would drop them. Each resolves to nothing to apply when the mark
+    // would read the same afterwards.
+
+    /// Rewrite the vibrato line whose begin side is the `.spanner` at `at`: its type, and `playback` stored normalized
+    /// against that type's defaults. Range, placement, line properties and texts are kept. Refused as
+    /// `.noSpannerAtLocation` when `at` is a spanner but not a vibrato's begin side. See `SetVibratoLine`.
+    case setVibratoLine(at: VoiceElementID, type: VibratoType, playback: VibratoPlayback)
+
+    /// Turn the first `from` mark on the chord at `at` into a `to` mark playing `playback` (normalized against `to`'s
+    /// defaults), keeping its anchor. Both kinds must be one-note vibrato marks. Refused as `.targetNotFound` when the
+    /// chord carries no such mark. See `SetVibratoMark`.
+    case setVibratoMark(
+        at: VoiceElementID, from: ChordArticulation.Kind, to: ChordArticulation.Kind, playback: VibratoPlayback,
+    )
+
+    /// Patch every chord line on `side` of the chord at `at` — its drawing (`isStraight`), whether it plays, and
+    /// `playback` normalized against each line's own kind — keeping its kind, shape, length and note. Refused as
+    /// `.targetNotFound` when the chord has no line on that side. See `SetChordLineShape`.
+    case setChordLineShape(
+        at: VoiceElementID, side: ChordLine.Side, isStraight: Bool, plays: Bool, playback: ChordLinePlayback,
+    )
 }

@@ -27,10 +27,16 @@ import Wirelet
 /// must be written on encode, including zero-valued ones (a committed golden fixture emits literal `08 00` / `10 00`
 /// / `20 00` triples for exactly this reason), or decoding throws `unknownTag`. The one exception the macro allows
 /// is an `Optional<T>` (`T?`) stored property, written only when non-nil: `SetTempoIntentWire`'s tags 6–9,
-/// `SetDynamicIntentWire`'s tag 4 and `SetChordLineIntentWire`'s tag 5 are the only ones, so an unstamped number-only
-/// tempo edit, a dynamic written without its own text and a chord-line intent naming no side encode exactly as before
-/// (a stamped tempo edit adds tag 9, 2 bytes; a dynamic's own text adds tag 4, 2 bytes and the text; a side adds tag
-/// 5, 2 bytes). Every other field below is mandatory.
+/// `SetDynamicIntentWire`'s tag 4, `SetChordLineIntentWire`'s tags 5–7, `SetArticulationIntentWire`'s tags 6–8,
+/// `SetVibratoIntentWire`'s tags 3–5, and the playback tags of intents 97…99, so an unstamped number-only tempo edit, a
+/// dynamic written without its own text, a chord-line intent naming no side and a mark written without playback values
+/// encode exactly as before (a stamped tempo edit adds tag 9, 2 bytes; a dynamic's own text adds tag 4, 2 bytes and the
+/// text; a side adds tag 5, 2 bytes; a silenced mark adds 2 bytes, a value a tag and its varint). Every other field
+/// below is mandatory.
+///
+/// A playback value (`PlaybackWire`) is a `u32` count of thousandths, rounded half away from zero and decoded back as
+/// `value / 1000`, absent for "the kind's built-in value"; a mark's on/off is a `u8` holding 1, present only when the
+/// mark is silenced. A thousandth is below anything a user can hear or set on these scales.
 ///
 /// Two decode behaviors of Wirelet's struct decoder (`WireFormatMacro.swift`) keep that compatible.
 /// `unknownTag` is thrown for a MISSING mandatory field, not for an extra one. A field NUMBER the decoder does not
@@ -144,6 +150,9 @@ import Wirelet
 /// 94 = setStripMix(SetStripMixIntentWire), see EditIntentPayloads+Range.swift
 /// 95 = revoiceDrumStaff(RevoiceDrumStaffIntentWire), see EditIntentPayloads+Range.swift
 /// 96 = setGradualTempoChange(SetGradualTempoChangeIntentWire), see EditIntentPayloads+Spanners2.swift
+/// 97 = setVibratoLine(SetVibratoLineIntentWire), see EditIntentPayloads+MarkPlayback.swift
+/// 98 = setVibratoMark(SetVibratoMarkIntentWire), see EditIntentPayloads+MarkPlayback.swift
+/// 99 = setChordLineShape(SetChordLineShapeIntentWire), see EditIntentPayloads+MarkPlayback.swift
 /// ```
 ///
 /// Cases 5…11 were appended in SP1, 12…13 in SP2, 14…15 for M1 solo scratch creation, 16…18 for M2 ensemble
@@ -162,7 +171,9 @@ import Wirelet
 /// inspector — a tempo marking's font patch. Case 90 was appended for swing. Case 91 was appended for Format
 /// Rhythms; its number is final. Case 92 was appended for folino's pattern edit — a run re-timed in place. Case 93
 /// was appended for removing a selected slur, 94 for saving the mix to the score, 95 for drum voice conversion, and
-/// 96 for a gradual tempo change (rit. / accel.) — 96 is the catalogue's last.
+/// 96 for a gradual tempo change (rit. / accel.). Cases 97…99 were appended for vibrato and chord-line playback
+/// properties (spec 2026-11-10) — editing a vibrato line, a vibrato mark and a chord line in place — and 99 is the
+/// catalogue's last.
 ///
 /// `InputNoteIntentWire` fields, in tag order:
 /// ```
@@ -629,6 +640,9 @@ import Wirelet
 /// tag 3: hasAnchor  u8, varint — 0 = no anchor written, 1 = `anchor` names one
 /// tag 4: anchor     u8, varint — 0 above / 1 below, else throws; 0 when hasAnchor == 0
 /// tag 5: present    u8, varint — 1 = write the mark, 0 = take every entry of that kind off
+/// tag 6: widthMilliCents  u32, varint, OPTIONAL — a vibrato mark's width in thousandths of a cent; absent = default
+/// tag 7: speedMilli       u32, varint, OPTIONAL — its cycles per quarter in thousandths; absent = default
+/// tag 8: silent           u8, varint, OPTIONAL — 1 = the mark does not play; absent = it plays
 /// ```
 ///
 /// `GraceNoteWire` (one element of `GraceChordWire.notes`):
@@ -694,6 +708,8 @@ import Wirelet
 /// tag 3: kind        u8, varint — `ChordLine.Kind.rawValue`: 1 fall, 2 doit, 3 plop, 4 scoop; else throws
 /// tag 4: isStraight  u8, varint
 /// tag 5: side        u8, varint, OPTIONAL — absent = both sides, 1 = entry, 2 = exit; else throws
+/// tag 6: depthMilliSemitones  u32, varint, OPTIONAL — the written line's depth in thousandths; absent = default
+/// tag 7: lengthMilli          u32, varint, OPTIONAL — its share of the note in thousandths; absent = default
 /// ```
 ///
 /// `SetNoteParenthesesIntentWire` (`setNoteParentheses`'s payload):
@@ -782,8 +798,42 @@ import Wirelet
 ///
 /// `SetVibratoIntentWire` (`setVibrato`'s payload):
 /// ```
-/// tag 1: range  VoiceElementRangeWire, see ReferenceCodecs.swift
-/// tag 2: type   string — `VibratoType.rawValue`; an unknown spelling throws, the same rule as the trill type
+/// tag 1: range            VoiceElementRangeWire, see ReferenceCodecs.swift
+/// tag 2: type             string — `VibratoType.rawValue`; an unknown spelling throws, the same rule as the trill type
+/// tag 3: widthMilliCents  u32, varint, OPTIONAL — the line's width in thousandths of a cent; absent = default
+/// tag 4: speedMilli       u32, varint, OPTIONAL — its cycles per quarter in thousandths; absent = default
+/// tag 5: silent           u8, varint, OPTIONAL — 1 = the line does not play; absent = it plays
+/// ```
+///
+/// `SetVibratoLineIntentWire` (`setVibratoLine`'s payload, index 97 — listed beside `setVibrato`, whose type and
+/// playback fields it shares):
+/// ```
+/// tag 1: location         VoiceElementIDWire, see PathIDCodecs.swift — the line's begin side, a `.spanner` slot
+/// tag 2: type             string — `VibratoType.rawValue`; an unknown spelling throws
+/// tag 3: widthMilliCents  u32, varint, OPTIONAL — absent = the type's default width
+/// tag 4: speedMilli       u32, varint, OPTIONAL — absent = the type's default speed
+/// tag 5: silent           u8, varint, OPTIONAL — 1 = the line does not play; absent = it plays
+/// ```
+///
+/// `SetVibratoMarkIntentWire` (`setVibratoMark`'s payload, index 98):
+/// ```
+/// tag 1: location         VoiceElementIDWire, see PathIDCodecs.swift
+/// tag 2: from             string — `ChordArticulation.Kind.mscxToken`; unknown decodes to `.unknown(subtype:)`, which
+///                         the command refuses (`setArticulation`'s rule)
+/// tag 3: to               string — the same
+/// tag 4: widthMilliCents  u32, varint, OPTIONAL — absent = `to`'s default width
+/// tag 5: speedMilli       u32, varint, OPTIONAL — absent = `to`'s default speed
+/// tag 6: silent           u8, varint, OPTIONAL — 1 = the mark does not play; absent = it plays
+/// ```
+///
+/// `SetChordLineShapeIntentWire` (`setChordLineShape`'s payload, index 99):
+/// ```
+/// tag 1: location             VoiceElementIDWire, see PathIDCodecs.swift
+/// tag 2: side                 u8, varint — 1 = entry, 2 = exit; else throws. Mandatory, unlike `setChordLine`'s
+/// tag 3: isStraight           u8, varint
+/// tag 4: depthMilliSemitones  u32, varint, OPTIONAL — absent = each line's kind's default depth
+/// tag 5: lengthMilli          u32, varint, OPTIONAL — absent = each line's kind's default length
+/// tag 6: silent               u8, varint, OPTIONAL — 1 = the lines do not play; absent = they play
 /// ```
 ///
 /// `SetPalmMuteIntentWire` (`setPalmMute`'s payload):
@@ -1180,6 +1230,13 @@ public enum EditIntentWire {
     /// Appended for folino's rit. / accel. lines in a score made from a recording (2026-11-09) — index 96. Never
     /// renumber anything above it.
     case setGradualTempoChange(SetGradualTempoChangeIntentWire)
+    /// Appended for vibrato and chord-line playback properties (spec 2026-11-10) — index 97. Never renumber anything
+    /// above it.
+    case setVibratoLine(SetVibratoLineIntentWire)
+    /// Appended for vibrato and chord-line playback properties (spec 2026-11-10) — index 98.
+    case setVibratoMark(SetVibratoMarkIntentWire)
+    /// Appended for vibrato and chord-line playback properties (spec 2026-11-10) — index 99.
+    case setChordLineShape(SetChordLineShapeIntentWire)
 
     /// One `switch` over every intent, past the length rule and for the same reason `decoded(depth:)` states: the
     /// compiler's insistence that every case be encoded here is the only thing standing between an appended
@@ -1314,9 +1371,9 @@ public enum EditIntentWire {
             self = .setJumps(SetJumpsIntentWire(measure: measure, jumps: jumps))
         case let .setMarkers(measure, markers):
             self = .setMarkers(SetMarkersIntentWire(measure: measure, markers: markers))
-        case let .setArticulation(location, kind, anchor, present):
+        case let .setArticulation(location, kind, anchor, present, vibratoPlayback):
             self = .setArticulation(SetArticulationIntentWire(
-                location: location, kind: kind, anchor: anchor, present: present,
+                location: location, kind: kind, anchor: anchor, present: present, vibratoPlayback: vibratoPlayback,
             ))
         case let .setGraceNotes(location, before, after):
             self = .setGraceNotes(SetGraceNotesIntentWire(location: location, before: before, after: after))
@@ -1328,11 +1385,10 @@ public enum EditIntentWire {
             self = .setGlissando(SetGlissandoIntentWire(location: location, glissando: glissando))
         case let .setDots(location, dots):
             self = .setDots(SetDotsIntentWire(location: location, dots: dots))
-        // The playback values are not on this payload yet, so an intent carrying them decodes with `.unset`.
-        case let .setChordLine(location, kind, isStraight, side, _):
-            self = .setChordLine(
-                SetChordLineIntentWire(location: location, kind: kind, isStraight: isStraight, side: side),
-            )
+        case let .setChordLine(location, kind, isStraight, side, playback):
+            self = .setChordLine(SetChordLineIntentWire(
+                location: location, kind: kind, isStraight: isStraight, side: side, playback: playback,
+            ))
         case let .setNoteParentheses(location, parentheses):
             self = .setNoteParentheses(
                 SetNoteParenthesesIntentWire(location: location, parentheses: parentheses),
@@ -1359,8 +1415,8 @@ public enum EditIntentWire {
             self = .setTextLine(SetTextLineIntentWire(range: range, text: text))
         case let .setTrill(range, type):
             self = .setTrill(SetTrillIntentWire(range: range, type: type))
-        case let .setVibrato(range, type):
-            self = .setVibrato(SetVibratoIntentWire(range: range, type: type))
+        case let .setVibrato(range, type, playback):
+            self = .setVibrato(SetVibratoIntentWire(range: range, type: type, playback: playback))
         case let .setPalmMute(range):
             self = .setPalmMute(SetPalmMuteIntentWire(range: range))
         case let .setLetRing(range):
@@ -1399,6 +1455,16 @@ public enum EditIntentWire {
             self = .revoiceDrumStaff(RevoiceDrumStaffIntentWire(staff: staff, assignments: assignments, policy: policy))
         case let .setGradualTempoChange(range, type, factor):
             self = .setGradualTempoChange(SetGradualTempoChangeIntentWire(range: range, type: type, factor: factor))
+        case let .setVibratoLine(location, type, playback):
+            self = .setVibratoLine(SetVibratoLineIntentWire(location: location, type: type, playback: playback))
+        case let .setVibratoMark(location, from, to, playback):
+            self = .setVibratoMark(SetVibratoMarkIntentWire(
+                location: location, from: from, to: to, playback: playback,
+            ))
+        case let .setChordLineShape(location, side, isStraight, plays, playback):
+            self = .setChordLineShape(SetChordLineShapeIntentWire(
+                location: location, side: side, isStraight: isStraight, plays: plays, playback: playback,
+            ))
         case let .setTextVisible(text, visible):
             self = .setTextVisible(SetTextVisibleIntentWire(text: text, visible: visible))
         case let .setElementColor(target, color):
@@ -1591,10 +1657,7 @@ public enum EditIntentWire {
             let decoded = try wire.decoded()
             return .setMarkers(at: decoded.measure, markers: decoded.markers)
         case let .setArticulation(wire):
-            let decoded = try wire.decoded()
-            return .setArticulation(
-                at: decoded.location, kind: decoded.kind, anchor: decoded.anchor, present: decoded.present,
-            )
+            return try wire.decoded()
         case let .setGraceNotes(wire):
             let decoded = try wire.decoded()
             return .setGraceNotes(at: decoded.location, before: decoded.before, after: decoded.after)
@@ -1611,10 +1674,7 @@ public enum EditIntentWire {
             let decoded = try wire.decoded()
             return .setDots(at: decoded.location, dots: decoded.dots)
         case let .setChordLine(wire):
-            let decoded = try wire.decoded()
-            return .setChordLine(
-                at: decoded.location, kind: decoded.kind, isStraight: decoded.isStraight, side: decoded.side,
-            )
+            return try wire.decoded()
         case let .setNoteParentheses(wire):
             let decoded = try wire.decoded()
             return .setNoteParentheses(at: decoded.location, parentheses: decoded.parentheses)
@@ -1651,7 +1711,7 @@ public enum EditIntentWire {
             return .setTrill(over: decoded.range, type: decoded.type)
         case let .setVibrato(wire):
             let decoded = try wire.decoded()
-            return .setVibrato(over: decoded.range, type: decoded.type)
+            return .setVibrato(over: decoded.range, type: decoded.type, playback: decoded.playback)
         case let .setPalmMute(wire):
             return .setPalmMute(over: wire.decoded())
         case let .setLetRing(wire):
@@ -1704,6 +1764,16 @@ public enum EditIntentWire {
         case let .setGradualTempoChange(wire):
             let decoded = try wire.decoded()
             return .setGradualTempoChange(over: decoded.range, type: decoded.type, factor: decoded.factor)
+        case let .setVibratoLine(wire):
+            let decoded = try wire.decoded()
+            return .setVibratoLine(at: decoded.location, type: decoded.type, playback: decoded.playback)
+        case let .setVibratoMark(wire):
+            let decoded = wire.decoded()
+            return .setVibratoMark(
+                at: decoded.location, from: decoded.from, to: decoded.to, playback: decoded.playback,
+            )
+        case let .setChordLineShape(wire):
+            return try wire.decoded()
         case let .setTextVisible(wire):
             let decoded = wire.decoded()
             return .setTextVisible(text: decoded.text, visible: decoded.visible)

@@ -90,8 +90,15 @@ public struct SetChordLineIntentWire {
     /// so an intent without a side encodes as it did before a chord could hold an entry and an exit line, and such a
     /// payload from an older build decodes as the "clear both" it meant.
     public var side: UInt8?
+    /// Tags 6 and 7: the written line's depth and length (`PlaybackWire`), each written only when set, so a line
+    /// written without them keeps its old bytes and an older payload decodes as `.unset`.
+    public var depthMilliSemitones: UInt32?
+    public var lengthMilli: UInt32?
 
-    public init(location: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool, side: ChordLine.Side? = nil) {
+    public init(
+        location: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool, side: ChordLine.Side? = nil,
+        playback: ChordLinePlayback = .unset,
+    ) {
         self.location = VoiceElementIDWire(from: location)
         hasLine = kind == nil ? 0 : 1
         self.kind = UInt8(kind?.rawValue ?? 1)
@@ -99,24 +106,33 @@ public struct SetChordLineIntentWire {
         // absent value's fields. `isStraight` is not optional on `EditIntent.setChordLine` — it is a plain `Bool`
         // associated value — so `decoded()` always returns whatever this wire carries; zeroing it here would make
         // `EditIntent` round-trip unequal to itself whenever a caller clears a line with `isStraight: true`. Do
-        // not "fix" this into a zero. `side` passes through on a write for the same reason.
+        // not "fix" this into a zero. `side` passes through on a write, and `playback` on a clear, for that reason.
         self.isStraight = isStraight ? 1 : 0
         self.side = side?.wireValue
+        depthMilliSemitones = PlaybackWire.milli(playback.depthSemitones)
+        lengthMilli = PlaybackWire.milli(playback.lengthFraction)
     }
 
     /// `ChordLine.Kind`'s raw values ARE MuseScore's `<subtype>` numbers (`ChordLine.swift`), so no second table
     /// is invented; an unknown one throws rather than collapsing to a kind the sender did not send.
-    public func decoded() throws -> (
-        location: VoiceElementID, kind: ChordLine.Kind?, isStraight: Bool, side: ChordLine.Side?,
-    ) {
+    ///
+    /// Returns the intent itself rather than a tuple of its fields: with the playback values it has five, past
+    /// SwiftLint's `large_tuple` limit.
+    public func decoded() throws -> EditIntent {
         let side = try side.map(ChordLine.Side.init(wireValue:))
-        guard hasLine != 0 else {
-            return (location: location.decoded(), kind: nil, isStraight: isStraight != 0, side: side)
+        let playback = ChordLinePlayback(
+            depthSemitones: PlaybackWire.value(depthMilliSemitones), lengthFraction: PlaybackWire.value(lengthMilli),
+        )
+        var decodedKind: ChordLine.Kind?
+        if hasLine != 0 {
+            guard let kind = ChordLine.Kind(rawValue: Int(kind)) else {
+                throw WireFormatError.unknownChoiceDiscriminator(UInt32(kind))
+            }
+            decodedKind = kind
         }
-        guard let kind = ChordLine.Kind(rawValue: Int(kind)) else {
-            throw WireFormatError.unknownChoiceDiscriminator(UInt32(kind))
-        }
-        return (location: location.decoded(), kind: kind, isStraight: isStraight != 0, side: side)
+        return .setChordLine(
+            at: location.decoded(), kind: decodedKind, isStraight: isStraight != 0, side: side, playback: playback,
+        )
     }
 }
 

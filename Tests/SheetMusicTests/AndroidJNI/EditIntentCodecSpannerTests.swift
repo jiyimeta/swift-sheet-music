@@ -4,8 +4,9 @@ import Testing
 import Wirelet
 
 /// Round trips, discriminator pins and hand-mutated-wire refusals for the spanner payloads (intents 62…72,
-/// edit-command parity group 6, spec 2026-09-02). Its own file, like `EditIntentCodecRangeTests` /
-/// `…MarkTests`, because `EditIntentCodecTests.swift` is past SwiftLint's 400-line budget already.
+/// edit-command parity group 6, spec 2026-09-02; 96; and 97, the in-place vibrato line edit). Its own file, like
+/// `EditIntentCodecRangeTests` / `…MarkTests`, because `EditIntentCodecTests.swift` is past SwiftLint's 400-line budget
+/// already.
 @Suite("EditIntentCodec — spanner payloads")
 struct EditIntentCodecSpannerTests {
     private static let staff = StaffAddress(partIndex: 1, staffIndexInPart: 1)
@@ -38,6 +39,19 @@ struct EditIntentCodecSpannerTests {
         .setGradualTempoChange(over: range, type: .ritardando, factor: 0.844),
         .setGradualTempoChange(over: range, type: .accelerando, factor: 1.25),
         .setGradualTempoChange(over: range, type: .undefined, factor: nil),
+        // Playback values on a vibrato write, and the in-place line edit (97) with every field, with none and with
+        // silence alone.
+        .setVibrato(
+            over: range, type: .guitarVibrato,
+            playback: VibratoPlayback(widthCents: 37.5, cyclesPerQuarter: 4.25, plays: false),
+        ),
+        .setVibrato(over: range, type: .sawtooth, playback: VibratoPlayback(widthCents: 5)),
+        .setVibratoLine(
+            at: start, type: .sawtoothWide,
+            playback: VibratoPlayback(widthCents: 120, cyclesPerQuarter: 0.5, plays: false),
+        ),
+        .setVibratoLine(at: start, type: .guitarVibrato, playback: .unset),
+        .setVibratoLine(at: start, type: .guitarVibratoWide, playback: VibratoPlayback(plays: false)),
     ]
 
     @Test("every spanner intent survives an encode/decode round trip", arguments: cases)
@@ -64,7 +78,35 @@ struct EditIntentCodecSpannerTests {
         #expect(EditIntentCodec.encode(.setLetRing(over: range))[1] == 71)
         #expect(EditIntentCodec.encode(.removeSpanner(at: slot, kind: .slur))[1] == 72)
         #expect(EditIntentCodec.encode(.setGradualTempoChange(over: range, type: .ritardando, factor: nil))[1] == 96)
+        #expect(EditIntentCodec.encode(.setVibratoLine(at: slot, type: .sawtooth, playback: .unset))[1] == 97)
         #expect(EditIntentCodec.encode(.setVolta(over: range, endings: [], text: nil)).count < 128)
+    }
+
+    /// The playback values are optional trailing tags, so a vibrato written without them keeps the bytes it had before
+    /// they existed, spelled out in full; values add their own tags after the type.
+    @Test func `a vibrato intent without values keeps its old bytes`() {
+        let origin = VoiceElementID(
+            staff: StaffAddress(partIndex: 0, staffIndexInPart: 0), measureIndex: 0, voiceIndex: 0, elementIndex: 0,
+        )
+        let range = VoiceElementRange(start: origin, end: origin)
+        let slot = EditIntentCodecNotationTests.originSlotBytes
+        let rangeField: [UInt8] = [0x0A, 0x1C, 0x0A, 0x0C] + slot + [0x12, 0x0C] + slot
+        let typeField: [UInt8] = [0x12, 0x0D] + Array("guitarVibrato".utf8)
+        let stock = EditIntent.setVibrato(over: range, type: .guitarVibrato)
+        #expect(Array(EditIntentCodec.encode(stock)) == [0x30, 69, 0x0A, 0x2D] + rangeField + typeField)
+        let valued = EditIntent.setVibrato(
+            over: range, type: .guitarVibrato, playback: VibratoPlayback(widthCents: 30, plays: false),
+        )
+        // Width 30 cents is 30000 thousandths, a three-byte varint behind its tag; silence is a tag and a 1.
+        #expect(EditIntentCodec.encode(valued).count == EditIntentCodec.encode(stock).count + 4 + 2)
+    }
+
+    @Test func `an unknown vibrato line type is refused`() {
+        var line = SetVibratoLineIntentWire(location: Self.start, type: .sawtooth, playback: .unset)
+        line.type = "wobble"
+        #expect(throws: (any Error).self) {
+            try EditIntentCodec.decode(EditIntentWire.setVibratoLine(line).encodeToData())
+        }
     }
 
     @Test func `an unknown gradual tempo spelling is refused, and an unset factor decodes as nil`() throws {

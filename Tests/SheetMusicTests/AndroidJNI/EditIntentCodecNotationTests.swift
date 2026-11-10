@@ -4,8 +4,8 @@ import Testing
 import Wirelet
 
 /// Round trips, discriminator pins and hand-mutated-wire refusals for the note / chord payloads (intents 50…57,
-/// edit-command parity group 4). Its own file, like `EditIntentCodecMarkTests`, because `EditIntentCodecTests.swift`
-/// is past SwiftLint's 400-line budget already.
+/// edit-command parity group 4, and 98…99, the in-place vibrato-mark and chord-line edits). Its own file, like
+/// `EditIntentCodecMarkTests`, because `EditIntentCodecTests.swift` is past SwiftLint's 400-line budget already.
 @Suite("EditIntentCodec — notation payloads")
 struct EditIntentCodecNotationTests {
     private static let staff = StaffAddress(partIndex: 1, staffIndexInPart: 1)
@@ -48,7 +48,39 @@ struct EditIntentCodecNotationTests {
         .setChordLine(at: slot, kind: .fall, isStraight: false, side: .exit),
         .setNoteParentheses(at: note, parentheses: .both),
         .setNoteParentheses(at: note, parentheses: .none),
+        // Playback values: every field present, and each one alone, so a field written under another's tag fails.
+        .setArticulation(
+            at: slot, kind: .vibratoSawtooth, anchor: nil, present: true,
+            vibratoPlayback: VibratoPlayback(widthCents: 30.5, cyclesPerQuarter: 0.25, plays: false),
+        ),
+        .setArticulation(
+            at: slot, kind: .vibratoLargeFaster, anchor: nil, present: true,
+            vibratoPlayback: VibratoPlayback(cyclesPerQuarter: 7.125),
+        ),
+        .setChordLine(
+            at: slot, kind: .doit, isStraight: true,
+            playback: ChordLinePlayback(depthSemitones: 6, lengthFraction: 0.3),
+        ),
+        .setChordLine(at: slot, kind: .plop, isStraight: false, playback: ChordLinePlayback(lengthFraction: 1)),
+        .setVibratoMark(at: slot, from: .vibratoSawtooth, to: .vibratoLargeSlowest, playback: .unset),
+        .setVibratoMark(
+            at: slot, from: .vibratoLargeFaster, to: .vibratoSawtoothWide,
+            playback: VibratoPlayback(widthCents: 200, cyclesPerQuarter: 8, plays: false),
+        ),
+        .setChordLineShape(at: slot, side: .entry, isStraight: false, plays: true, playback: .unset),
+        .setChordLineShape(
+            at: slot, side: .exit, isStraight: true, plays: false,
+            playback: ChordLinePlayback(depthSemitones: 12, lengthFraction: 0.1),
+        ),
     ]
+
+    /// `slot` and `note` at the score's origin, so a payload's bytes can be spelled out in full.
+    private static let originSlot = VoiceElementID(
+        staff: StaffAddress(partIndex: 0, staffIndexInPart: 0), measureIndex: 0, voiceIndex: 0, elementIndex: 0,
+    )
+
+    /// `VoiceElementIDWire` for `originSlot`: the staff `(0, 0)` as a nested field, then three zero indices.
+    static let originSlotBytes: [UInt8] = [0x0A, 0x04, 0x08, 0x00, 0x10, 0x00, 0x10, 0x00, 0x18, 0x00, 0x20, 0x00]
 
     @Test("every notation intent survives an encode/decode round trip", arguments: cases)
     func roundTrips(intent: EditIntent) throws {
@@ -71,6 +103,69 @@ struct EditIntentCodecNotationTests {
         #expect(EditIntentCodec.encode(.setChordLine(at: slot, kind: nil, isStraight: false))[1] == 56)
         #expect(EditIntentCodec.encode(.setNoteParentheses(at: note, parentheses: .none))[1] == 57)
         #expect(EditIntentCodec.encode(.setGraceNotes(at: slot, before: [], after: [])).count < 128)
+        let mark = EditIntent.setVibratoMark(at: slot, from: .vibratoSawtooth, to: .vibratoSawtooth, playback: .unset)
+        #expect(EditIntentCodec.encode(mark)[1] == 98)
+        let shape = EditIntent.setChordLineShape(
+            at: slot, side: .exit, isStraight: false, plays: true, playback: .unset,
+        )
+        #expect(EditIntentCodec.encode(shape)[1] == 99)
+    }
+
+    private static func roundTrip(_ intent: EditIntent) throws -> EditIntent {
+        try EditIntentCodec.decode(EditIntentCodec.encode(intent))
+    }
+
+    /// The playback values are optional trailing tags, written only when present, so an intent without them keeps the
+    /// bytes it had before they existed — spelled out here in full rather than compared with another encode, which
+    /// would pass for any layout at all — and a payload recorded by an older build decodes as `.unset`.
+    @Test func `an articulation or chord line intent without values keeps its old bytes`() throws {
+        let slot: [UInt8] = [0x0A, 0x0C] + Self.originSlotBytes
+        let tenuto: [UInt8] = [0x12, 0x0B] + Array("articTenuto".utf8)
+        let articulationFlags: [UInt8] = [0x18, 0x00, 0x20, 0x00, 0x28, 0x00]
+        let articulation = EditIntent.setArticulation(at: Self.originSlot, kind: .tenuto, anchor: nil, present: false)
+        let articulationBytes: [UInt8] = [0x24, 50, 0x0A, 0x21] + slot + tenuto + articulationFlags
+        #expect(Array(EditIntentCodec.encode(articulation)) == articulationBytes)
+        let line = EditIntent.setChordLine(at: Self.originSlot, kind: nil, isStraight: false)
+        let lineBytes: [UInt8] = [0x17, 56, 0x0A, 0x14] + slot + [0x10, 0x00, 0x18, 0x01, 0x20, 0x00]
+        #expect(Array(EditIntentCodec.encode(line)) == lineBytes)
+
+        let silent = EditIntent.setArticulation(
+            at: Self.originSlot, kind: .vibratoSawtooth, anchor: nil, present: true,
+            vibratoPlayback: VibratoPlayback(plays: false),
+        )
+        let stock = EditIntent.setArticulation(
+            at: Self.originSlot, kind: .vibratoSawtooth, anchor: nil, present: true,
+        )
+        // "Plays" is one tag holding 1, written only when the mark is silenced.
+        #expect(EditIntentCodec.encode(silent).count == EditIntentCodec.encode(stock).count + 2)
+        guard case let .setArticulation(_, _, _, _, playback) = try Self.roundTrip(stock) else {
+            Issue.record("expected an articulation intent")
+            return
+        }
+        #expect(playback == .unset)
+    }
+
+    /// Values travel as thousandths, rounded half away from zero: 0.0625 is exactly 62.5 thousandths and comes back as
+    /// 0.063, where banker's rounding would give 0.062; a value with no fourth decimal comes back exactly.
+    @Test func `playback values travel as thousandths`() throws {
+        let intent = EditIntent.setVibratoMark(
+            at: Self.slot, from: .vibratoSawtooth, to: .vibratoSawtooth,
+            playback: VibratoPlayback(widthCents: 12.3456, cyclesPerQuarter: 0.0625),
+        )
+        guard case let .setVibratoMark(_, _, _, playback) = try Self.roundTrip(intent) else {
+            Issue.record("expected a vibrato mark intent")
+            return
+        }
+        #expect(playback == VibratoPlayback(widthCents: 12.346, cyclesPerQuarter: 0.063))
+        let line = EditIntent.setChordLineShape(
+            at: Self.slot, side: .exit, isStraight: false, plays: true,
+            playback: ChordLinePlayback(depthSemitones: 0.0625, lengthFraction: 0.75),
+        )
+        guard case let .setChordLineShape(_, _, _, _, linePlayback) = try Self.roundTrip(line) else {
+            Issue.record("expected a chord line shape intent")
+            return
+        }
+        #expect(linePlayback == ChordLinePlayback(depthSemitones: 0.063, lengthFraction: 0.75))
     }
 
     /// The tremolo tables are three hand-written `u8` maps whose encoders fall back to index 0 for a value the
@@ -158,6 +253,13 @@ struct EditIntentCodecNotationTests {
             line.side = side
             #expect(throws: WireFormatError.unknownChoiceDiscriminator(UInt32(side))) {
                 try EditIntentCodec.decode(EditIntentWire.setChordLine(line).encodeToData())
+            }
+            var shape = SetChordLineShapeIntentWire(
+                location: Self.slot, side: .entry, isStraight: false, plays: true, playback: .unset,
+            )
+            shape.side = side
+            #expect(throws: WireFormatError.unknownChoiceDiscriminator(UInt32(side))) {
+                try EditIntentCodec.decode(EditIntentWire.setChordLineShape(shape).encodeToData())
             }
         }
         var grace = SetGraceNotesIntentWire(location: Self.slot, before: [Self.grace], after: [])

@@ -1,7 +1,8 @@
 import SheetMusicFoundation
 
-/// `ScoreEditSession`'s planning half for the parity project's note / chord intents (50…57). Its own file for the
-/// reason `+MarkPlanning.swift` exists: `+Planning.swift` sits at its line budget.
+/// `ScoreEditSession`'s planning half for the parity project's note / chord intents (50…57), and the in-place vibrato
+/// mark and chord line edits (98, 99). Its own file for the reason `+MarkPlanning.swift` exists: `+Planning.swift` sits
+/// at its line budget.
 ///
 /// Every planner here follows the standing rule: an intent that restates what the score already says plans to
 /// `nil` (`.nothingToApply`), never to a self-restoring undo entry. Each reads the score through the command's own
@@ -18,10 +19,14 @@ import SheetMusicFoundation
 extension ScoreEditSession {
     static func notationCommand(for intent: EditIntent, in score: Score) -> (any EditCommand)? {
         switch intent {
-        case let .setArticulation(location, kind, anchor, present):
-            let command = SetArticulation(at: location, kind: kind, anchor: anchor, present: present)
+        case let .setArticulation(location, kind, anchor, present, vibratoPlayback):
+            let command = SetArticulation(
+                at: location, kind: kind, anchor: anchor, present: present, vibratoPlayback: vibratoPlayback,
+            )
             guard let current = SetArticulation.current(at: location, kind: kind, in: score) else { return command }
-            let wanted = present ? [ChordArticulation(kind: kind, anchor: anchor)] : []
+            let wanted = present
+                ? [SetArticulation.written(kind: kind, anchor: anchor, vibratoPlayback: vibratoPlayback)]
+                : []
             return current == wanted ? nil : command
         case let .setGraceNotes(location, before, after):
             let command = SetGraceNotes(at: location, before: before, after: after)
@@ -62,6 +67,12 @@ extension ScoreEditSession {
             let command = SetNotePlay(at: location, play: play)
             guard let note = score[location] else { return command }
             return note.play == play ? nil : command
+        case let .setVibratoMark(location, from, to, playback):
+            return SetVibratoMark(at: location, from: from, to: to, playback: playback).unlessRestating(in: score)
+        case let .setChordLineShape(location, side, isStraight, plays, playback):
+            return SetChordLineShape(
+                at: location, side: side, isStraight: isStraight, plays: plays, playback: playback,
+            ).unlessRestating(in: score)
         default:
             // Reached only through `command(for:in:depth:)`'s grouped case, which already narrows the intent;
             // the `default` exists because that narrowing is a `case` list, not a type.

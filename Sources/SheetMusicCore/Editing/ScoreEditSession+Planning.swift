@@ -144,7 +144,7 @@ extension ScoreEditSession {
              .setJumps, .setMarkers, .setChordSymbol, .setLyricSyllables:
             return markCommand(for: intent, in: score)
         case .setArticulation, .setGraceNotes, .setTremolo, .setArpeggio, .setGlissando, .setDots, .setChordLine,
-             .setNoteParentheses, .setNoteSmall, .setNotePlay:
+             .setNoteParentheses, .setNoteSmall, .setNotePlay, .setVibratoMark, .setChordLineShape:
             return notationCommand(for: intent, in: score)
         case .setElementVisible, .setNoteVisible, .setStemVisible, .setBeamVisible, .setTextVisible:
             return visibilityCommand(for: intent, in: score)
@@ -166,7 +166,7 @@ extension ScoreEditSession {
             }
             return SetLyricVerse(text, toVerse: destination)
         case .setSlur, .setHairpin, .setPedal, .setVolta, .setOttava, .setTextLine, .setTrill, .setVibrato,
-             .setPalmMute, .setLetRing, .removeSpanner, .removeSlur, .setGradualTempoChange:
+             .setPalmMute, .setLetRing, .removeSpanner, .removeSlur, .setGradualTempoChange, .setVibratoLine:
             return spannerCommand(for: intent, in: score)
         }
     }

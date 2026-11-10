@@ -138,14 +138,17 @@ public struct SetTrill: EditCommand {
     }
 }
 
-/// Writes a vibrato line over `range`.
+/// Writes a vibrato line over `range`, playing `playback` — stored normalized against the type's defaults, so a value
+/// equal to the default is `nil` and a line written with the stock values encodes as it always did.
 public struct SetVibrato: EditCommand {
     public let range: VoiceElementRange
     public let type: VibratoType
+    let playback: VibratoPlayback
 
-    public init(over range: VoiceElementRange, type: VibratoType) {
+    public init(over range: VoiceElementRange, type: VibratoType, playback: VibratoPlayback = .unset) {
         self.range = range
         self.type = type
+        self.playback = playback
     }
 
     public var affectedLocation: VoiceElementID {
@@ -154,9 +157,10 @@ public struct SetVibrato: EditCommand {
 
     @discardableResult
     public func apply(to score: inout Score, ids: inout EIDAllocator) throws -> any EditCommand {
-        let template = Spanner(
-            kind: .vibrato, rawType: Spanner.Kind.vibrato.rawValue, vibrato: .init(type: type),
+        let payload = Spanner.VibratoPayload(
+            type: type, playback: playback.normalized(against: type.playbackDefaults),
         )
+        let template = Spanner(kind: .vibrato, rawType: Spanner.Kind.vibrato.rawValue, vibrato: payload)
         return try SpannerPlacement.add(
             template, over: range, in: score, operation: String(describing: Self.self),
         ).apply(to: &score, ids: &ids)

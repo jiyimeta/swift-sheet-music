@@ -22,19 +22,32 @@ public struct SetArticulation: EditCommand {
     public let kind: ChordArticulation.Kind
     public let anchor: ChordArticulation.Anchor?
     public let present: Bool
+    /// A one-note vibrato mark's width, speed and on/off; a write of any other kind does not read it.
+    let vibratoPlayback: VibratoPlayback
 
     public init(
         at location: VoiceElementID, kind: ChordArticulation.Kind, anchor: ChordArticulation.Anchor?,
-        present: Bool,
+        present: Bool, vibratoPlayback: VibratoPlayback = .unset,
     ) {
         self.location = location
         self.kind = kind
         self.anchor = anchor
         self.present = present
+        self.vibratoPlayback = vibratoPlayback
     }
 
     public var affectedLocation: VoiceElementID {
         location
+    }
+
+    /// The mark a write appends — what `apply` stores and what the planner compares against, so the two agree on how
+    /// the values are normalized. Only the four vibrato kinds carry values (`ChordArticulation.vibratoPlayback`), so
+    /// every other kind is written `.unset` whatever the caller passed.
+    static func written(
+        kind: ChordArticulation.Kind, anchor: ChordArticulation.Anchor?, vibratoPlayback: VibratoPlayback,
+    ) -> ChordArticulation {
+        let playback = kind.vibratoDefaults.map { vibratoPlayback.normalized(against: $0) } ?? .unset
+        return ChordArticulation(kind: kind, anchor: anchor, vibratoPlayback: playback)
     }
 
     /// The articulations the chord at `location` carries of `kind`, or `nil` when there is no chord there —
@@ -59,7 +72,7 @@ public struct SetArticulation: EditCommand {
         let inverse = ReplaceVoiceElement(at: location, with: element, identity: .same)
         chord.articulations.removeAll { $0.kind == kind }
         if present {
-            chord.articulations.append(ChordArticulation(kind: kind, anchor: anchor))
+            chord.articulations.append(Self.written(kind: kind, anchor: anchor, vibratoPlayback: vibratoPlayback))
         }
         score[location] = .chord(chord)
         return inverse

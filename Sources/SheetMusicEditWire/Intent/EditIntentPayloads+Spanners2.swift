@@ -29,17 +29,28 @@ public struct SetTrillIntentWire {
 public struct SetVibratoIntentWire {
     public var range: VoiceElementRangeWire
     public var type: String
+    /// Tags 3…5: the line's playback values (`PlaybackWire`), each written only when set, so a vibrato drawn without
+    /// them keeps its old bytes and an older payload decodes as `.unset`.
+    public var widthMilliCents: UInt32?
+    public var speedMilli: UInt32?
+    public var silent: UInt8?
 
-    public init(range: VoiceElementRange, type: VibratoType) {
+    public init(range: VoiceElementRange, type: VibratoType, playback: VibratoPlayback = .unset) {
         self.range = VoiceElementRangeWire(from: range)
         self.type = type.rawValue
+        widthMilliCents = PlaybackWire.milli(playback.widthCents)
+        speedMilli = PlaybackWire.milli(playback.cyclesPerQuarter)
+        silent = PlaybackWire.silent(playback.plays)
     }
 
-    public func decoded() throws -> (range: VoiceElementRange, type: VibratoType) {
+    public func decoded() throws -> (range: VoiceElementRange, type: VibratoType, playback: VibratoPlayback) {
         guard let decodedType = VibratoType(rawValue: type) else {
             throw WireFormatError.unknownChoiceDiscriminator(0)
         }
-        return (range: range.decoded(), type: decodedType)
+        return (
+            range: range.decoded(), type: decodedType,
+            playback: PlaybackWire.vibrato(widthMilliCents: widthMilliCents, speedMilli: speedMilli, silent: silent),
+        )
     }
 }
 

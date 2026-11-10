@@ -19,29 +19,42 @@ public struct SetArticulationIntentWire {
     public var hasAnchor: UInt8
     public var anchor: UInt8
     public var present: UInt8
+    /// Tags 6…8: a vibrato mark's playback values (`PlaybackWire`), each written only when set, so an articulation
+    /// written without them keeps its old bytes and an older payload decodes as `.unset`.
+    public var widthMilliCents: UInt32?
+    public var speedMilli: UInt32?
+    public var silent: UInt8?
 
     public init(
         location: VoiceElementID, kind: ChordArticulation.Kind, anchor: ChordArticulation.Anchor?, present: Bool,
+        vibratoPlayback: VibratoPlayback = .unset,
     ) {
         self.location = VoiceElementIDWire(from: location)
         self.kind = kind.mscxToken
         hasAnchor = anchor == nil ? 0 : 1
         self.anchor = anchor == .below ? 1 : 0
         self.present = present ? 1 : 0
+        widthMilliCents = PlaybackWire.milli(vibratoPlayback.widthCents)
+        speedMilli = PlaybackWire.milli(vibratoPlayback.cyclesPerQuarter)
+        silent = PlaybackWire.silent(vibratoPlayback.plays)
     }
 
     /// A token the Core table does not know becomes `.unknown(subtype:)` rather than throwing — spec row 50 says
     /// so, and it is what lets a host toggle a mark it round-tripped out of a file this package does not model.
     /// That is the deliberate exception to the `AccidentalWire` rule: the string IS the value here.
-    public func decoded() throws -> (
-        location: VoiceElementID, kind: ChordArticulation.Kind, anchor: ChordArticulation.Anchor?, present: Bool,
-    ) {
+    ///
+    /// Returns the intent itself rather than a tuple of its fields, as the four-field payloads do: with the playback
+    /// values it has five, past SwiftLint's `large_tuple` limit.
+    public func decoded() throws -> EditIntent {
         guard anchor <= 1 else { throw WireFormatError.unknownChoiceDiscriminator(UInt32(anchor)) }
-        return (
-            location: location.decoded(),
+        return .setArticulation(
+            at: location.decoded(),
             kind: ChordArticulation.Kind(mscxToken: kind) ?? .unknown(subtype: kind),
             anchor: hasAnchor == 0 ? nil : (anchor == 1 ? .below : .above),
             present: present != 0,
+            vibratoPlayback: PlaybackWire.vibrato(
+                widthMilliCents: widthMilliCents, speedMilli: speedMilli, silent: silent,
+            ),
         )
     }
 }
