@@ -162,10 +162,26 @@ struct NotePreviewPolicyTests {
         return try #require(planned)
     }
 
-    @Test func aPlainAuditionOnUnbentChannelsMovesNoWheel() throws {
+    /// A plain note still centres its channel's wheel: playback may have stopped with it bent (inside a fall, a scoop,
+    /// a vibrato), and the policy never hears of that.
+    @Test func aPlainAuditionCentresItsChannel() throws {
         var policy = NotePreviewPolicy()
-        #expect(try plan(&policy, [middleC], bends: [center]).pitchBends.isEmpty)
-        #expect(try plan(&policy, [g], bends: []).pitchBends.isEmpty)
+        let centred = [PreviewPitchBend(channel: 0, value: center)]
+        #expect(try plan(&policy, [middleC], bends: [center]).pitchBends == centred)
+        #expect(try plan(&policy, [g], bends: []).pitchBends == centred)
+        #expect(policy.bentChannel == nil)
+    }
+
+    /// A centred note on another channel leaves nothing bent behind it: the channel an earlier audition bent is put
+    /// back, then the new one's wheel is set.
+    @Test func aPlainAuditionOnAnotherChannelRecentresTheBentOne() throws {
+        var policy = NotePreviewPolicy()
+        _ = try plan(&policy, [middleC], bends: [quarterFlat])
+        let violin = PreviewVoice(channel: 1, pitch: 69)
+        #expect(try plan(&policy, [violin], bends: [center]).pitchBends == [
+            PreviewPitchBend(channel: 0, value: center),
+            PreviewPitchBend(channel: 1, value: center),
+        ])
         #expect(policy.bentChannel == nil)
     }
 
@@ -217,7 +233,9 @@ struct NotePreviewPolicyTests {
     /// Bends that do not line up with the voices read as centered, rather than as some other note's offset.
     @Test func misalignedBendsReadAsCentered() throws {
         var policy = NotePreviewPolicy()
-        #expect(try plan(&policy, [middleC, g], bends: [quarterFlat]).pitchBends.isEmpty)
+        #expect(try plan(&policy, [middleC, g], bends: [quarterFlat]).pitchBends == [
+            PreviewPitchBend(channel: 0, value: center),
+        ])
     }
 
     @Test func releasingTheWheelRecentresTheBentChannelOnce() throws {

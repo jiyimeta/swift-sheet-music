@@ -291,6 +291,13 @@ extension Shared {
         session?.score.noteOff(channel: channel, pitch: pitch)
     }
 
+    /// A preview's wheel moves (`PreviewPlan.pitchBends`, `NotePreviewPolicy.moveWheel(to:)`) on the score synth.
+    func sendPreviewPitchBends(_ bends: [PreviewPitchBend]) {
+        for bend in bends {
+            session?.score.host.pitchBend(channel: Int(bend.channel), value: Int(bend.value))
+        }
+    }
+
     /// Forgets every preview, silencing what is sounding: for a stop of the synth it plays on.
     mutating func cancelPreviews() {
         let voices = previewPolicy.silenceVoices()

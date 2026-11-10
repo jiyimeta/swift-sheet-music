@@ -120,6 +120,9 @@ extension WindowsPlaybackEngine {
             }
             // A muted or solo-shut part still sounds the tapped note.
             shared.applyPreviewChannelState()
+            // The wheel the note needs — the center, here — even on a channel no audition bent: playback that stopped
+            // inside a fall or a vibrato left it where its last wheel event put it (`NotePreviewPolicy.moveWheel`).
+            shared.sendPreviewPitchBends(plan.pitchBends)
             for voice in plan.voices {
                 shared.sendPreviewNoteOn(
                     channel: Int32(voice.channel), pitch: Int32(voice.pitch), velocity: Int32(velocity),
@@ -148,6 +151,11 @@ extension WindowsPlaybackEngine {
                 shared.sendPreviewNoteOff(channel: Int32(held.channel), pitch: Int32(held.pitch))
             }
             shared.applyPreviewChannelState()
+            // Centred even when no audition bent it, for the reason `playPreview` gives.
+            let wheel = shared.previewPolicy.moveWheel(
+                to: PreviewPitchBend(channel: channel, value: NotePreviewPolicy.centeredWheel),
+            )
+            shared.sendPreviewPitchBends(wheel)
             shared.sendPreviewNoteOn(channel: Int32(channel), pitch: Int32(pitch), velocity: Int32(velocity))
             shared.sustainedPreview = SustainedPreview(staff: flatStaffIndex, channel: channel, pitch: pitch)
         }

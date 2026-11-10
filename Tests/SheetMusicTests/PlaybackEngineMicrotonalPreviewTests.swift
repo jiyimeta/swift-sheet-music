@@ -69,11 +69,20 @@
                 ])
             }
 
-            @Test("a plain audition on an unbent channel sends no wheel at all")
-            func plainAuditionSendsNoWheel() throws {
+            /// A plain audition centres its channel's wheel before its key even though no audition bent it: playback
+            /// that stopped inside a fall, a scoop or a vibrato left that channel bent, and the next note clicked after
+            /// the fall sounded at the fall's bottom (owner's report, 2026-11-10).
+            @Test("a plain audition centres its channel before its key")
+            func plainAuditionCentresTheWheel() throws {
                 let (backend, engine, score) = try setUp()
                 engine.playPreview(noteID: note(2), in: score)
-                #expect(backend.liveEvents.allSatisfy { if case .noteOn = $0 { true } else { false } })
+                let channel = try #require(backend.liveEvents.first.flatMap { event -> UInt8? in
+                    if case let .bend(channel, _) = event { channel } else { nil }
+                })
+                #expect(backend.liveEvents == [
+                    .bend(channel: channel, value: UInt16(MidiEvent.pitchBendCenter)),
+                    .noteOn(channel: channel, pitch: 72),
+                ])
             }
 
             /// One quarter on a 1/4 downbeat in each of `voices`, each chord holding its notes in the order given.

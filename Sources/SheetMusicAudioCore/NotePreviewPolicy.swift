@@ -53,7 +53,8 @@ public struct PreviewPlan: Equatable, Sendable {
     /// The number is the same either way; only who acts on it differs.
     public let releaseTailMilliseconds: Int
     /// The pitch wheels to move before the notes start, in order: the center back on a channel an earlier audition
-    /// bent, then the struck notes' microtonal offset. Empty for a plain audition on unbent channels. See
+    /// bent, then the struck channel's wheel — its notes' microtonal offset, or the center for a plain audition, which
+    /// is never empty of it (``NotePreviewPolicy/moveWheel(to:)`` has why). See
     /// ``NotePreviewPolicy/begin(voices:bends:velocity:isDrum:ringMilliseconds:)`` for which offset one channel gets.
     public let pitchBends: [PreviewPitchBend]
 
@@ -220,17 +221,19 @@ public struct NotePreviewPolicy: Equatable, Sendable {
     }
 
     /// The wheel moves that put `target.channel` at `target.value`: the channel an earlier audition bent back to the
-    /// center first when it is another channel (or when the new value is the center), then the new bend — none for a
-    /// centered value, since an unbent channel is already there.
+    /// center first when it is another channel, then the target itself — **always, a centered value included.**
+    ///
+    /// The policy knows only the wheels auditions moved; playback moves them too. A transport that stops inside a fall,
+    /// a scoop, a vibrato or a portamento leaves its channel where the last wheel event put it — playback itself
+    /// resumes from there, and a seek's chase puts it right — so a plain note auditioned after that stop sounded the
+    /// fall's bottom unless the audition set the wheel itself. One message per audition is the price.
     public mutating func moveWheel(to target: PreviewPitchBend) -> [PreviewPitchBend] {
         var moves: [PreviewPitchBend] = []
-        if let bent = bentChannel, bent != target.channel || target.value == Self.centeredWheel {
+        if let bent = bentChannel, bent != target.channel {
             moves.append(PreviewPitchBend(channel: bent, value: Self.centeredWheel))
-            bentChannel = nil
         }
-        guard target.value != Self.centeredWheel else { return moves }
         moves.append(target)
-        bentChannel = target.channel
+        bentChannel = target.value == Self.centeredWheel ? nil : target.channel
         return moves
     }
 

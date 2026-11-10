@@ -36,6 +36,12 @@ and this project adheres to
   notehead at each tick across the whole system, so on a lower staff it rose above the system's top staff — over
   another part — whenever that staff held the higher note. `LayoutMeasure.chordNorthByTick` is replaced by
   `chordNorthByStaff`, keyed by `StaffAddress`, and a vibrato reads only its own staff.
+- **A note auditioned after playback stopped inside a bend sounds on pitch.** A transport that stops inside a fall, a
+  scoop, a vibrato or a portamento leaves the channel's wheel where its last event put it, and an audition set the
+  wheel only on a channel an earlier audition had bent — so the note after a fall, clicked once a playback of the fall
+  had stopped, sounded at the fall's bottom. `NotePreviewPolicy.moveWheel(to:)` now always moves the struck channel's
+  wheel, to the centre for a plain note (`PreviewPlan.pitchBends` is never empty), and the Windows engine executes
+  `pitchBends`, which it ignored; the Apple and Android engines already did.
 
 ## [4.33.0] - 2026-11-09
 
