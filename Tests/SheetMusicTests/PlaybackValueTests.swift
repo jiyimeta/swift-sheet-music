@@ -68,6 +68,24 @@ struct PlaybackValueTests {
         #expect(c.lengthFraction == 0.8)
     }
 
+    /// The values are public, so a host can hand the renderer one no decoder or intent would store: resolution filters
+    /// it as storage does — clamped into range, and a value that is not finite reads as the default.
+    @Test func resolutionClampsRawValues() {
+        let saw = VibratoType.sawtooth.playbackDefaults
+        #expect(VibratoPlayback(cyclesPerQuarter: 0).resolved(against: saw).cyclesPerQuarter == 0.25)
+        #expect(VibratoPlayback(cyclesPerQuarter: -3).resolved(against: saw).cyclesPerQuarter == 0.25)
+        #expect(VibratoPlayback(cyclesPerQuarter: .nan).resolved(against: saw).cyclesPerQuarter == 2)
+        #expect(VibratoPlayback(widthCents: .nan).resolved(against: saw).widthCents == 24)
+        #expect(VibratoPlayback(widthCents: .infinity).resolved(against: saw).widthCents == 24)
+        #expect(VibratoPlayback(widthCents: 9999).resolved(against: saw).widthCents == 200)
+
+        let fall = ChordLine.Kind.fall.playbackDefaults
+        #expect(ChordLinePlayback(depthSemitones: .infinity).resolved(against: fall).depthSemitones == 10)
+        #expect(ChordLinePlayback(depthSemitones: 99).resolved(against: fall).depthSemitones == 12)
+        #expect(ChordLinePlayback(lengthFraction: .nan).resolved(against: fall).lengthFraction == 0.5)
+        #expect(ChordLinePlayback(lengthFraction: 0).resolved(against: fall).lengthFraction == 0.1)
+    }
+
     @Test func unsetIsTheDefaultState() {
         #expect(VibratoPlayback.unset.isUnset)
         #expect(!VibratoPlayback(plays: false).isUnset)

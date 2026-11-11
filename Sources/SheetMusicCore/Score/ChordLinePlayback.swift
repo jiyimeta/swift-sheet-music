@@ -33,8 +33,12 @@ public struct ChordLinePlayback: Sendable, Equatable {
         )
     }
 
+    /// The depth and length the renderer plays: each value as storage would hold it (`normalized`), the default where
+    /// none is set — so a value a host built outside the range plays clamped and one that is not finite plays the
+    /// default, as `VibratoPlayback.resolved` says why.
     public func resolved(against defaults: ChordLineDefaults) -> (depthSemitones: Double, lengthFraction: Double) {
-        (depthSemitones ?? defaults.depthSemitones, lengthFraction ?? defaults.lengthFraction)
+        let stored = normalized(against: defaults)
+        return (stored.depthSemitones ?? defaults.depthSemitones, stored.lengthFraction ?? defaults.lengthFraction)
     }
 }
 

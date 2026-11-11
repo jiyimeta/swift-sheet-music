@@ -36,8 +36,12 @@ public struct VibratoPlayback: Sendable, Equatable {
         )
     }
 
+    /// The width and speed the renderer plays: each value as storage would hold it (`normalized`), the default where
+    /// none is set. Decoders and intents already normalize, but these fields are public, so a host can build a speed
+    /// of zero or a width that is not a number, and the renderer divides by one and converts the other to an `Int`.
     public func resolved(against defaults: VibratoDefaults) -> (widthCents: Double, cyclesPerQuarter: Double) {
-        (widthCents ?? defaults.widthCents, cyclesPerQuarter ?? defaults.cyclesPerQuarter)
+        let stored = normalized(against: defaults)
+        return (stored.widthCents ?? defaults.widthCents, stored.cyclesPerQuarter ?? defaults.cyclesPerQuarter)
     }
 
     /// One playback value as the model stores it: `nil` for a value that is absent or not finite, otherwise clamped
