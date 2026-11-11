@@ -64,7 +64,8 @@ extension Spanner {
         public var dashGap: Double?
         /// In spatia.
         public var lineWidth: Double?
-        /// MuseScore `<play>` (`Spanner::playSpanner`); false when the file says `<play>0</play>`.
+        /// MuseScore `<play>` (`Spanner::playSpanner`); false when the file says `<play>0</play>`. A vibrato line's
+        /// `<play>` is `VibratoPlayback.plays` instead, and this field means nothing on one.
         public var playsBack: Bool
 
         public init(

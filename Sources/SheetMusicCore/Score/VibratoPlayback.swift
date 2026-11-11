@@ -5,7 +5,9 @@ public struct VibratoPlayback: Sendable, Equatable {
     public var widthCents: Double?
     /// Wave cycles per quarter note (period ticks = `division / cyclesPerQuarter`). `nil` = the kind's default.
     public var cyclesPerQuarter: Double?
-    /// Whether the mark bends the pitch at all.
+    /// Whether the mark bends the pitch at all — MuseScore's own `<play>` on the vibrato line or the articulation, so
+    /// MuseScore and this package read one switch off a file. A vibrato line's only one: its `lineProperties` are
+    /// neither read nor written.
     public var plays: Bool
 
     public init(widthCents: Double? = nil, cyclesPerQuarter: Double? = nil, plays: Bool = true) {

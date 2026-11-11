@@ -124,8 +124,11 @@ extension Spanner {
     }
 
     /// `<Vibrato>` / `<Trill>`: `TWrite::write(const Vibrato*)` / `write(const Trill*)` write `<subtype>` first, then
-    /// the line texts and element properties; the children nothing models ride after them, as read. Nil for any other
-    /// kind (or a spanner built without the payload).
+    /// (a vibrato) the spanner's `<play>`, then the line texts and element properties; the children nothing models
+    /// ride after them, as read. Nil for any other kind (or a spanner built without the payload).
+    ///
+    /// A vibrato's `<play>` is its `VibratoPlayback.plays` and nothing else: its line properties are not written here,
+    /// so a `lineProperties.playsBack` set on one in code cannot write a second, disagreeing `<play>`.
     private func typedLinePayload(
         leading: [XMLTreeNode], trailing: [XMLTreeNode], options: MSCXEncoderOptions,
     ) -> XMLTreeNode? {
@@ -135,7 +138,8 @@ extension Spanner {
         default: nil
         }
         guard let subtype else { return nil }
-        var children = [XMLTreeNode(name: "subtype", text: subtype)] + leading
+        let play = kind == .vibrato ? vibrato?.playback.mscxPlayChild() ?? [] : []
+        var children = [XMLTreeNode(name: "subtype", text: subtype)] + play + leading
         appendPreservedMarkup(payloadMarkup, to: &children, options: options)
         // The user's playback values are ssm's own children, so they follow everything MuseScore knows about.
         if kind == .vibrato, let vibrato {

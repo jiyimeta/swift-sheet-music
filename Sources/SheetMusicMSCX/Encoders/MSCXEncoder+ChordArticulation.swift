@@ -6,11 +6,14 @@ extension ChordArticulation {
     /// Build an `<Articulation><subtype>…</subtype></Articulation>`
     /// element. Inverse of `MSCXDecoder+Chord`'s harvest path.
     /// Both MS3 (3.6.2+) and MS4 readers accept the SymId-string form.
+    /// A one-note vibrato mark set not to play adds `<play>0</play>` right after the subtype, where
+    /// `TWrite::writeProperties(const Articulation*)` writes it, and its set values after that.
     func encode(options: MSCXEncoderOptions = .init()) -> XMLTreeNode {
         _ = options // reserved for API consistency with neighbor encoders
         return XMLTreeNode(
             name: "Articulation",
-            children: [XMLTreeNode(name: "subtype", text: subtypeXML())] + vibratoPlayback.mscxChildren(),
+            children: [XMLTreeNode(name: "subtype", text: subtypeXML())] + vibratoPlayback.mscxPlayChild()
+                + vibratoPlayback.mscxChildren(),
         )
     }
 

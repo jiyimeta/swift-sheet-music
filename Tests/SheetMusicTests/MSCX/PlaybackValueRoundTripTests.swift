@@ -1,10 +1,12 @@
 import Foundation
 @testable import SheetMusicCore
+@testable import SheetMusicMIDI
 @testable import SheetMusicMSCX
 import Testing
 
-/// The user's vibrato / chord-line playback values ride in `<ssmWidth>`, `<ssmSpeed>`, `<ssmPlay>`, `<ssmDepth>` and
-/// `<ssmLength>`, each written only when present, so a score that never set one saves exactly as before.
+/// The user's vibrato / chord-line playback values ride in `<ssmWidth>`, `<ssmSpeed>`, `<ssmDepth>` and `<ssmLength>`,
+/// each written only when present, so a score that never set one saves exactly as before. A vibrato's on/off switch is
+/// MuseScore's own `<play>`, which every spanner and every articulation reads and writes.
 @Suite("Playback value MSCX round-trip")
 struct PlaybackValueRoundTripTests {
     typealias Vibrato = VibratoTrillRoundTripTests
@@ -44,15 +46,82 @@ struct PlaybackValueRoundTripTests {
 
     @Test
     func vibratoValuesRoundTrip() throws {
-        let score = try Self.vibratoScore("<ssmWidth>35.5</ssmWidth><ssmSpeed>4</ssmSpeed><ssmPlay>0</ssmPlay>")
+        let score = try Self.vibratoScore("<play>0</play><ssmWidth>35.5</ssmWidth><ssmSpeed>4</ssmSpeed>")
         let expected = VibratoPlayback(widthCents: 35.5, cyclesPerQuarter: 4, plays: false)
         #expect(try Self.vibratoPlayback(score) == expected)
 
         let (xml, reparsed) = try Vibrato.save(score)
         #expect(xml.contains("<ssmWidth>35.5</ssmWidth>"))
         #expect(xml.contains("<ssmSpeed>4</ssmSpeed>"))
-        #expect(xml.contains("<ssmPlay>0</ssmPlay>"))
+        #expect(xml.contains("<play>0</play>"))
         #expect(try Self.vibratoPlayback(reparsed) == expected)
+    }
+
+    // MARK: - Vibrato line: MuseScore's <play>
+
+    /// The way MuseScore 4 saves a vibrato line set not to play: `<play>0</play>` after the `<subtype>`
+    /// (`TWrite::write(const Vibrato*)` → `writeProperties(const Spanner*)` → `Pid::PLAY`).
+    @Test
+    func museScoreSilencedVibratoReadsAsNotPlaying() throws {
+        let score = try Self.vibratoScore("<play>0</play>", type: "vibratoSawtooth")
+        #expect(try Self.vibratoPlayback(score) == VibratoPlayback(plays: false))
+        let track = try #require(MidiRenderer.render(score: score).tracks.first)
+        #expect(!track.events.contains { if case .pitchBend = $0.event { true } else { false } })
+    }
+
+    @Test
+    func silencedVibratoWritesPlayOnceAfterItsSubtypeAndResavesIdentically() throws {
+        let (xml, reparsed) = try Vibrato.save(Self.vibratoScore("<play>0</play>", type: "vibratoSawtooth"))
+        #expect(xml.components(separatedBy: "<play>").count == 2)
+        #expect(Self.follows("<play>0</play>", "<subtype>vibratoSawtooth</subtype>", in: xml))
+        #expect(try Vibrato.save(reparsed).xml == xml)
+    }
+
+    @Test
+    func playingVibratoWritesNoPlay() throws {
+        for children in ["", "<play>1</play>"] {
+            let (xml, reparsed) = try Vibrato.save(Self.vibratoScore(children))
+            #expect(!xml.contains("<play>"), "children: '\(children)'")
+            #expect(try Self.vibratoPlayback(reparsed).plays)
+        }
+    }
+
+    /// A vibrato's switch is `VibratoPlayback.plays` alone: its line properties are neither read nor written, so a
+    /// spanner built in code with both set still writes one `<play>`, from the vibrato's own value.
+    @Test
+    func vibratoPlayComesFromItsPlaybackAlone() throws {
+        var score = try Self.vibratoScore()
+        let voice = score.parts[0].staves[0].measures[0].voices[0]
+        let index = try #require(voice.elements.firstIndex {
+            if case let .spanner(spanner) = $0 { spanner.kind == .vibrato && !spanner.isEndMarker } else { false }
+        })
+        let slot = VoiceElementID(
+            staff: StaffAddress(partIndex: 0, staffIndexInPart: 0), measureIndex: 0, voiceIndex: 0,
+            elementIndex: index,
+        )
+        var line = try Vibrato.beginSpanner(score, kind: .vibrato)
+        line.lineProperties = Spanner.LineProperties(playsBack: false)
+        score[slot] = .spanner(line)
+        #expect(try !Vibrato.save(score).xml.contains("<play>"))
+
+        line.vibrato?.playback = VibratoPlayback(plays: false)
+        score[slot] = .spanner(line)
+        #expect(try Vibrato.save(score).xml.components(separatedBy: "<play>").count == 2)
+    }
+
+    @Test
+    func vibratoWithoutPlayOrValuesSavesAsBefore() throws {
+        let (xml, reparsed) = try Vibrato.save(Self.vibratoScore())
+        #expect(!xml.contains("<play>"))
+        #expect(!xml.contains("ssm"))
+        #expect(Self.follows("</Vibrato>", "<subtype>guitarVibrato</subtype>", in: xml))
+        #expect(try Vibrato.save(reparsed).xml == xml)
+    }
+
+    /// Whether `later` comes right after `earlier` in `xml`, whitespace between them aside.
+    private static func follows(_ later: String, _ earlier: String, in xml: String) -> Bool {
+        guard let first = xml.range(of: earlier) else { return false }
+        return xml[first.upperBound...].drop { $0.isWhitespace }.hasPrefix(later)
     }
 
     @Test
@@ -74,8 +143,8 @@ struct PlaybackValueRoundTripTests {
     }
 
     @Test
-    func vibratoSsmChildrenAreNotLeftInThePayloadBag() throws {
-        let score = try Self.vibratoScore("<ssmWidth>35</ssmWidth><ssmSpeed>4</ssmSpeed><ssmPlay>0</ssmPlay>")
+    func vibratoPlayAndSsmChildrenAreNotLeftInThePayloadBag() throws {
+        let score = try Self.vibratoScore("<play>0</play><ssmWidth>35</ssmWidth><ssmSpeed>4</ssmSpeed>")
         #expect(try Vibrato.beginSpanner(score, kind: .vibrato).payloadMarkup.isEmpty)
     }
 
@@ -102,14 +171,19 @@ struct PlaybackValueRoundTripTests {
         #expect(try Self.vibratoPlayback(score) == .unset)
     }
 
+    /// MuseScore reads `<play>` as an integer (`XmlReader::readBool`, `readInt() != 0`), and text that is not one —
+    /// `false`, an empty element — reads as 0. Absent, the vibrato plays.
     @Test
-    func vibratoPlayIsFalseOnlyForZero() throws {
-        let off = try Self.vibratoScore("<ssmPlay>0</ssmPlay>")
-        #expect(try Self.vibratoPlayback(off).plays == false)
-        for text in ["1", "yes", ""] {
-            let score = try Self.vibratoScore("<ssmPlay>\(text)</ssmPlay>")
+    func vibratoPlayReadsAsMuseScoreReadsIt() throws {
+        for text in ["0", "false", ""] {
+            let score = try Self.vibratoScore("<play>\(text)</play>")
+            #expect(try Self.vibratoPlayback(score).plays == false, "text: '\(text)'")
+        }
+        for text in ["1", "2"] {
+            let score = try Self.vibratoScore("<play>\(text)</play>")
             #expect(try Self.vibratoPlayback(score).plays == true, "text: '\(text)'")
         }
+        #expect(try Self.vibratoPlayback(Self.vibratoScore()).plays == true)
     }
 
     // MARK: - Vibrato articulation
@@ -117,7 +191,7 @@ struct PlaybackValueRoundTripTests {
     @Test
     func articulationValuesRoundTrip() throws {
         let score = try Self.articulationScore(
-            children: "<ssmWidth>30</ssmWidth><ssmSpeed>3.5</ssmSpeed><ssmPlay>0</ssmPlay>",
+            children: "<play>0</play><ssmWidth>30</ssmWidth><ssmSpeed>3.5</ssmSpeed>",
         )
         let expected = VibratoPlayback(widthCents: 30, cyclesPerQuarter: 3.5, plays: false)
         #expect(try Self.articulation(score).kind == .vibratoSawtooth)
@@ -126,8 +200,37 @@ struct PlaybackValueRoundTripTests {
         let (xml, reparsed) = try Vibrato.save(score)
         #expect(xml.contains("<ssmWidth>30</ssmWidth>"))
         #expect(xml.contains("<ssmSpeed>3.5</ssmSpeed>"))
-        #expect(xml.contains("<ssmPlay>0</ssmPlay>"))
+        #expect(xml.contains("<play>0</play>"))
         #expect(try Self.articulation(reparsed).vibratoPlayback == expected)
+    }
+
+    // MARK: - Vibrato articulation: MuseScore's <play>
+
+    /// MuseScore writes an articulation's `<play>0</play>` right after its `<subtype>`
+    /// (`TWrite::writeProperties(const Articulation*)`), and reads it back (`setPlayArticulation`).
+    @Test
+    func museScoreSilencedArticulationReadsAsNotPlaying() throws {
+        let score = try Self.articulationScore(children: "<play>0</play>")
+        #expect(try Self.articulation(score).vibratoPlayback == VibratoPlayback(plays: false))
+        let track = try #require(MidiRenderer.render(score: score).tracks.first)
+        #expect(!track.events.contains { if case .pitchBend = $0.event { true } else { false } })
+    }
+
+    @Test
+    func silencedArticulationWritesPlayOnceAfterItsSubtypeAndResavesIdentically() throws {
+        let (xml, reparsed) = try Vibrato.save(Self.articulationScore(children: "<play>0</play>"))
+        #expect(xml.components(separatedBy: "<play>").count == 2)
+        #expect(Self.follows("<play>0</play>", "<subtype>wiggleSawtooth</subtype>", in: xml))
+        #expect(try Vibrato.save(reparsed).xml == xml)
+    }
+
+    @Test
+    func playingArticulationWritesNoPlay() throws {
+        for children in ["", "<play>1</play>"] {
+            let (xml, reparsed) = try Vibrato.save(Self.articulationScore(children: children))
+            #expect(!xml.contains("<play>"), "children: '\(children)'")
+            #expect(try Self.articulation(reparsed).vibratoPlayback.plays)
+        }
     }
 
     @Test
