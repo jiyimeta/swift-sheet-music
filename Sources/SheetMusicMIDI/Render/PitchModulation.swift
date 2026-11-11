@@ -22,10 +22,6 @@ struct PitchModulation: Hashable {
         case envelope(PitchEnvelope)
     }
 
-    func isActive(at tick: Int) -> Bool {
-        tick >= startTick && tick < endTick
-    }
-
     /// How far the movement takes the pitch at `tick`, in cents.
     func cents(at tick: Int) -> Double {
         switch shape {

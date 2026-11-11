@@ -81,6 +81,44 @@ struct MidiRendererMarkValueTests {
         #expect(Self.same(infinite, unset))
     }
 
+    // MARK: - A mark's own values
+
+    /// A sawtooth mark set to 60 cents at one cycle a beat: its first crest is a quarter of the way through the cycle,
+    /// at tick 120, and its trough at 360 — the stock mark (24 cents, two cycles) crests at 60 and never passes 24.
+    @Test("A vibrato mark's own width and speed reach the wheel")
+    func markWidthAndSpeedReachTheWheel() throws {
+        let bends = try Self.bends([
+            Self.marked(.vibratoSawtooth, VibratoPlayback(widthCents: 60, cyclesPerQuarter: 1)), Self.next,
+        ])
+        #expect(bends.contains { $0.tick == 120 && $0.value == MidiEvent.pitchBendValue(cents: 60) })
+        #expect(bends.contains { $0.tick == 360 && $0.value == MidiEvent.pitchBendValue(cents: -60) })
+        let stock = try Self.bends([Self.marked(.vibratoSawtooth, .unset), Self.next])
+        #expect(stock.map(\.value).max() == MidiEvent.pitchBendValue(cents: 24))
+    }
+
+    // MARK: - Both sides
+
+    /// A scoop into the note and a fall out of it: the wheel starts four semitones down before the attack, is back on
+    /// the note within the scoop's 30 %, holds through the middle, and drops in the second half.
+    @Test("A chord with a scoop and a fall plays both, the scoop first")
+    func entryAndExitLinesBothPlayInOrder() throws {
+        var chord = Self.note(.quarter)
+        chord.chordLines = [ChordLine(kind: .scoop), ChordLine(kind: .fall)]
+        let track = try #require(MidiRenderer.render(score: Self.score([.chord(chord), Self.next])).tracks.first)
+        let strike = try #require(track.events.firstIndex {
+            if case let .noteOn(_, 60, velocity) = $0.event { velocity > 0 } else { false }
+        })
+        let atAttack = track.events[..<strike].last { if case .pitchBend = $0.event { true } else { false } }
+        #expect(atAttack?.event == .pitchBend(channel: 0, value: MidiEvent.pitchBendValue(cents: -400)))
+        let bends = Probe.bends(in: track)
+        let settled = try #require(bends.first { $0.tick > 0 && $0.value == Self.center })
+        #expect(settled.tick <= 150)
+        #expect(bends.filter { $0.tick > settled.tick && $0.tick < 240 }.allSatisfy { $0.value == Self.center })
+        let deepest = try #require(bends.min { $0.value < $1.value })
+        #expect(deepest.tick > 240 && deepest.tick < 480)
+        #expect(deepest.value <= Probe.wheel(semitones: -9))
+    }
+
     // MARK: - Tie chains
 
     /// A fall on a half note tied to a quarter: the note sounds for 1440 ticks, so the fall holds for the first 720
