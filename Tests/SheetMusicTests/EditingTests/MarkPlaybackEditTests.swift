@@ -181,6 +181,27 @@ struct MarkPlaybackEditTests {
         #expect(score == before)
     }
 
+    /// Two marks of one kind both play, doubling the width: turning the sawtooth into the large-faster mark the chord
+    /// already carries leaves one large-faster mark, where the sawtooth stood, with the edit's values.
+    @Test("a vibrato mark edit onto a kind the chord already carries leaves one mark of it")
+    func vibratoMarkEditDropsTheOtherMarkOfItsNewKind() throws {
+        var score = Self.seededChord(articulations: [
+            ChordArticulation(kind: .vibratoSawtooth, anchor: .below),
+            ChordArticulation(kind: .staccato),
+            ChordArticulation(kind: .vibratoLargeFaster),
+        ])
+        _ = try SetVibratoMark(
+            at: Self.chordSlot, from: .vibratoSawtooth, to: .vibratoLargeFaster,
+            playback: VibratoPlayback(cyclesPerQuarter: 6),
+        ).apply(to: &score)
+        #expect(Self.chord(score)?.articulations == [
+            ChordArticulation(
+                kind: .vibratoLargeFaster, anchor: .below, vibratoPlayback: VibratoPlayback(cyclesPerQuarter: 6),
+            ),
+            ChordArticulation(kind: .staccato),
+        ])
+    }
+
     @Test("a vibrato mark edit is refused without that mark, for a kind that is not a vibrato, and on a rest")
     func vibratoMarkRefusals() {
         let session = ScoreEditSession(score: Self.seededChord(articulations: [

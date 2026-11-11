@@ -4,8 +4,10 @@ import SheetMusicFoundation
 /// keeping where it sits.
 ///
 /// The articulation toggle cannot say this: a write of `to` would append a second mark beside the first, and taking
-/// `from` off and putting `to` on is two steps that lose the anchor between them. Only the first `from` entry changes,
-/// so a chord a file gave two of keeps the second as it was. `playback` is stored normalized against `to`'s defaults.
+/// `from` off and putting `to` on is two steps that lose the anchor between them. Only the first `from` entry is
+/// rewritten, so a second mark of `from`'s kind a file gave the chord stays as it was — unless `to` is that kind: the
+/// chord keeps exactly one `to` mark, the rewritten one where `from` stood, since two would both play and double the
+/// width. `playback` is stored normalized against `to`'s defaults.
 ///
 /// Both kinds must be one of the four vibrato marks (`ChordArticulation.Kind.vibratoDefaults != nil`): no other kind
 /// carries these values. A chord with no `from` mark, or a `from` or `to` outside the four, is refused as
@@ -38,10 +40,15 @@ struct SetVibratoMark: ElementPatchCommand {
         else {
             throw Self.refused(.targetNotFound(location))
         }
-        chord.articulations[index] = ChordArticulation(
+        let rewritten = ChordArticulation(
             kind: to, anchor: chord.articulations[index].anchor,
             vibratoPlayback: playback.normalized(against: defaults),
         )
+        chord.articulations = chord.articulations.indices.compactMap { position in
+            if position == index { return rewritten }
+            let other = chord.articulations[position]
+            return other.kind == to ? nil : other
+        }
         return .chord(chord)
     }
 }
