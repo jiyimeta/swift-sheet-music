@@ -419,14 +419,16 @@ public enum MidiRenderer {
         let lastEventTick = events.map(\.tick).max() ?? 0
         events.append(TimedMidiEvent(tick: lastEventTick + 1, event: .endOfTrack))
 
+        // Both wheel passes leave a channel that fell silent as it is for one release, so a tail holds its pitch.
+        let releaseTicks = division / 2
         // Once every event is in its place, the vibratos and chord lines ride on the wheel the emit wrote, sampled
         // every 10 ticks of a 480-tick quarter (MuseScore's `PitchWheelSpecs.mStep`)…
         let modulated = PitchModulationPass.apply(
-            sortedByTick(events), modulations: modulations, stepTicks: division / 48,
+            sortedByTick(events), modulations: modulations, stepTicks: division / 48, releaseTicks: releaseTicks,
         )
         // …and last, the microtonal offsets the emit annotated become wheel traffic under all of it.
         return MidiTrack(events: MicrotonalPitchWheel.apply(
-            modulated, releaseTicks: division / 2, exemptChannels: [drumChannel],
+            modulated, releaseTicks: releaseTicks, exemptChannels: [drumChannel],
         ))
     }
 

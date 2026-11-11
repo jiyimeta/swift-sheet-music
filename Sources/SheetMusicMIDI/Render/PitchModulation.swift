@@ -5,15 +5,16 @@ import SheetMusicFoundation
 /// or a scoop. The emit does not write it: it is collected while the voice is walked and summed onto the wheel
 /// afterwards by `PitchModulationPass`, on top of whatever the emit itself put there (a portamento, a bend), the way
 /// MuseScore's `PitchWheelRenderer` sums every wheel function a channel carries.
-struct PitchModulation: Equatable {
+struct PitchModulation: Hashable {
     var channel: Int
     /// First tick the movement applies at.
     var startTick: Int
-    /// Half-open: at `endTick` the movement is over and the wheel is back to what the emit put there.
+    /// Half-open: at `endTick` the movement is over. The wheel goes back to what the emit put there at once while the
+    /// channel still sounds, or after its release when it does not (`PitchModulationPass`).
     var endTick: Int
     var shape: Shape
 
-    enum Shape: Equatable {
+    enum Shape: Hashable {
         /// A periodic wave whose phase is counted from `anchorTick`, so the pieces of one line laid end to end (one
         /// per bar, one per tied chord) read as one unbroken wave.
         case vibrato(VibratoWave, anchorTick: Int)
@@ -38,7 +39,7 @@ struct PitchModulation: Equatable {
 
 /// A triangle wave between two pitch offsets — the shape MuseScore's compat renderer gives a vibrato line
 /// (`collectVibrato`, `compat/midi/compatmidirenderinternal.cpp:286`, `asin(sin(2πx))`).
-struct VibratoWave: Equatable {
+struct VibratoWave: Hashable {
     var lowCents: Double
     var highCents: Double
     /// One full cycle, in ticks. Counted in ticks rather than seconds, as MuseScore counts it: the wave keeps its
@@ -101,8 +102,8 @@ extension VibratoWave {
 
 /// A pitch curve over a note: the offset at a few breakpoints of its span (0 … 1), joined by straight lines. Two
 /// breakpoints may share a fraction (a curve that starts at once); the later one wins there.
-struct PitchEnvelope: Equatable {
-    struct Breakpoint: Equatable {
+struct PitchEnvelope: Hashable {
+    struct Breakpoint: Hashable {
         var fraction: Double
         var cents: Double
     }
