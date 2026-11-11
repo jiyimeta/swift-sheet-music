@@ -118,8 +118,8 @@ extension MidiRenderer {
         var chokes = ChokeChains(isEmitted: emitsChokes, isDrumset: part.instrument.useDrumset)
         // The capo an open tie chain's head sounded through (`.some(nil)` for none), for the same reason.
         var sustainedCapo: CapoPoint??
-        // The vibrato mark an open tie chain's head carries, for the same reason (`chordModulations`).
-        var tiedVibrato: TiedVibrato?
+        // The vibrato mark and the exit lines an open tie chain carries on, for the same reason (`chordModulations`).
+        var tiedMarks = TiedMarks()
         // What the voice asks of the pitch wheel on top of the notes (`PitchModulation`). A drum kit's keys are
         // instruments, not pitches, so it asks nothing.
         var modulations: [PitchModulation] = []
@@ -365,12 +365,13 @@ extension MidiRenderer {
                     originalTickDelta: nominalDelta,
                     tieGateDebt: &tieGateDebt,
                     chokes: &chokes,
-                    tiedVibrato: &tiedVibrato,
+                    tiedMarks: &tiedMarks,
                     modulations: &modulations,
                 )
                 if case .breath = element { pauseTicksInMeasure += localTick - tickBeforeElement }
             }
         }
+        modulations += tiedMarks.flush()
 
         let endTick: Int
         // Use the last IN-RANGE entry actually processed above (not
@@ -421,7 +422,7 @@ extension MidiRenderer {
         originalTickDelta: Int,
         tieGateDebt: inout [Int: Int],
         chokes: inout ChokeChains,
-        tiedVibrato: inout TiedVibrato?,
+        tiedMarks: inout TiedMarks,
         modulations: inout [PitchModulation],
     ) {
         switch element {
@@ -557,7 +558,7 @@ extension MidiRenderer {
                     span: adjust == .none ? chordTicks : chordTicks + adjust.lengthDelta,
                     channel: channel,
                     division: division,
-                    tiedVibrato: &tiedVibrato,
+                    tied: &tiedMarks,
                 )
             }
             localTick += chordTicks

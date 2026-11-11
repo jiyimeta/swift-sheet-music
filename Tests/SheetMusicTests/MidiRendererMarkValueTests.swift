@@ -80,4 +80,35 @@ struct MidiRendererMarkValueTests {
         #expect(!infinite.isEmpty)
         #expect(Self.same(infinite, unset))
     }
+
+    // MARK: - Tie chains
+
+    /// A fall on a half note tied to a quarter: the note sounds for 1440 ticks, so the fall holds for the first 720
+    /// and drops over the last 720 — it used to drop over the half and snap back up while the tie went on.
+    @Test("A fall on a tie chain's first chord bends over the end of the chain")
+    func fallOnTieHeadSpansTheChain() throws {
+        var head = Chord(duration: .half, notes: [Note(pitch: 60, tpc: 14, tieForward: 0)])
+        head.chordLines = [ChordLine(kind: .fall)]
+        let tail = Chord(duration: .quarter, notes: [Note(pitch: 60, tpc: 14, tieBack: 0)])
+        let bends = try Self.bends([.chord(head), .chord(tail), Self.next])
+        #expect(bends.filter { $0.tick < 720 }.allSatisfy { $0.value == Self.center })
+        let deepest = try #require(bends.min { $0.value < $1.value })
+        #expect(deepest.tick > 960 && deepest.tick < 1440)
+        #expect(deepest.value <= Probe.wheel(semitones: -9))
+        // Down from the middle of the chain to its end, with no return while the tie sounds.
+        #expect(bends.filter { $0.tick > 720 && $0.tick < 1440 }.allSatisfy { $0.value < Self.center })
+        #expect(bends.first { $0.tick >= 1440 }?.value == Self.center)
+    }
+
+    /// A scoop slides into the struck note, so a scoop on a tie's head keeps its own chord's span.
+    @Test("A scoop on a tie chain's first chord settles within that chord")
+    func scoopOnTieHeadKeepsItsChord() throws {
+        var head = Chord(duration: .half, notes: [Note(pitch: 60, tpc: 14, tieForward: 0)])
+        head.chordLines = [ChordLine(kind: .scoop)]
+        let tail = Chord(duration: .quarter, notes: [Note(pitch: 60, tpc: 14, tieBack: 0)])
+        let bends = try Self.bends([.chord(head), .chord(tail), Self.next])
+        // 0.3 of the half is 288 ticks: the scoop is back on the note well before the tie.
+        let settled = try #require(bends.first { $0.value == Self.center && $0.tick > 0 })
+        #expect(settled.tick <= 290)
+    }
 }
