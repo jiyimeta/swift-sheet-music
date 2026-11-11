@@ -13,10 +13,12 @@ struct PitchModulationReleaseTests {
     /// `MidiRenderer.renderTrack`'s release: half a 480-tick quarter.
     private static let releaseTicks = 240
 
-    /// One 4/4 bar of `elements` on a plain instrument.
-    private static func score(_ elements: [VoiceElement]) -> Score {
+    /// One 4/4 bar of `elements` on a plain instrument, with `second` as a second voice on the same staff (and so on
+    /// the same channel) when given.
+    private static func score(_ elements: [VoiceElement], second: [VoiceElement]? = nil) -> Score {
         let instrument = Instrument(id: "test", articulations: [InstrumentArticulation()])
-        let staff = Staff(measures: [Measure(voices: [Voice(elements: elements)])])
+        let voices = [Voice(elements: elements)] + (second.map { [Voice(elements: $0)] } ?? [])
+        let staff = Staff(measures: [Measure(voices: voices)])
         return Score(division: 480, parts: [Part(id: "P1", instrument: instrument, staves: [staff])])
     }
 
@@ -114,5 +116,21 @@ struct PitchModulationReleaseTests {
         let last = try #require(Probe.bends(in: track).last)
         #expect(last.tick == end.tick)
         #expect(last.value == Self.center)
+    }
+
+    // MARK: - One wheel, one movement
+
+    /// Two voices on one staff share a channel, and so a wheel: the same fall written in both is one fall, not two
+    /// summed into twenty semitones.
+    @Test("The same fall on the same beat in two voices of one channel bends the wheel as one fall")
+    func identicalFallsInTwoVoicesPlayOnce() throws {
+        let tail = VoiceElement.chord(Self.note(.quarter, pitch: 62))
+        let single = try Probe.bends(in: Self.track(Self.score([.chord(Self.fall()), tail])))
+        let doubled = try Probe.bends(in: Self.track(Self.score(
+            [.chord(Self.fall()), tail],
+            second: [.chord(Self.fall(pitch: 55)), .chord(Self.note(.quarter, pitch: 57))],
+        )))
+        #expect(doubled.map(\.tick) == single.map(\.tick))
+        #expect(doubled.map(\.value) == single.map(\.value))
     }
 }

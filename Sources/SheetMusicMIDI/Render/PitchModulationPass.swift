@@ -4,9 +4,9 @@ import SheetMusicFoundation
 ///
 /// The emit writes the wheel only for what moves a NOTE — a portamento, a bend, a slide — and leaves it centred
 /// otherwise. A vibrato, a fall or a scoop rides on top of that: on a channel a modulation covers, every wheel value
-/// becomes the emit's own value plus the sum of the modulations active at that tick, sampled every `stepTicks` and
-/// written only when it changes. Where no modulation is active the wheel is exactly what the emit wrote, so a track
-/// without one comes out unchanged.
+/// becomes the emit's own value plus the sum of the distinct modulations active at that tick (an identical one from a
+/// second voice on the channel counts once), sampled every `stepTicks` and written only when it changes. Where no
+/// modulation is active the wheel is exactly what the emit wrote, so a track without one comes out unchanged.
 ///
 /// - **Order.** A sample due at a tick goes in ahead of that tick's note-ons and wheel events, so a scoop's starting
 ///   offset is on the wheel before its note-on strikes and a fall's return to the note is before the next note-on —
@@ -26,7 +26,11 @@ enum PitchModulationPass {
         _ events: [TimedMidiEvent], modulations: [PitchModulation], stepTicks: Int, releaseTicks: Int,
     ) -> [TimedMidiEvent] {
         guard !modulations.isEmpty else { return events }
-        let held = held(modulations, sounding: ChannelSounding.spans(in: events), releaseTicks: releaseTicks)
+        // One channel has one wheel: the same fall (or vibrato) written in two voices that share it is one movement of
+        // that wheel, not two summed into twice the depth.
+        var seen: Set<PitchModulation> = []
+        let distinct = modulations.filter { seen.insert($0).inserted }
+        let held = held(distinct, sounding: ChannelSounding.spans(in: events), releaseTicks: releaseTicks)
         let byChannel = Dictionary(grouping: held, by: \.modulation.channel)
         let samples = sampleTicks(byChannel, stepTicks: max(1, stepTicks))
         var pass = Pass(modulationsByChannel: byChannel)
