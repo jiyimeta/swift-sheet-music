@@ -30,18 +30,45 @@ and this project adheres to
   writes and under a microtonal accidental's offset (`PitchModulation`, `PitchModulationPass`). `renderVoice` returns
   them as a fourth element. Those are the per-kind defaults: a mark's own width, speed and `plays` (vibratos) and
   depth and length (chord lines) override them, and a vibrato line with a set speed is not cut to whole cycles, so even
-  one shorter than a cycle plays its opening part.
+  one shorter than a cycle plays its opening part. A movement that ends on a silent channel — a fall ends where its
+  note-off falls — keeps its last value through the release, until half a beat after the note-off or the next note-on
+  if sooner, as a microtonal offset does; one ending while the channel still sounds returns at its end, and the end
+  of the track still cuts it. A fall or doit on a note that ties on drops at the end of the tie chain. The same
+  movement written in two voices that share a channel plays once, and a value a host builds outside its range (a
+  speed of zero, a width that is not a number) plays clamped or as the default rather than trapping.
 - **Vibrato and chord-line playback values, a second chord line per chord, and three in-place edit intents.**
   `Spanner.VibratoPayload.playback` and `ChordArticulation.vibratoPlayback` carry `VibratoPlayback` (width, speed,
   `plays`), `ChordLine.playback` carries `ChordLinePlayback` (depth, length); an absent value means the kind's default
   (`playbackDefaults`, `vibratoDefaults`), stored clamped and rounded to thousandths, and a score that sets none
-  encodes, fingerprints and renders as before. MSCX reads and writes them as `ssmWidth`, `ssmSpeed`, `ssmPlay`,
-  `ssmDepth` and `ssmLength` children, only when present; the fingerprint takes them as occupants (tags 125–132). A
-  chord can carry an entry line (plop, scoop) and an exit line (fall, doit) at once (`ChordLine.Side`; `SetChordLine`
-  replaces the line of its own side; `ScoreElementID.chordLine(anchor:side:)`, whose wire identity payload changed in
-  place, and `SetChordLineIntentWire.side`). `setVibratoLine`, `setVibratoMark` and `setChordLineShape` change a
-  mark's kind and values in place, keeping its placement and line properties (wire discriminators 97–99, values as
-  fixed-point thousandths).
+  encodes, fingerprints and renders as before. MSCX reads and writes the values as `ssmWidth`, `ssmSpeed`, `ssmDepth`
+  and `ssmLength` children, only when present; the fingerprint takes them as occupants (tags 125–132). A vibrato's
+  `plays` is MuseScore's own `<play>`, not an ssm child: MuseScore 4 reads and writes `<play>` on every spanner, a
+  vibrato line included, and on every articulation, so a line or one-note vibrato mark set not to play is written
+  `<play>0</play>` right after its `<subtype>`, one that plays writes nothing, and a MuseScore file's `<play>0</play>`
+  reads as not playing. A chord can carry an entry line (plop, scoop) and an exit line (fall, doit) at once
+  (`ChordLine.Side`; `SetChordLine` replaces the line of its own side in its place, so restating one plans nothing;
+  `ScoreElementID.chordLine(anchor:side:)` and `SetChordLineIntentWire.side`). `setVibratoLine`, `setVibratoMark` and `setChordLineShape` change a mark's kind and
+  values in place, keeping its placement and line properties (wire discriminators 97–99, values as fixed-point
+  thousandths); turning a vibrato mark into a kind the chord already carries leaves one mark of it.
+
+### Changed
+
+- **Breaking: the mark intents carry playback values.** `EditIntent.setArticulation` gains `vibratoPlayback:`,
+  `.setChordLine` gains `side:` and `playback:`, and `.setVibrato` gains `playback:`, all defaulted: building one as
+  before compiles, but a pattern that binds the old associated values positionally does not.
+  `SetArticulationIntentWire.decoded()` and `SetChordLineIntentWire.decoded()` now return the `EditIntent` itself
+  rather than a tuple of its fields, and `SetVibratoIntentWire.decoded()` returns `(range, type, playback)`, so code
+  destructuring the old tuples needs the new shape.
+- **Breaking: a chord-line identity names its side.** `ScoreElementID.chordLine(anchor:side:)`, and the Kotlin
+  `ScoreElementID.ChordLine` gains a required `side` (`UByte`: 1 entry, 2 exit), so a Kotlin host that builds one must
+  pass it. `ScoreElementIDWire` choice 17 changed in place to carry `(anchor, side)` — against "wire formats are
+  append-only", as choices 5 and 6 did when the signatures' identity gained a staff: these bytes are a host↔bridge
+  transport that nothing persists, so host and bridge always ship together and no stored identity can be misread.
+- **Mixed-version sync of `setChordLine` is destructive.** The side rides in optional tag 5 of
+  `SetChordLineIntentWire`, which a build from before it skips: there a clear of one side (`kind: nil, side: .exit`)
+  clears every line on the chord, and a write replaces the chord's lines with the one it names, as that build's
+  `SetChordLine` always did, so a scoop kept beside a fall on the sender is lost on the older peer. The depth and
+  length (tags 6, 7) are skipped there too, and the line plays its defaults. The two scores differ until both update.
 
 ### Fixed
 
@@ -58,7 +85,9 @@ and this project adheres to
   wheel only on a channel an earlier audition had bent — so the note after a fall, clicked once a playback of the fall
   had stopped, sounded at the fall's bottom. `NotePreviewPolicy.moveWheel(to:)` now always moves the struck channel's
   wheel, to the centre for a plain note (`PreviewPlan.pitchBends` is never empty), and the Windows engine executes
-  `pitchBends`, which it ignored; the Apple and Android engines already did.
+  `pitchBends`, which it ignored; the Apple and Android engines already did. An audition striking several channels
+  moves every struck channel's wheel, each to the last offset struck on it, and every channel it leaves bent is put
+  back by the next audition or `releaseWheel()` (`bentChannel` reads the last of them).
 
 ## [4.33.0] - 2026-11-09
 
