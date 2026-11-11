@@ -45,6 +45,10 @@ public struct SetChordLine: EditCommand {
 
     /// The chord's lines once this command's write or clear has run over `current` — what `apply` stores and what the
     /// planner compares against, so the two cannot disagree about which lines a side covers.
+    ///
+    /// A written line takes the place of the first line it replaces, and goes last only when its side had none: the
+    /// lines keep the order the file wrote them in, so restating a fall on `[fall, plop]` gives `[fall, plop]` back —
+    /// which the planner reads as nothing to do — rather than moving it behind the plop.
     static func resulting(
         _ current: [ChordLine],
         kind: ChordLine.Kind?,
@@ -59,7 +63,12 @@ public struct SetChordLine: EditCommand {
         let line = ChordLine(
             kind: kind, isStraight: isStraight, playback: playback.normalized(against: kind.playbackDefaults),
         )
-        return current.filter { $0.side != kind.side } + [line]
+        var lines = current.filter { $0.side != kind.side }
+        let place = current.firstIndex { $0.side == kind.side }.map { first in
+            current[..<first].count { $0.side != kind.side }
+        }
+        lines.insert(line, at: place ?? lines.count)
+        return lines
     }
 
     public var affectedLocation: VoiceElementID {

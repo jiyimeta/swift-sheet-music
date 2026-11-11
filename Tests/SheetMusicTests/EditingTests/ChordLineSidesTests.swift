@@ -56,14 +56,38 @@ struct ChordLineSidesTests {
     }
 
     /// MuseScore can attach a line to one note, so an imported chord may carry a fall on each of two notes. A palette
-    /// write means every line on that side: both note-bound falls go, and one chord-level fall replaces them.
-    @Test("a palette fall over two note-bound falls and a scoop leaves the scoop and one chord-level fall")
+    /// write means every line on that side: both note-bound falls go, and one chord-level fall replaces them, where
+    /// the first of them stood.
+    @Test("a palette fall over two note-bound falls and a scoop leaves one chord-level fall and the scoop")
     func writeReplacesEveryLineOnItsSide() throws {
         var score = Self.seeded([
             ChordLine(kind: .fall, noteIndex: 0), ChordLine(kind: .fall, noteIndex: 1), ChordLine(kind: .scoop),
         ])
         _ = try SetChordLine(at: Self.target, kind: .fall, isStraight: false).apply(to: &score)
-        #expect(Self.lines(score) == [ChordLine(kind: .scoop), ChordLine(kind: .fall, noteIndex: nil)])
+        #expect(Self.lines(score) == [ChordLine(kind: .fall, noteIndex: nil), ChordLine(kind: .scoop)])
+    }
+
+    /// A write puts its line where the side's first line stood, so the lines keep the order the file wrote them in:
+    /// replacing the fall of `[fall, plop]` gives `[doit, plop]`, not `[plop, doit]`.
+    @Test("a doit replacing the fall of a fall and a plop takes the fall's place")
+    func replacementKeepsTheOrder() throws {
+        var score = Self.seeded([ChordLine(kind: .fall), ChordLine(kind: .plop)])
+        _ = try SetChordLine(at: Self.target, kind: .doit, isStraight: false).apply(to: &score)
+        #expect(Self.lines(score) == [ChordLine(kind: .doit), ChordLine(kind: .plop)])
+    }
+
+    /// Restating the fall used to move it behind the plop: the planner saw a different array, planned a command and
+    /// left an undo step that only reordered the MSCX.
+    @Test("restating the fall of a fall and a plop plans nothing and leaves no undo step")
+    func restatingKeepsTheOrderAndPlansNothing() {
+        let score = Self.seeded([ChordLine(kind: .fall), ChordLine(kind: .plop)])
+        let restate = EditIntent.setChordLine(at: Self.target, kind: .fall, isStraight: false)
+        #expect(ScoreEditSession.notationCommand(for: restate, in: score) == nil)
+        let session = ScoreEditSession(score: score)
+        #expect(!session.apply(restate))
+        #expect(session.lastRefusal?.reason == .nothingToApply)
+        #expect(!session.canUndo)
+        #expect(Self.lines(session.score) == [ChordLine(kind: .fall), ChordLine(kind: .plop)])
     }
 
     @Test("a written line's playback is stored normalized against its kind's defaults")
@@ -81,6 +105,17 @@ struct ChordLineSidesTests {
         let removal = try #require(ScoreElementID.chordLine(anchor: Self.target, side: .entry).removalCommand)
         _ = try removal.apply(to: &score)
         #expect(Self.lines(score) == [ChordLine(kind: .fall)])
+    }
+
+    /// A side's identity names every line on it, so the two falls a file bound to two notes go together.
+    @Test("removing the exit side removes both note-bound falls and keeps the scoop")
+    func removalBySideTakesEveryLineOnIt() throws {
+        var score = Self.seeded([
+            ChordLine(kind: .fall, noteIndex: 0), ChordLine(kind: .scoop), ChordLine(kind: .fall, noteIndex: 1),
+        ])
+        let removal = try #require(ScoreElementID.chordLine(anchor: Self.target, side: .exit).removalCommand)
+        _ = try removal.apply(to: &score)
+        #expect(Self.lines(score) == [ChordLine(kind: .scoop)])
     }
 
     // MARK: - Planning
