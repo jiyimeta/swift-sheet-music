@@ -47,8 +47,8 @@ and this project adheres to
   `<play>0</play>` right after its `<subtype>`, one that plays writes nothing, and a MuseScore file's `<play>0</play>`
   reads as not playing. A chord can carry an entry line (plop, scoop) and an exit line (fall, doit) at once
   (`ChordLine.Side`; `SetChordLine` replaces the line of its own side in its place, so restating one plans nothing;
-  `ScoreElementID.chordLine(anchor:side:)` and `SetChordLineIntentWire.side`). `setVibratoLine`, `setVibratoMark` and `setChordLineShape` change a mark's kind and
-  values in place, keeping its placement and line properties (wire discriminators 97–99, values as fixed-point
+  `ScoreElementID.chordLine(anchor:side:)` and `SetChordLineIntentWire.side`). `setVibratoLine`, `setVibratoMark` and
+  `setChordLineShape` change a mark's kind and values in place, keeping its placement and line properties (wire discriminators 97–99, values as fixed-point
   thousandths); turning a vibrato mark into a kind the chord already carries leaves one mark of it.
 
 ### Changed
@@ -64,6 +64,9 @@ and this project adheres to
   pass it. `ScoreElementIDWire` choice 17 changed in place to carry `(anchor, side)` — against "wire formats are
   append-only", as choices 5 and 6 did when the signatures' identity gained a staff: these bytes are a host↔bridge
   transport that nothing persists, so host and bridge always ship together and no stored identity can be misread.
+- **Breaking: a chord line's hit target and layout element name its side.** `ScoreHitTarget.chordLine(anchor:)` is
+  now `chordLine(anchor:side:)`, and `LayoutElement.chordLine` gains a `side: ChordLine.Side?` associated value, so
+  code that builds either, or matches them positionally, needs the side.
 - **Mixed-version sync of `setChordLine` is destructive.** The side rides in optional tag 5 of
   `SetChordLineIntentWire`, which a build from before it skips: there a clear of one side (`kind: nil, side: .exit`)
   clears every line on the chord, and a write replaces the chord's lines with the one it names, as that build's
