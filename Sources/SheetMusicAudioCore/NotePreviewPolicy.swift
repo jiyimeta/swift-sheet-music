@@ -52,9 +52,9 @@ public struct PreviewPlan: Equatable, Sendable {
     /// driving an AU instrument releases cleanly through a pause, where a software synth freezes mid-release.
     /// The number is the same either way; only who acts on it differs.
     public let releaseTailMilliseconds: Int
-    /// The pitch wheels to move before the notes start, in order: the center back on a channel an earlier audition
-    /// bent, then the struck channel's wheel — its notes' microtonal offset, or the center for a plain audition, which
-    /// is never empty of it (``NotePreviewPolicy/moveWheel(to:)`` has why). See
+    /// The pitch wheels to move before the notes start, in order: the center back on every channel an earlier audition
+    /// bent that this one does not strike, then each struck channel's wheel — its notes' microtonal offset, or the
+    /// center for a plain audition, which is never empty of it (``NotePreviewPolicy/moveWheel(to:)`` has why). See
     /// ``NotePreviewPolicy/begin(voices:bends:velocity:isDrum:ringMilliseconds:)`` for which offset one channel gets.
     public let pitchBends: [PreviewPitchBend]
 
@@ -123,12 +123,18 @@ public struct NotePreviewPolicy: Equatable, Sendable {
     /// The pitch wheel's resting value — what a plain note, a drum and the score's own start want.
     public static let centeredWheel = UInt16(MidiEvent.pitchBendCenter)
 
-    /// The channel an audition left bent, which the next audition — or playback, through ``releaseWheel()`` — has to
-    /// put back to the center; `nil` when every channel an audition touched is centered.
+    /// The channels auditions left bent, in the order they were struck, which the next audition — or playback, through
+    /// ``releaseWheel()`` — has to put back to the center; empty when every channel an audition touched is centered.
     ///
     /// The wheel stays where the note left it when the note ends: recentring at the note-off would bend its release
     /// tail.
-    public private(set) var bentChannel: UInt8?
+    private(set) var bentChannels: [UInt8] = []
+
+    /// The last channel an audition left bent (see `bentChannels` — a beat struck across channels can leave several);
+    /// `nil` when every channel an audition touched is centered.
+    public var bentChannel: UInt8? {
+        bentChannels.last
+    }
 
     public init() {}
 
@@ -156,7 +162,8 @@ public struct NotePreviewPolicy: Equatable, Sendable {
     /// as centered. **One channel carries one wheel**, so a beat whose keys want different offsets sounds every key
     /// under the LAST one's — what playback does (`MicrotonalPitchWheel`: each note-on moves the channel's base to its
     /// own offset, and the score strikes a beat voice by voice, chord order within each), so a tapped chord is the
-    /// chord the user then hears played. A single note, the overwhelmingly common case, gets exactly its own bend.
+    /// chord the user then hears played. A single note, the overwhelmingly common case, gets exactly its own bend. A
+    /// beat struck across several channels moves every one of their wheels, each to the last offset struck on it.
     public mutating func begin(
         voices: [PreviewVoice],
         bends: [UInt16] = [],
@@ -168,15 +175,19 @@ public struct NotePreviewPolicy: Equatable, Sendable {
         for voice in voices where !distinct.contains(voice) {
             distinct.append(voice)
         }
-        guard let last = voices.last, !distinct.isEmpty else { return nil }
-        let lastBend = bends.count == voices.count ? bends[bends.count - 1] : Self.centeredWheel
-        return plan(
-            distinct,
-            wheel: PreviewPitchBend(channel: last.channel, value: lastBend),
-            velocity: velocity,
-            isDrum: isDrum,
-            ringMilliseconds: ringMilliseconds,
-        )
+        guard !distinct.isEmpty else { return nil }
+        let aligned = bends.count == voices.count
+        // One wheel per struck channel, in the order the channels are first struck, at the last offset struck there.
+        var wheels: [PreviewPitchBend] = []
+        for (index, voice) in voices.enumerated() {
+            let wheel = PreviewPitchBend(channel: voice.channel, value: aligned ? bends[index] : Self.centeredWheel)
+            if let slot = wheels.firstIndex(where: { $0.channel == voice.channel }) {
+                wheels[slot] = wheel
+            } else {
+                wheels.append(wheel)
+            }
+        }
+        return plan(distinct, wheels: wheels, velocity: velocity, isDrum: isDrum, ringMilliseconds: ringMilliseconds)
     }
 
     /// Plans one audition of a single note, superseding whatever was sounding. See
@@ -190,17 +201,18 @@ public struct NotePreviewPolicy: Equatable, Sendable {
     ) -> PreviewPlan {
         plan(
             [voice],
-            wheel: PreviewPitchBend(channel: voice.channel, value: bend),
+            wheels: [PreviewPitchBend(channel: voice.channel, value: bend)],
             velocity: velocity,
             isDrum: isDrum,
             ringMilliseconds: ringMilliseconds,
         )
     }
 
-    /// Both `begin`s, once `voices` is known to be non-empty and free of repeats.
+    /// Both `begin`s, once `voices` is known to be non-empty and free of repeats, and `wheels` holds one move per
+    /// struck channel.
     private mutating func plan(
         _ voices: [PreviewVoice],
-        wheel: PreviewPitchBend,
+        wheels: [PreviewPitchBend],
         velocity: UInt8,
         isDrum: Bool,
         ringMilliseconds: Int,
@@ -216,11 +228,11 @@ public struct NotePreviewPolicy: Equatable, Sendable {
             isDrum: isDrum,
             ringMilliseconds: isDrum ? Self.drumRingMilliseconds : ringMilliseconds,
             releaseTailMilliseconds: Self.releaseTailMilliseconds,
-            pitchBends: moveWheel(to: wheel),
+            pitchBends: moveWheels(to: wheels),
         )
     }
 
-    /// The wheel moves that put `target.channel` at `target.value`: the channel an earlier audition bent back to the
+    /// The wheel moves that put `target.channel` at `target.value`: every channel an earlier audition bent back to the
     /// center first when it is another channel, then the target itself — **always, a centered value included.**
     ///
     /// The policy knows only the wheels auditions moved; playback moves them too. A transport that stops inside a fall,
@@ -228,21 +240,25 @@ public struct NotePreviewPolicy: Equatable, Sendable {
     /// resumes from there, and a seek's chase puts it right — so a plain note auditioned after that stop sounded the
     /// fall's bottom unless the audition set the wheel itself. One message per audition is the price.
     public mutating func moveWheel(to target: PreviewPitchBend) -> [PreviewPitchBend] {
-        var moves: [PreviewPitchBend] = []
-        if let bent = bentChannel, bent != target.channel {
-            moves.append(PreviewPitchBend(channel: bent, value: Self.centeredWheel))
-        }
-        moves.append(target)
-        bentChannel = target.value == Self.centeredWheel ? nil : target.channel
-        return moves
+        moveWheels(to: [target])
     }
 
-    /// The move that puts the channel an audition bent back to the center — for playback about to start, which plays
+    /// `moveWheel(to:)` for an audition striking several channels: the bent channels none of `targets` moves back to
+    /// the center, in the order they were struck, then every target.
+    mutating func moveWheels(to targets: [PreviewPitchBend]) -> [PreviewPitchBend] {
+        let struck = Set(targets.map(\.channel))
+        let recentred = bentChannels.filter { !struck.contains($0) }.map {
+            PreviewPitchBend(channel: $0, value: Self.centeredWheel)
+        }
+        bentChannels = targets.filter { $0.value != Self.centeredWheel }.map(\.channel)
+        return recentred + targets
+    }
+
+    /// The moves that put every channel auditions bent back to the center — for playback about to start, which plays
     /// from a centered wheel — or none when no channel is bent.
     public mutating func releaseWheel() -> [PreviewPitchBend] {
-        guard let bent = bentChannel else { return [] }
-        bentChannel = nil
-        return [PreviewPitchBend(channel: bent, value: Self.centeredWheel)]
+        defer { bentChannels = [] }
+        return bentChannels.map { PreviewPitchBend(channel: $0, value: Self.centeredWheel) }
     }
 
     /// The notes to silence now that `generation`'s ring time is up, or empty if that audition was superseded.

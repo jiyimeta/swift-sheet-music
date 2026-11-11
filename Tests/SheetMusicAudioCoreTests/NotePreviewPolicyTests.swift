@@ -230,6 +230,41 @@ struct NotePreviewPolicyTests {
         #expect(lastPlain.pitchBends == [PreviewPitchBend(channel: 0, value: center)])
     }
 
+    /// A beat struck across two channels moves both wheels — a stopped playback may have left either one bent — each
+    /// to the last offset struck on it; only the one left off centre needs putting back later.
+    @Test func aBeatAcrossChannelsMovesEveryStruckWheel() throws {
+        var policy = NotePreviewPolicy()
+        let violin = PreviewVoice(channel: 1, pitch: 69)
+        let violinE = PreviewVoice(channel: 1, pitch: 76)
+        let beat = try plan(&policy, [middleC, violin, violinE], bends: [quarterFlat, quarterSharp, center])
+        #expect(beat.pitchBends == [
+            PreviewPitchBend(channel: 0, value: quarterFlat),
+            PreviewPitchBend(channel: 1, value: center),
+        ])
+        #expect(policy.releaseWheel() == [PreviewPitchBend(channel: 0, value: center)])
+    }
+
+    @Test func everyChannelABeatLeftBentIsPutBack() throws {
+        var policy = NotePreviewPolicy()
+        let violin = PreviewVoice(channel: 1, pitch: 69)
+        let cello = PreviewVoice(channel: 2, pitch: 48)
+        _ = try plan(&policy, [middleC, violin], bends: [quarterFlat, quarterSharp])
+        let next = try plan(&policy, [cello], bends: [center])
+        #expect(next.pitchBends == [
+            PreviewPitchBend(channel: 0, value: center),
+            PreviewPitchBend(channel: 1, value: center),
+            PreviewPitchBend(channel: 2, value: center),
+        ])
+        #expect(policy.releaseWheel().isEmpty)
+
+        _ = try plan(&policy, [middleC, violin], bends: [quarterFlat, quarterSharp])
+        #expect(policy.releaseWheel() == [
+            PreviewPitchBend(channel: 0, value: center),
+            PreviewPitchBend(channel: 1, value: center),
+        ])
+        #expect(policy.releaseWheel().isEmpty)
+    }
+
     /// Bends that do not line up with the voices read as centered, rather than as some other note's offset.
     @Test func misalignedBendsReadAsCentered() throws {
         var policy = NotePreviewPolicy()
