@@ -6,10 +6,13 @@ import SheetMusicFoundation
 /// - A chord in a beam group writes the BEAM, as `Beam::setDirection` does (`dom/beam.cpp:400-417`): the group
 ///   leader's `beamStemDirection` and every member's own `stemDirection` take the value, Auto (`nil`) included —
 ///   unless the beam already holds it, when nothing is written at all, members included. Grouping is `BeamGrouping`,
-///   the rule the layout beams with. A `beamStemDirection` on a member other than the leader (left by regrouping; a
-///   MuseScore file never has one) is left alone.
-/// - A chord of a two-note tremolo pair writes the pair's START chord's own direction, which the layout reads first
-///   for both chords (`LayoutEngine.tremoloPairOverride`, MuseScore's `TremoloLayout::calcIsUp`).
+///   the rule the layout beams with. A `beamStemDirection` on a member other than the leader — a stray left when a
+///   later edit merges two directed beams; a MuseScore file never has one — is part of the beam's direction, since
+///   the layout reads the first member carrying one (`LayoutEngine.beamDirection`): the beam holds a value only when
+///   the leader carries it and no other member carries one, and a write clears every stray.
+/// - A chord of a two-note tremolo pair writes BOTH chords' own direction, as `TremoloTwoChord::setDirection` does
+///   (`dom/tremolotwochord.cpp:193-210`), so a direction a file put on the second chord alone (MusicXML) goes when Auto
+///   is written. The pair holds a value only when both chords carry it.
 /// - Any other chord writes its own.
 ///
 /// A rest is refused as `.wrongElementKind`, and a chord of a beam drawn across two staves as `.crossStaffBeam`: the
@@ -42,6 +45,12 @@ public struct SetStemDirection: EditCommand {
         guard let unit = Self.resolve(location, in: score) else {
             throw Self.refused(.wrongElementKind(at: location, expected: .chord))
         }
+        if case .crossStaffBeam = unit { throw Self.refused(.crossStaffBeam(at: location)) }
+        // `Beam::setDirection` / `TremoloTwoChord::setDirection`'s `if (direction() == d) return`: a unit that already
+        // holds the value is not written at all — for a beam, its members' own values stay as they are.
+        guard !Self.holds(direction, unit, in: score) else {
+            return CompositeEditCommand(commands: [], location: location)
+        }
         var restore: [any EditCommand] = []
         func write(_ id: VoiceElementID, _ change: (inout Chord) -> Void) {
             guard case var .chord(chord)? = score[id] else { return }
@@ -52,23 +61,22 @@ public struct SetStemDirection: EditCommand {
             score[id] = .chord(chord)
         }
         switch unit {
-        case .crossStaffBeam:
-            throw Self.refused(.crossStaffBeam(at: location))
         case let .beam(members):
-            // `Beam::setDirection`'s `if (direction() == d) return`: the beam's own value decides, not its members'.
-            guard let leader = members.first, Self.chord(at: leader, in: score)?.beamStemDirection != direction
-            else { break }
-            write(leader) {
-                $0.beamStemDirection = direction
-                $0.stemDirection = direction
+            for (position, member) in members.enumerated() {
+                write(member) {
+                    // The beam's direction lives on its leader; a stray on any other member is cleared.
+                    $0.beamStemDirection = position == 0 ? direction : nil
+                    $0.stemDirection = direction
+                }
             }
-            for member in members.dropFirst() {
+        case let .tremoloPair(start, follower):
+            for member in Self.pairChords(start: start, follower: follower, in: score) {
                 write(member) { $0.stemDirection = direction }
             }
-        case let .tremoloPair(start, _):
-            write(start) { $0.stemDirection = direction }
         case let .chord(id):
             write(id) { $0.stemDirection = direction }
+        case .crossStaffBeam:
+            break // refused above
         }
         return CompositeEditCommand(commands: restore, location: location)
     }
@@ -111,15 +119,44 @@ public struct SetStemDirection: EditCommand {
         return chord.stemDirection
     }
 
-    /// Whether writing `direction` at `location` would change nothing — the field the unit writes already holds it:
-    /// the leader's `beamStemDirection` for a beam (whatever its members carry), the start chord's own for a pair,
-    /// the chord's own otherwise. `false` wherever the command refuses, so the planner hands those to `apply`.
+    /// Whether writing `direction` at `location` would change nothing, because its unit already holds it (`holds`).
+    /// `false` wherever the command refuses, so the planner hands those to `apply`.
     static func restates(_ direction: StemDirectionOverride?, at location: VoiceElementID, in score: Score) -> Bool {
-        guard let unit = resolve(location, in: score), let target = unit.target,
-              let chord = Self.chord(at: target, in: score)
-        else { return false }
-        if case .beam = unit { return chord.beamStemDirection == direction }
-        return chord.stemDirection == direction
+        guard let unit = resolve(location, in: score) else { return false }
+        return holds(direction, unit, in: score)
+    }
+
+    /// Whether `unit` already holds `direction` — MuseScore's `direction() == d`, the test that makes a write do
+    /// nothing at all: a beam whose leader carries it as `beamStemDirection` and whose other members carry none
+    /// (whatever their own values), a pair whose chords both carry it as their own, a chord that carries it. One rule
+    /// for `apply` and the planner alike.
+    private static func holds(_ direction: StemDirectionOverride?, _ unit: Unit, in score: Score) -> Bool {
+        switch unit {
+        case let .beam(members):
+            guard let leader = members.first, chord(at: leader, in: score)?.beamStemDirection == direction else {
+                return false
+            }
+            return members.dropFirst().allSatisfy { chord(at: $0, in: score)?.beamStemDirection == nil }
+        case let .tremoloPair(start, follower):
+            return pairChords(start: start, follower: follower, in: score).allSatisfy {
+                chord(at: $0, in: score)?.stemDirection == direction
+            }
+        case let .chord(id):
+            return chord(at: id, in: score)?.stemDirection == direction
+        case .crossStaffBeam:
+            return false
+        }
+    }
+
+    /// The chords of a two-note tremolo pair a write reaches: the start, and the follower when it is a chord with
+    /// notes (`TremoloTwoChord`'s `m_chord1` and `m_chord2`; the layout's follower can be a rest a later edit left).
+    private static func pairChords(
+        start: VoiceElementID, follower: VoiceElementID?, in score: Score,
+    ) -> [VoiceElementID] {
+        guard let follower, let chord = Self.chord(at: follower, in: score), !chord.notes.isEmpty else {
+            return [start]
+        }
+        return [start, follower]
     }
 
     // MARK: - Resolution
@@ -135,8 +172,8 @@ public struct SetStemDirection: EditCommand {
         /// A chord of a beam whose members are drawn on different staves.
         case crossStaffBeam
 
-        /// The chord the write lands on — for a beam its leader, whose `beamStemDirection` is the beam's; `nil` for
-        /// a beam across staves, which takes no write.
+        /// The chord that names the unit, `unit(of:in:)`'s answer — a beam's leader, whose `beamStemDirection` is the
+        /// beam's; a pair's start; `nil` for a beam across staves, which takes no write.
         var target: VoiceElementID? {
             switch self {
             case let .beam(members): members.first

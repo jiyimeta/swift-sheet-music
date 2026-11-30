@@ -127,7 +127,7 @@ own substantive logic.
 | `SetElementVisible` | not in the example — host command registry | sugar |
 | `SetNoteVisible` | not in the example — host command registry | sugar |
 | `SetStemVisible` | not in the example — host command registry | sugar |
-| `SetStemDirection` | not in the example — host command registry (MuseScore's Stem direction, and the explicit value a Flip writes: an unbeamed chord's own, a beam's — the leader's `beamStemDirection` and every member's own, as `Beam::setDirection` writes them, and nothing at all when the beam already holds the value — or a two-note tremolo pair's start chord; a beam across two staves is refused; `EditIntent.setStemDirection`) | sugar |
+| `SetStemDirection` | not in the example — host command registry (MuseScore's Stem direction, and the explicit value a Flip writes: an unbeamed chord's own, a beam's — the leader's `beamStemDirection` and every member's own, as `Beam::setDirection` writes them, clearing a beam direction left on another member, and nothing at all when the beam already holds the value — or both chords' own in a two-note tremolo pair, as `TremoloTwoChord::setDirection` writes them; a beam across two staves is refused; `EditIntent.setStemDirection`) | sugar |
 | `SetBeamVisible` | not in the example — host command registry | sugar |
 | `SetSlur` | not in the example — host command registry | sugar |
 | `SetHairpin` | not in the example — host command registry | sugar |

@@ -604,9 +604,10 @@ public enum EditIntent: Sendable, Equatable {
     // respect, appended rather than slotted in because the discriminator order is frozen.
 
     /// Set the stem direction of the chord at `at` — `nil` for Auto — where MuseScore sets it: a beamed chord's beam
-    /// (the group leader's `beamStemDirection` and every member's own, `Beam::setDirection`), a two-note tremolo
-    /// pair's start chord, else the chord itself. Refused as `.wrongElementKind` for a rest and `.crossStaffBeam` for
-    /// a beam across two staves; resolves to nothing to apply when the field it writes already holds the value — for
-    /// a beam, the beam's own direction, whatever its members carry. See `SetStemDirection`.
+    /// (the group leader's `beamStemDirection` and every member's own, `Beam::setDirection`), both chords of a
+    /// two-note tremolo pair (`TremoloTwoChord::setDirection`), else the chord itself. Refused as `.wrongElementKind`
+    /// for a rest and `.crossStaffBeam` for a beam across two staves; resolves to nothing to apply when the unit
+    /// already holds the value — for a beam, the beam's own direction, whatever its members' own values. See
+    /// `SetStemDirection`.
     case setStemDirection(at: VoiceElementID, direction: StemDirectionOverride?)
 }

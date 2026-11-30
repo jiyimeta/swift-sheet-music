@@ -223,6 +223,37 @@ struct NotationPlanningTests {
         #expect(ScoreEditSession.notationCommand(
             for: .setStemDirection(at: second, direction: nil), in: beamed,
         ) == nil)
+        // A beam direction on a member other than the leader means the beam does not hold Auto yet.
+        var stray = beamed
+        guard case var .chord(strayMember)? = stray[second] else { return #expect(Bool(false)) }
+        strayMember.beamStemDirection = .up
+        stray[second] = .chord(strayMember)
+        #expect(ScoreEditSession.notationCommand(
+            for: .setStemDirection(at: second, direction: nil), in: stray,
+        ) is SetStemDirection)
+
+        // A two-note tremolo pair restates only when both of its chords hold the value.
+        var start = Chord(duration: .half, notes: [Note(pitch: 60, tpc: 14)])
+        start.tremolo = Tremolo(subtype: .r8, span: .between)
+        var follower = Chord(duration: .half, notes: [Note(pitch: 64, tpc: 18)])
+        follower.stemDirection = .down
+        let pair = Score(division: 480, parts: [Part(
+            id: "1", instrument: Instrument(id: "x"),
+            staves: [Staff(measures: [Measure(voices: [Voice(elements: [.chord(start), .chord(follower)])])])],
+        )])
+        let first = VoiceElementID(staff: Self.flute, measureIndex: 0, voiceIndex: 0, elementIndex: 0)
+        #expect(ScoreEditSession.notationCommand(
+            for: .setStemDirection(at: first, direction: nil), in: pair,
+        ) is SetStemDirection)
+        #expect(ScoreEditSession.notationCommand(
+            for: .setStemDirection(at: first, direction: .down), in: pair,
+        ) is SetStemDirection)
+        start.stemDirection = .down
+        var bothDown = pair
+        bothDown[first] = .chord(start)
+        #expect(ScoreEditSession.notationCommand(
+            for: .setStemDirection(at: first, direction: .down), in: bothDown,
+        ) == nil)
     }
 
     @Test("an intent aimed at a missing target plans to the command, never to nothing", arguments: [

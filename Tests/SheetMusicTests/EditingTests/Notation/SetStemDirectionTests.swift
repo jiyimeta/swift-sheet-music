@@ -65,8 +65,12 @@ struct SetStemDirectionTests {
 
     @Test("a beam write sets the leader's beam direction and every member's own; the inverse restores each")
     func beamWriteSetsLeaderAndEveryMember() throws {
-        // Member 1 carries a value of its own, so the inverse has to restore members one by one.
-        var score = Self.fourEighths { $0[1].stemDirection = .up }
+        // Member 1 carries a value of its own and member 3 a stray beam direction, so the inverse has to restore
+        // members one by one.
+        var score = Self.fourEighths {
+            $0[1].stemDirection = .up
+            $0[3].beamStemDirection = .up
+        }
         let before = score
         let inverse = try SetStemDirection(at: Self.slot(2), direction: .down).apply(to: &score)
         let members = (0 ..< 4).map { Self.chord(score, Self.slot($0)) }
@@ -74,9 +78,23 @@ struct SetStemDirectionTests {
         #expect(members.map { $0?.beamStemDirection } == [.down, nil, nil, nil])
         #expect(Self.chord(score, Self.slot(4))?.stemDirection == nil) // the half is in no group
         _ = try inverse.apply(to: &score)
-        #expect(Self.chord(score, Self.slot(0))?.beamStemDirection == nil)
+        #expect((0 ..< 4).map { Self.chord(score, Self.slot($0))?.beamStemDirection } == [nil, nil, nil, .up])
         #expect((0 ..< 4).map { Self.chord(score, Self.slot($0))?.stemDirection } == [nil, .up, nil, nil])
         #expect(score == before)
+    }
+
+    @Test("Auto on a beam clears a member's stray beam direction, which the layout would otherwise still draw")
+    @available(macOS 15.0, iOS 16.0, *)
+    func beamAutoClearsStrayBeamDirection() {
+        // Two directed beams merged by a later edit leave a beam direction on a member that is not the leader. The
+        // layout reads the first member carrying one, so the beam is not Auto although the leader's field is.
+        var score = Self.fourEighths([72, 74, 76, 77]) { $0[2].beamStemDirection = .up }
+        #expect(Self.stems(score).first?.prefix(4) == [.up, .up, .up, .up])
+        let session = ScoreEditSession(score: score)
+        #expect(session.apply(.setStemDirection(at: Self.slot(0), direction: nil)))
+        score = session.score
+        #expect((0 ..< 4).map { Self.chord(score, Self.slot($0))?.beamStemDirection } == [nil, nil, nil, nil])
+        #expect(Self.stems(score).first?.prefix(4) == [.down, .down, .down, .down]) // high notes: automatic
     }
 
     @Test("a beam write equal to the beam's own direction writes nothing at all, members included")
@@ -99,24 +117,52 @@ struct SetStemDirectionTests {
         #expect(Self.chord(session.score, Self.slot(0))?.beamStemDirection == nil)
     }
 
-    @Test("a two-note tremolo pair writes its start chord's own direction, from either chord")
-    func tremoloPairWritesStart() throws {
-        var start = Self.chord(60, .half)
-        start.tremolo = Tremolo(subtype: .r8, span: .between)
-        var score = Self.score([[.chord(start), .chord(Self.chord(64, .half))]])
+    /// A two-note tremolo pair of halves at C4 and E4 — low enough that the automatic rule draws them up.
+    private static func tremoloPair(start: StemDirectionOverride? = nil, follower: StemDirectionOverride? = nil)
+        -> Score
+    {
+        var first = chord(60, .half)
+        first.tremolo = Tremolo(subtype: .r8, span: .between)
+        first.stemDirection = start
+        var second = chord(64, .half)
+        second.stemDirection = follower
+        return score([[.chord(first), .chord(second)]])
+    }
+
+    @Test("a two-note tremolo pair writes both chords' own direction, from either chord", arguments: [0, 1])
+    func tremoloPairWritesBothChords(at element: Int) throws {
+        var score = Self.tremoloPair()
         let before = score
-        let inverse = try SetStemDirection(at: Self.slot(1), direction: .down).apply(to: &score)
+        let inverse = try SetStemDirection(at: Self.slot(element), direction: .down).apply(to: &score)
         #expect(Self.chord(score, Self.slot(0))?.stemDirection == .down)
-        #expect(Self.chord(score, Self.slot(1))?.stemDirection == nil)
+        #expect(Self.chord(score, Self.slot(1))?.stemDirection == .down)
         _ = try inverse.apply(to: &score)
         #expect(score == before)
     }
 
+    @Test("Auto on a pair whose follower carries its own direction returns both chords to automatic")
+    @available(macOS 15.0, iOS 16.0, *)
+    func tremoloPairAutoReturnsBothToAutomatic() {
+        // The shape a MusicXML import gives a pair: the direction on the second chord, the first unset.
+        let imported = Self.tremoloPair(follower: .down)
+        #expect(Self.stems(imported).first == [.down, .down])
+        let session = ScoreEditSession(score: imported)
+        #expect(session.apply(.setStemDirection(at: Self.slot(0), direction: nil)))
+        #expect(Self.chord(session.score, Self.slot(0))?.stemDirection == nil)
+        #expect(Self.chord(session.score, Self.slot(1))?.stemDirection == nil)
+        #expect(SetStemDirection.current(at: Self.slot(1), in: session.score) == nil)
+        #expect(Self.stems(session.score).first == [.up, .up])
+        // Both chords now hold Auto: restating it plans to nothing.
+        #expect(!session.apply(.setStemDirection(at: Self.slot(1), direction: nil)))
+        #expect(session.lastRefusal?.reason == .nothingToApply)
+    }
+
     // MARK: - Refusals
 
-    @Test("a rest is refused as the wrong kind")
+    @Test("a rest — a chord with no notes — is refused as the wrong kind and is no unit")
     func restRefused() {
-        var score = Self.score([[.rest(duration: .quarter), .chord(Self.chord(60, .quarter))]])
+        var score = Self.score([[.chord(Chord(duration: .quarter, notes: [])), .chord(Self.chord(60, .quarter))]])
+        #expect(SetStemDirection.unit(of: Self.slot(0), in: score) == nil)
         let direct = #expect(throws: SheetMusicError.self) {
             _ = try SetStemDirection(at: Self.slot(0), direction: .up).apply(to: &score)
         }

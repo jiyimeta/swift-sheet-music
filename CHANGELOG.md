@@ -11,12 +11,13 @@ and this project adheres to
 
 - **A stem direction can be set.** `SetStemDirection(at:direction:)` writes Up, Down or Auto (`nil`) where MuseScore
   writes it: an unbeamed chord's own `stemDirection`; for a beamed chord the beam's, as `Beam::setDirection` does — the
-  group leader's `beamStemDirection` and every member's own take the value, and nothing at all is written when the beam
-  already holds it; for a two-note tremolo pair, the start chord's own. A rest is refused as `.wrongElementKind`, and a
-  beam across two staves as the new `EditRefusal.Reason.crossStaffBeam(at:)` (`edit.crossStaffBeam`), since the layout
-  ignores a set direction there; a host that switches over the reasons has a case to add. The inverse restores every
-  chord it changed. `EditIntent.setStemDirection(at:direction:)` relays it, planned to nothing when the field the write
-  lands on already holds the value; it has no wire encoding yet. Readers for a host: `SetStemDirection.unit(of:in:)`,
+  group leader's `beamStemDirection` and every member's own take the value, a beam direction left on another member is
+  cleared, and nothing at all is written when the beam already holds it; for a two-note tremolo pair, both chords' own,
+  as `TremoloTwoChord::setDirection` does. A rest is refused as `.wrongElementKind`, and a beam across two staves as
+  the new `EditRefusal.Reason.crossStaffBeam(at:)` (`edit.crossStaffBeam`), since the layout ignores a set direction
+  there; a host that switches over the reasons has a case to add. The inverse restores every chord it changed.
+  `EditIntent.setStemDirection(at:direction:)` relays it, planned to nothing when the beam, the pair or the chord
+  already holds the value; it has no wire encoding yet. Readers for a host: `SetStemDirection.unit(of:in:)`,
   the chord whose write governs a location (two chords with one unit are one write); `governing(at:in:)`, the set
   direction the layout reads first for that unit; `current(at:in:)`, the chord's own value, which MuseScore's
   inspector shows.
