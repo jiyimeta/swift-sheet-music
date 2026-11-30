@@ -1410,6 +1410,10 @@ public enum EditIntentWire {
             self = .setGradualTempoChange(SetGradualTempoChangeIntentWire(range: range, type: type, factor: factor))
         case let .setOrnament(location, kind, present):
             self = .setOrnament(SetOrnamentIntentWire(location: location, kind: kind, present: present))
+        case .setStemDirection:
+            // TEMPORARY until the stem-direction plan's Task S2 gives it its payload (index 98, provisional). Nothing
+            // encodes this intent before then; the branch never ships with this arm.
+            preconditionFailure("EditIntent.setStemDirection has no wire encoding yet")
         case let .setTextVisible(text, visible):
             self = .setTextVisible(SetTextVisibleIntentWire(text: text, visible: visible))
         case let .setElementColor(target, color):

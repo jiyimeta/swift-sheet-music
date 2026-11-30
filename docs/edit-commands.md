@@ -127,6 +127,7 @@ own substantive logic.
 | `SetElementVisible` | not in the example — host command registry | sugar |
 | `SetNoteVisible` | not in the example — host command registry | sugar |
 | `SetStemVisible` | not in the example — host command registry | sugar |
+| `SetStemDirection` | not in the example — host command registry (MuseScore's Stem direction, and the explicit value a Flip writes: an unbeamed chord's own, a beam's — the leader's `beamStemDirection` and every member's own, as `Beam::setDirection` writes them, and nothing at all when the beam already holds the value — or a two-note tremolo pair's start chord; a beam across two staves is refused; `EditIntent.setStemDirection`) | sugar |
 | `SetBeamVisible` | not in the example — host command registry | sugar |
 | `SetSlur` | not in the example — host command registry | sugar |
 | `SetHairpin` | not in the example — host command registry | sugar |
@@ -268,7 +269,7 @@ else is known to be missing:
 | Feature | Why it is out of reach today |
 | --- | --- |
 | An ornament's intervals, accidentals, style, playback and side | `SetOrnament` (#97) writes and removes a kind; the rest of `ChordOrnament` round-trips through MSCX, is drawn and played, and no command writes it. |
-| Manual stem direction | the model has the fields (`Chord.stemDirection`, `Chord.beamStemDirection`, 2026-10-26) — read from MSCX `<StemDirection>` and MusicXML `<stem>`, saved, and drawn — but no edit command writes them yet (MuseScore's Flip, `Score::cmdFlip`). |
+| Stem direction of a cross-staff beam or a grace chord | `SetStemDirection` refuses a beam across two staves (`.crossStaffBeam`): MuseScore's Flip moves such a beam's split instead (`BEAM_CROSS_STAFF_MOVE`, `Score::cmdFlip`), a field the model does not carry. A grace chord keeps its `<StemDirection>` only as preserved markup, so nothing can write it. |
 | Slash notation | no dedicated voice element represents it — a slash is neither a `Chord` nor a `Rest` in the model. |
 | Figured bass | no dedicated annotation type carries it — the model has nothing analogous to `Harmony` for a figured-bass numeral. |
 | Pedal line style | `Spanner` has no pedal-style payload — `SetPedal` (#64) writes `rawType = "Pedal"` only. |

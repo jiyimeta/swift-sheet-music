@@ -598,4 +598,15 @@ public enum EditIntent: Sendable, Equatable {
     /// Other kinds are untouched, and so is an ornament of the kind that is already there. Resolves to nothing to
     /// apply when the chord already reads exactly this way. See `SetOrnament`.
     case setOrnament(at: VoiceElementID, kind: ChordOrnament.Kind, present: Bool)
+
+    // Appended for folino's stem direction (Flip and Properties ▸ Stem direction, 2026-12-01) — index 98,
+    // provisional for the reason `setOrnament`'s 97 is. One of the note / chord group's intents (50…57) in every
+    // respect, appended rather than slotted in because the discriminator order is frozen.
+
+    /// Set the stem direction of the chord at `at` — `nil` for Auto — where MuseScore sets it: a beamed chord's beam
+    /// (the group leader's `beamStemDirection` and every member's own, `Beam::setDirection`), a two-note tremolo
+    /// pair's start chord, else the chord itself. Refused as `.wrongElementKind` for a rest and `.crossStaffBeam` for
+    /// a beam across two staves; resolves to nothing to apply when the field it writes already holds the value — for
+    /// a beam, the beam's own direction, whatever its members carry. See `SetStemDirection`.
+    case setStemDirection(at: VoiceElementID, direction: StemDirectionOverride?)
 }

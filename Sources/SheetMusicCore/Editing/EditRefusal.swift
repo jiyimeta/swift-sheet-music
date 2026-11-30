@@ -179,6 +179,13 @@ public struct EditRefusal: Sendable, Hashable {
         /// chord. Gates the write only — SHOWING (`visible == true`) an ungrouped chord is never refused, so a flag
         /// orphaned by a group dissolving out from under it stays clearable.
         case notBeamed(at: VoiceElementID)
+        /// `SetStemDirection` was pointed at a chord whose beam is drawn across two staves — its members' effective
+        /// staff moves differ (`Part.effectiveStaffMove`). The layout draws such a beam's stems from the staff each
+        /// chord sits on and ignores any set direction (`LayoutEngine.crossStaffBeamStems`), and what MuseScore
+        /// changes there instead — the beam's cross-staff move — is not modelled, so a write would change nothing on
+        /// the page. `Beam::setDirection` skips such a beam too (`m_cross`). Distinct from `.wrongElementKind`: the
+        /// element IS a chord.
+        case crossStaffBeam(at: VoiceElementID)
         /// A spanner of this kind already begins at this position. Spec §3.2 makes "already there" a refusal
         /// rather than a `.nothingToApply`, which is what makes each `set…Spanner` intent idempotent in the
         /// restating sense without the planner having to compare payloads it cannot fully see.
@@ -290,6 +297,8 @@ public struct EditRefusal: Sendable, Hashable {
             "element at \(location) has no dotted spelling for that dot count"
         case let .notBeamed(location):
             "element at \(location) is not in a beam group"
+        case let .crossStaffBeam(location):
+            "element at \(location) is in a beam drawn across two staves"
         case let .duplicateSpanner(location, kind):
             "a \(kind.rawValue) spanner already begins at \(location)"
         case let .noSpannerAtLocation(location):

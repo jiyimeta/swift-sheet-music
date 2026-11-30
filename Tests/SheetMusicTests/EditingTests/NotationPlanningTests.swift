@@ -195,6 +195,36 @@ struct NotationPlanningTests {
         ) is SetNoteParentheses)
     }
 
+    @Test("a stem direction restating the field its unit writes plans to nothing")
+    func stemDirection() throws {
+        var score = EditingFixtures.parityFixture()
+        let target = Self.bar2(0) // an unbeamed half: its unit is itself
+        #expect(ScoreEditSession.notationCommand(for: .setStemDirection(at: target, direction: nil), in: score) == nil)
+        let up = EditIntent.setStemDirection(at: target, direction: .up)
+        #expect(ScoreEditSession.notationCommand(for: up, in: score) is SetStemDirection)
+        _ = try SetStemDirection(at: target, direction: .up).apply(to: &score)
+        #expect(ScoreEditSession.notationCommand(for: up, in: score) == nil)
+        #expect(ScoreEditSession.notationCommand(
+            for: .setStemDirection(at: target, direction: .down), in: score,
+        ) is SetStemDirection)
+
+        // In a beam the unit's field is the beam's, not the named member's own.
+        var member = Chord(duration: .eighth, notes: [Note(pitch: 62, tpc: 16)])
+        member.stemDirection = .down
+        let lead = Chord(duration: .eighth, notes: [Note(pitch: 60, tpc: 14)])
+        let beamed = Score(division: 480, parts: [Part(
+            id: "1", instrument: Instrument(id: "x"),
+            staves: [Staff(measures: [Measure(voices: [Voice(elements: [.chord(lead), .chord(member)])])])],
+        )])
+        let second = VoiceElementID(staff: Self.flute, measureIndex: 0, voiceIndex: 0, elementIndex: 1)
+        #expect(ScoreEditSession.notationCommand(
+            for: .setStemDirection(at: second, direction: .down), in: beamed,
+        ) is SetStemDirection)
+        #expect(ScoreEditSession.notationCommand(
+            for: .setStemDirection(at: second, direction: nil), in: beamed,
+        ) == nil)
+    }
+
     @Test("an intent aimed at a missing target plans to the command, never to nothing", arguments: [
         EditIntent.setArticulation(at: missing, kind: .staccato, anchor: .above, present: true),
         EditIntent.setGraceNotes(at: missing, before: [], after: []),
@@ -205,6 +235,7 @@ struct NotationPlanningTests {
         EditIntent.setChordLine(at: missing, kind: nil, isStraight: false),
         EditIntent.setNoteParentheses(at: missingNote, parentheses: .none),
         EditIntent.setOrnament(at: missing, kind: .trill, present: false),
+        EditIntent.setStemDirection(at: missing, direction: nil),
     ])
     func missingTargetPlansToTheCommand(intent: EditIntent) {
         let score = EditingFixtures.parityFixture()

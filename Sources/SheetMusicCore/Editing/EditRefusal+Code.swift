@@ -97,6 +97,8 @@ extension EditRefusal {
             "edit.notDottable"
         case .notBeamed:
             "edit.notBeamed"
+        case .crossStaffBeam:
+            "edit.crossStaffBeam"
         case .duplicateSpanner:
             "edit.duplicateSpanner"
         case .noSpannerAtLocation:

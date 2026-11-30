@@ -288,6 +288,13 @@ package enum BeamGrouping {
     /// groups it: the measure's own time-signature element and the staff's effective bar length
     /// (`Score.effectiveMeasureDuration(at:measureIndex:)`).
     package static func leader(of location: VoiceElementID, in score: Score) -> VoiceElementID? {
+        members(ofGroupContaining: location, in: score)?.first
+    }
+
+    /// Every chord of the beam group containing `location`, leader first, or `nil` when the element is in no group —
+    /// grouped as `leader(of:in:)` groups it. A write that belongs to the whole beam (`SetStemDirection`, MuseScore's
+    /// `Beam::setDirection`) reaches its members through this.
+    package static func members(ofGroupContaining location: VoiceElementID, in score: Score) -> [VoiceElementID]? {
         guard let measure = score[measure: MeasureRef(measureIndex: location.measureIndex), staff: location.staff],
               measure.voices.indices.contains(location.voiceIndex)
         else { return nil }
@@ -297,9 +304,7 @@ package enum BeamGrouping {
             measureDuration: score.effectiveMeasureDuration(at: location.staff, measureIndex: location.measureIndex),
             division: score.division,
         )
-        guard let group = groups.first(where: { $0.memberIndices.contains(location.elementIndex) }),
-              let lead = group.memberIndices.first
-        else { return nil }
-        return location.withElementIndex(lead)
+        guard let group = groups.first(where: { $0.memberIndices.contains(location.elementIndex) }) else { return nil }
+        return group.memberIndices.map(location.withElementIndex)
     }
 }
