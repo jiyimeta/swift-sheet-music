@@ -154,6 +154,27 @@ enum EditingFixtures {
         return score
     }
 
+    /// `[ts 4/4, D5 q, r q, C5 e, D5 e, E5 e, F5 e]` — element 1 an unbeamed quarter; elements 3…6 one beam group
+    /// (the bar's second half, 4/4's half-note group), element 3 its leader. Every pitch sits above B4, so Auto draws
+    /// every stem down on the default treble staff and Up is what a Flip writes.
+    static func quarterAndFourBeamedEighths() -> Score {
+        func chord(_ pitch: Int, _ tpc: Int, _ duration: NoteDuration) -> VoiceElement {
+            .chord(Chord(duration: duration, notes: [Note(pitch: pitch, tpc: tpc)]))
+        }
+        var score = fourQuarterRests()
+        score.parts.updateValue(at: 0) { partValue in
+            partValue.staves.updateValue(at: 0) { staffValue in
+                staffValue.measures[0].voices[0] = Voice(elements: [
+                    .timeSignature(TimeSignature(numerator: 4, denominator: 4)),
+                    chord(74, 16, .quarter),
+                    .rest(duration: .quarter),
+                    chord(72, 14, .eighth), chord(74, 16, .eighth), chord(76, 18, .eighth), chord(77, 13, .eighth),
+                ])
+            }
+        }
+        return score
+    }
+
     /// Two measures: measure 0's last quarter (element index 4) is C4; measure 1 opens with C4 — a cross-barline
     /// tie candidate.
     static func c4AcrossBarline() -> Score {

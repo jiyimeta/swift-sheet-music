@@ -143,7 +143,8 @@ import Wirelet
 /// 94 = setStripMix(SetStripMixIntentWire), see EditIntentPayloads+Range.swift
 /// 95 = revoiceDrumStaff(RevoiceDrumStaffIntentWire), see EditIntentPayloads+Range.swift
 /// 96 = setGradualTempoChange(SetGradualTempoChangeIntentWire), see EditIntentPayloads+Spanners2.swift
-/// 97 = setOrnament(SetOrnamentIntentWire) — PROVISIONAL, see below
+/// 97 = setOrnament(SetOrnamentIntentWire), see EditIntentPayloads+Notation.swift
+/// 98 = setStemDirection(SetStemDirectionIntentWire) — PROVISIONAL, see below
 /// ```
 ///
 /// Cases 5…11 were appended in SP1, 12…13 in SP2, 14…15 for M1 solo scratch creation, 16…18 for M2 ensemble
@@ -162,9 +163,10 @@ import Wirelet
 /// inspector — a tempo marking's font patch. Case 90 was appended for swing. Case 91 was appended for Format
 /// Rhythms; its number is final. Case 92 was appended for folino's pattern edit — a run re-timed in place. Case 93
 /// was appended for removing a selected slur, 94 for saving the mix to the score, 95 for drum voice conversion, 96 for
-/// a gradual tempo change (rit. / accel.), and 97 for entering ornaments — the catalogue's last. **97 is provisional**:
-/// the vibrato and chord-line playback properties, on an unreleased branch, also take 97 and on (97…99), so whichever
-/// of the two lands second renumbers its own cases — and, for this one, re-records the `ornaments` replay chain. No
+/// a gradual tempo change (rit. / accel.), 97 for entering ornaments (final since 4.47.0 carried it), and 98 for a stem
+/// direction — the catalogue's last. **98 is provisional**: the vibrato and chord-line playback properties, on an
+/// unreleased branch, renumber their three cases to follow 97 and so also take 98 and on (98…100), so whichever of the
+/// two lands second renumbers its own cases — and, for this one, re-records the `stemDirection` replay chain. No
 /// release has carried either.
 ///
 /// `InputNoteIntentWire` fields, in tag order:
@@ -640,6 +642,13 @@ import Wirelet
 /// tag 2: kind      string — `ChordOrnament.Kind.mscxToken`; an UNKNOWN token decodes to `.unknown(subtype:)` rather
 ///                  than throwing, the articulation's exception
 /// tag 3: present   u8, varint — 1 = write the ornament, 0 = take every entry of that kind off
+/// ```
+///
+/// `SetStemDirectionIntentWire` (`setStemDirection`'s payload, index 98 — listed beside the other chord write appended
+/// after 96):
+/// ```
+/// tag 1: location   VoiceElementIDWire, see PathIDCodecs.swift
+/// tag 2: direction  u8, varint — 0 Auto, 1 up, 2 down; else throws
 /// ```
 ///
 /// `GraceNoteWire` (one element of `GraceChordWire.notes`):
@@ -1190,8 +1199,10 @@ public enum EditIntentWire {
     /// Appended for folino's rit. / accel. lines in a score made from a recording (2026-11-09) — index 96. Never
     /// renumber anything above it.
     case setGradualTempoChange(SetGradualTempoChangeIntentWire)
-    /// Appended for entering ornaments (folino #14) — index 97, provisional: see this file's doc comment.
+    /// Appended for entering ornaments (folino #14) — index 97. Never renumber anything above it.
     case setOrnament(SetOrnamentIntentWire)
+    /// Appended for setting a stem direction — index 98, provisional: see this file's doc comment.
+    case setStemDirection(SetStemDirectionIntentWire)
 
     /// One `switch` over every intent, past the length rule and for the same reason `decoded(depth:)` states: the
     /// compiler's insistence that every case be encoded here is the only thing standing between an appended
@@ -1410,10 +1421,8 @@ public enum EditIntentWire {
             self = .setGradualTempoChange(SetGradualTempoChangeIntentWire(range: range, type: type, factor: factor))
         case let .setOrnament(location, kind, present):
             self = .setOrnament(SetOrnamentIntentWire(location: location, kind: kind, present: present))
-        case .setStemDirection:
-            // TEMPORARY until the stem-direction plan's Task S2 gives it its payload (index 98, provisional). Nothing
-            // encodes this intent before then; the branch never ships with this arm.
-            preconditionFailure("EditIntent.setStemDirection has no wire encoding yet")
+        case let .setStemDirection(location, direction):
+            self = .setStemDirection(SetStemDirectionIntentWire(location: location, direction: direction))
         case let .setTextVisible(text, visible):
             self = .setTextVisible(SetTextVisibleIntentWire(text: text, visible: visible))
         case let .setElementColor(target, color):
@@ -1720,6 +1729,9 @@ public enum EditIntentWire {
         case let .setOrnament(wire):
             let decoded = wire.decoded()
             return .setOrnament(at: decoded.location, kind: decoded.kind, present: decoded.present)
+        case let .setStemDirection(wire):
+            let decoded = try wire.decoded()
+            return .setStemDirection(at: decoded.location, direction: decoded.direction)
         case let .setTextVisible(wire):
             let decoded = wire.decoded()
             return .setTextVisible(text: decoded.text, visible: decoded.visible)

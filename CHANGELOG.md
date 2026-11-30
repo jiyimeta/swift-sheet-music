@@ -17,10 +17,11 @@ and this project adheres to
   the new `EditRefusal.Reason.crossStaffBeam(at:)` (`edit.crossStaffBeam`), since the layout ignores a set direction
   there; a host that switches over the reasons has a case to add. The inverse restores every chord it changed.
   `EditIntent.setStemDirection(at:direction:)` relays it, planned to nothing when the beam, the pair or the chord
-  already holds the value; it has no wire encoding yet. Readers for a host: `SetStemDirection.unit(of:in:)`,
-  the chord whose write governs a location (two chords with one unit are one write); `governing(at:in:)`, the set
-  direction the layout reads first for that unit; `current(at:in:)`, the chord's own value, which MuseScore's
-  inspector shows.
+  already holds the value (wire index 98, provisional: the unreleased vibrato properties also take the indices after
+  97, and whichever lands second renumbers; the direction as one byte, 0 Auto, 1 up, 2 down, any other refused).
+  Readers for a host: `SetStemDirection.unit(of:in:)`, the chord whose write governs a location (two chords with one
+  unit are one write); `governing(at:in:)`, the set direction the layout reads first for that unit;
+  `current(at:in:)`, the chord's own value, which MuseScore's inspector shows.
 
 ## [4.47.0] - 2026-11-26
 

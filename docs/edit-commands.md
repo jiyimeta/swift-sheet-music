@@ -112,7 +112,7 @@ own substantive logic.
 | `SetJumps` | not in the example — host command registry | — |
 | `SetMarkers` | not in the example — host command registry | — |
 | `SetArticulation` | not in the example — host command registry | sugar |
-| `SetOrnament` | not in the example — host command registry (one ornament kind on or off a chord; a write keeps an ornament of the kind that is already there, a clear takes every one of the kind; `EditIntent.setOrnament`, wire index 97, provisional until the unreleased vibrato properties land) | sugar |
+| `SetOrnament` | not in the example — host command registry (one ornament kind on or off a chord; a write keeps an ornament of the kind that is already there, a clear takes every one of the kind; `EditIntent.setOrnament`, wire index 97) | sugar |
 | `SetGraceNotes` | not in the example — host command registry | sugar |
 | `SetTremolo` | not in the example — host command registry | sugar |
 | `SetArpeggio` | not in the example — host command registry | sugar |
@@ -127,7 +127,7 @@ own substantive logic.
 | `SetElementVisible` | not in the example — host command registry | sugar |
 | `SetNoteVisible` | not in the example — host command registry | sugar |
 | `SetStemVisible` | not in the example — host command registry | sugar |
-| `SetStemDirection` | not in the example — host command registry (MuseScore's Stem direction, and the explicit value a Flip writes: an unbeamed chord's own, a beam's — the leader's `beamStemDirection` and every member's own, as `Beam::setDirection` writes them, clearing a beam direction left on another member, and nothing at all when the beam already holds the value — or both chords' own in a two-note tremolo pair, as `TremoloTwoChord::setDirection` writes them; a beam across two staves is refused; `EditIntent.setStemDirection`) | sugar |
+| `SetStemDirection` | not in the example — host command registry (MuseScore's Stem direction, and the explicit value a Flip writes: an unbeamed chord's own, a beam's — the leader's `beamStemDirection` and every member's own, as `Beam::setDirection` writes them, clearing a beam direction left on another member, and nothing at all when the beam already holds the value — or both chords' own in a two-note tremolo pair, as `TremoloTwoChord::setDirection` writes them; a beam across two staves is refused; `EditIntent.setStemDirection`, wire index 98, provisional until the unreleased vibrato properties land) | sugar |
 | `SetBeamVisible` | not in the example — host command registry | sugar |
 | `SetSlur` | not in the example — host command registry | sugar |
 | `SetHairpin` | not in the example — host command registry | sugar |
@@ -188,9 +188,13 @@ predates the project and keeps its own earlier wire index.
 own — it carries a list of `SetLyric` writes so one keystroke is one undo
 step — which is why it appears nowhere in the table above.
 
-`SetOrnament` is intent **97**, and its chain is `ReplayChain.ornaments`.
-The index is provisional: an unreleased branch takes 97–99 for vibrato and
-chord-line playback properties, and whichever lands second renumbers.
+`SetOrnament` is intent **97**, and its chain is `ReplayChain.ornaments`;
+4.47.0 carried it, so the index is final.
+
+`SetStemDirection` is intent **98**, and its chain is
+`ReplayChain.stemDirection`. The index is provisional: an unreleased branch
+takes the three indices after 97 (98–100) for vibrato and chord-line
+playback properties, and whichever lands second renumbers.
 
 `SetTextVisible` is marked *partly* sugar because only one of its four
 arms is: a chord symbol is a `VoiceElement`, so that arm delegates to

@@ -23,7 +23,8 @@ import java.io.File
  * them with the generated Kotlin codec and re-encoding must reproduce the same bytes; that is the
  * only assertion that says the two languages spell one wire format.
  *
- * Four chains cover `EditIntent` cases 30…73 (parity), 74…75 (lyrics), 76…79 (properties), and 97 (ornaments).
+ * Five chains cover `EditIntent` cases 30…73 (parity), 74…75 (lyrics), 76…79 (properties), 97 (ornaments), and
+ * 98 (stemDirection).
  * `standard` is deliberately not included: it predates this codec's cases and adds no vocabulary
  * these chains do not already cover. Undo steps have no binary asset and do not count toward a floor.
  */
@@ -49,6 +50,8 @@ class EditIntentCodecTest {
             "editReplay-properties" to 9,
             // Eight scripted steps minus one undo (zero-based index 2).
             "editReplay-ornaments" to 7,
+            // Five scripted steps minus one undo (zero-based index 2).
+            "editReplay-stemDirection" to 4,
         )
 
         fun stepsIn(chain: String): List<File> {

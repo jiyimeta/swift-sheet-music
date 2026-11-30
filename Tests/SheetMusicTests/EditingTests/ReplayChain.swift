@@ -150,11 +150,7 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
     )
 
     /// Intent 97's chain, `setOrnament`: a chain of its own because `standard` and `parity` are frozen and the other
-    /// two are other projects' families.
-    ///
-    /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 97 be renumbered before a release, every
-    /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
-    /// expects; its fingerprints do not move with it.
+    /// two are other projects' families. Its index is final since 4.47.0 carried it.
     static let ornaments = ReplayChain(
         name: "ornaments",
         androidAssetDir: "editReplay-ornaments",
@@ -166,5 +162,23 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
         minimumDistinctFingerprints: 6,
     )
 
-    static let all: [ReplayChain] = [.standard, .parity, .lyrics, .properties, .ornaments]
+    /// Intent 98's chain, `setStemDirection`: a chain of its own, as `ornaments` is, over a fixture that holds both an
+    /// unbeamed chord and a beam group, since the command writes the two differently.
+    ///
+    /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 98 be renumbered before a release, every
+    /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
+    /// expects; its fingerprints do not move with it.
+    static let stemDirection = ReplayChain(
+        name: "stemDirection",
+        androidAssetDir: "editReplay-stemDirection",
+        androidTestFileName: "EditSessionReplayStemDirectionTest.kt",
+        webFixtureStem: "edit-replay-stem-direction",
+        fixture: { EditingFixtures.quarterAndFourBeamedEighths() },
+        steps: { EditReplayScript.stemDirection(staff: $0) },
+        // The initial state and the three the script introduces, derived before recording: see the script's doc
+        // comment.
+        minimumDistinctFingerprints: 4,
+    )
+
+    static let all: [ReplayChain] = [.standard, .parity, .lyrics, .properties, .ornaments, .stemDirection]
 }

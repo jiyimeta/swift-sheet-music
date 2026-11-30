@@ -67,11 +67,12 @@ interface GeometryProbe {
 // One entry per `ReplayChain` on the Swift side: "edit-replay" is the standard note- and slot-level chain,
 // "edit-replay-parity" the structural one covering EditIntent cases 30–73, and "edit-replay-lyrics" the
 // macOS score-text-entry chain covering cases 74 (`setLyricSyllables`) and 75 (`setTextVisible`).
-// "edit-replay-properties" covers the selection-and-editing property intents 76–79, and "edit-replay-ornaments"
-// case 97 (`setOrnament`). All five pairs are recorded by EditReplayWebGoldenTests.swift, so a chain added there is
-// picked up here by adding its stem to this list.
+// "edit-replay-properties" covers the selection-and-editing property intents 76–79, "edit-replay-ornaments"
+// case 97 (`setOrnament`), and "edit-replay-stem-direction" case 98 (`setStemDirection`). All six pairs are recorded
+// by EditReplayWebGoldenTests.swift, so a chain added there is picked up here by adding its stem to this list.
 const replayChains = ([
   "edit-replay", "edit-replay-parity", "edit-replay-lyrics", "edit-replay-properties", "edit-replay-ornaments",
+  "edit-replay-stem-direction",
 ] as const).map((stem) => ({
   stem,
   fixture: JSON.parse(readFileSync(fixturePath(`${stem}.json`), "utf8")) as ReplayFixture,

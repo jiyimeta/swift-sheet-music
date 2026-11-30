@@ -3,10 +3,10 @@ import SheetMusicFoundation
 import Wirelet
 
 // Payload structs for intents 50…53 (edit-command parity, group 4), for `setOrnament` (97), which is modeled on
-// `setArticulation`, and for the two list element mirrors `SetGraceNotesIntentWire` carries. Tag layouts live in
-// `EditIntentCodec.swift`'s file comment beside the older payloads; the rules there apply unchanged — every field
-// mandatory, optionals as `has` + value pairs, enums this codec does not own as raw strings, small closed enums as `u8`
-// with a hand-written throwing table.
+// `setArticulation`, for `setStemDirection` (98), and for the two list element mirrors `SetGraceNotesIntentWire`
+// carries. Tag layouts live in `EditIntentCodec.swift`'s file comment beside the older payloads; the rules there apply
+// unchanged — every field mandatory, optionals as `has` + value pairs, enums this codec does not own as raw strings,
+// small closed enums as `u8` with a hand-written throwing table.
 //
 // `SetGraceNotesIntentWire` is the codec's first NESTED list of structs: a `[GraceChordWire]` each element of
 // which holds a `[GraceNoteWire]`. Wirelet frames both the same way it frames `SetJumpsIntentWire.jumps`
@@ -67,6 +67,35 @@ public struct SetOrnamentIntentWire {
             kind: ChordOrnament.Kind(mscxToken: kind) ?? .unknown(subtype: kind),
             present: present != 0,
         )
+    }
+}
+
+/// `StemDirectionOverride?` as one byte rather than its raw string: Auto, up and down are a small closed set this codec
+/// owns, so they cross as a `u8` with a throwing table, the parentheses' rule.
+@WireFormat
+public struct SetStemDirectionIntentWire {
+    public var location: VoiceElementIDWire
+    /// 0 Auto (`nil`), 1 up, 2 down; anything above throws.
+    public var direction: UInt8
+
+    public init(location: VoiceElementID, direction: StemDirectionOverride?) {
+        self.location = VoiceElementIDWire(from: location)
+        switch direction {
+        case nil: self.direction = 0
+        case .up: self.direction = 1
+        case .down: self.direction = 2
+        }
+    }
+
+    public func decoded() throws -> (location: VoiceElementID, direction: StemDirectionOverride?) {
+        let value: StemDirectionOverride?
+        switch direction {
+        case 0: value = nil
+        case 1: value = .up
+        case 2: value = .down
+        default: throw WireFormatError.unknownChoiceDiscriminator(UInt32(direction))
+        }
+        return (location: location.decoded(), direction: value)
     }
 }
 
