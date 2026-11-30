@@ -22,6 +22,9 @@ and this project adheres to
   Readers for a host: `SetStemDirection.unit(of:in:)`, the chord whose write governs a location (two chords with one
   unit are one write); `governing(at:in:)`, the set direction the layout reads first for that unit;
   `current(at:in:)`, the chord's own value, which MuseScore's inspector shows.
+- **`LayoutDocument.drawnStemDirections(of:)`** reports the stem each requested chord is drawn with, read from the
+  laid-out document in its own addressing (a cross-staff chord is found on the staff it is drawn on); a chord that is
+  not laid out, and a rest, are absent. A host asks it to flip a chord whose direction the score leaves to the layout.
 
 ## [4.47.0] - 2026-11-26
 
