@@ -148,8 +148,7 @@ public enum ScoreLoader {
             )
         }
         var score = loaded.score
-        var ids = EIDAllocator()
-        score.assignMissingIDs(using: &ids)
+        score.assignMissingIDsForParse()
         return LoadedScore(score: score, diagnostics: loaded.diagnostics)
     }
 

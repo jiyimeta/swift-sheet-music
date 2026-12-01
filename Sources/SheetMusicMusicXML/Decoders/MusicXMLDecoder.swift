@@ -58,8 +58,7 @@ extension Score {
             metaTags: metaTags,
             source: .musicXML,
         )
-        var ids = EIDAllocator()
-        score.assignMissingIDs(using: &ids)
+        score.assignMissingIDsForParse()
         return score
     }
 
