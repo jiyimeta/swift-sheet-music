@@ -83,11 +83,15 @@ public enum ScoreLoader {
     ///   - sourceFilename: Title fallback for Standard MIDI Files that carry no Track-Name meta, without its
     ///     extension. Ignored by every other format, which carry a title of their own. Pass it whenever the host
     ///     knows the name the user sees; a host that names the score itself afterwards can leave it `nil`.
+    ///   - identity: How identifiers the file does not carry are minted. `.derivedFromSource` mints the same ones for
+    ///     the same bytes on every device (`ParseIdentity`); the default keeps minting at random.
     /// - Returns: The parsed score.
     /// - Throws: `SheetMusicError` from the underlying parser, or `SheetMusicError.malformedScore` when the payload
     ///   matches no known format.
-    public static func loadScore(bytes: Data, sourceFilename: String? = nil) throws -> Score {
-        try loadScoreWithDiagnostics(bytes: bytes, sourceFilename: sourceFilename).score
+    public static func loadScore(
+        bytes: Data, sourceFilename: String? = nil, identity: ParseIdentity = .random,
+    ) throws -> Score {
+        try loadScoreWithDiagnostics(bytes: bytes, sourceFilename: sourceFilename, identity: identity).score
     }
 
     /// [loadScore](loadScore(bytes:sourceFilename:)) plus whatever the parser had to say about the
@@ -107,9 +111,18 @@ public enum ScoreLoader {
     /// spelling of the format table is what this whole target exists to prevent, and "the
     /// diagnostics variant forgot the format someone just added" is exactly the silent drift the
     /// type's own doc comment warns about.
+    ///
+    /// The whole parse is one `ParseIdentity` load over `bytes`, so the parser's minting post-pass and this one share
+    /// an allocator, and so does the MXL fallback after a failed MuseScore read.
     public static func loadScoreWithDiagnostics(
-        bytes: Data, sourceFilename: String? = nil,
+        bytes: Data, sourceFilename: String? = nil, identity: ParseIdentity = .random,
     ) throws -> LoadedScore {
+        try ParseIdentity.load(identity, source: bytes) {
+            try parseWithinLoad(bytes: bytes, sourceFilename: sourceFilename)
+        }
+    }
+
+    private static func parseWithinLoad(bytes: Data, sourceFilename: String?) throws -> LoadedScore {
         let loaded: LoadedScore
         switch sniff(bytes) {
         case .mscx:
@@ -156,10 +169,11 @@ public enum ScoreLoader {
     ///
     /// The convenience that most callers actually want: a host holding a path has the filename right there, and
     /// forgetting to pass it is how a `.mid` ends up titled after nothing at all.
-    public static func loadScore(contentsOf url: URL) throws -> Score {
+    public static func loadScore(contentsOf url: URL, identity: ParseIdentity = .random) throws -> Score {
         try loadScore(
             bytes: Data(contentsOf: url),
             sourceFilename: url.deletingPathExtension().lastPathComponent,
+            identity: identity,
         )
     }
 }
