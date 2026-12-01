@@ -71,6 +71,18 @@ struct ParseIdentityGoldenTests {
         #expect(digest(score) == fixture.expectedDigest, "\(fixture.rawValue) digest \(digest(score))")
     }
 
+    /// The goldens are only worth something if the fixture's staves are minted by the derived actor rather than
+    /// carried by the file — a fixture whose staves carry `<eid>` would pin the file's identifiers and say nothing
+    /// about the parse.
+    @Test(arguments: Fixture.allCases)
+    private func eachFixtureIsMintedByTheDerivedActor(_ fixture: Fixture) throws {
+        let data = try fixture.bytes()
+        let score = try load(data, .derivedFromSource)
+        let actor = ParseIdentity.derivedActor(source: data)
+        #expect(!staffIDs(score).isEmpty)
+        #expect(staffIDs(score).allSatisfy { $0.first == actor }, "\(fixture.rawValue) staves carry other IDs")
+    }
+
     @Test(arguments: Fixture.allCases)
     private func twoDerivedLoadsAgree(_ fixture: Fixture) throws {
         let data = try fixture.bytes()
