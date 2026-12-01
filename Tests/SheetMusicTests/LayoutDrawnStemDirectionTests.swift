@@ -52,6 +52,40 @@ struct LayoutDrawnStemDirectionTests {
         #expect(doc.drawnStemDirections(of: [Self.id(0)]).count == 1)
     }
 
+    /// A hidden chord is drawn grey where the host shows hidden elements, which is where an editor runs — and so can be
+    /// selected and flipped there; the layout parks it in `invisibleElements`, not `elements`.
+    @Test("a hidden chord drawn grey reports its stem")
+    @available(macOS 15.0, iOS 16.0, *)
+    func hiddenChordReported() {
+        var hidden = Self.quarter(77)
+        hidden.visible = false
+        let score = Self.score([[.chord(Self.quarter(60)), .chord(hidden)]])
+        let doc = LayoutEngine.layout(
+            score: score, options: ScoreViewOptions(showsInvisibleElements: true), availableWidth: 800,
+        )
+        let parked = doc.systems.flatMap(\.measures).flatMap(\.invisibleElements)
+        #expect(parked.contains { if case .chord = $0 { true } else { false } }, "control: the chord is parked")
+        #expect(doc.drawnStemDirections(of: [Self.id(0), Self.id(1)]) == [Self.id(0): .up, Self.id(1): .down])
+    }
+
+    /// `LayoutEngine` hands a moved chord to the buffer of the staff it is drawn on, but its notes keep the address of
+    /// the staff it is written on — the address a host asks with.
+    @Test("a chord moved to the staff below is found under the address of the staff it is written on")
+    @available(macOS 15.0, iOS 16.0, *)
+    func movedChordFoundUnderItsHomeAddress() throws {
+        let score = try CrossStaffFixture.parse(CrossStaffFixture.piano(
+            treble: [CrossStaffFixture.chord([(48, 14)], move: 1) + CrossStaffFixture.rest("quarter")
+                + CrossStaffFixture.rest("half")],
+            bass: [CrossStaffFixture.rest("measure")],
+        ))
+        let treble = score.parts[0].staves[0].measures[0].voices[0].elements.values
+        let index = try #require(treble.firstIndex { if case .chord = $0 { true } else { false } })
+        guard case let .chord(moved) = treble[index] else { return }
+        #expect(moved.staffMove == 1, "control: the chord is written on the treble staff and moved down")
+        let home = Self.id(index)
+        #expect(Set(LayoutArticulationTests.laidOut(score).drawnStemDirections(of: [home]).keys) == [home])
+    }
+
     // MARK: - Helpers
 
     private static func id(_ element: Int, voice: Int = 0) -> VoiceElementID {
@@ -81,11 +115,15 @@ struct LayoutDrawnStemDirectionTests {
         chord(.whole, pitch)
     }
 
-    @available(macOS 15.0, iOS 16.0, *)
-    private static func laidOut(_ voices: [[VoiceElement]]) -> LayoutDocument {
-        LayoutArticulationTests.laidOut(Score(division: 480, parts: [Part(
+    private static func score(_ voices: [[VoiceElement]]) -> Score {
+        Score(division: 480, parts: [Part(
             id: "1", instrument: Instrument(id: "x"),
             staves: [Staff(measures: [Measure(voices: voices.map { Voice(elements: $0) })])],
-        )]))
+        )])
+    }
+
+    @available(macOS 15.0, iOS 16.0, *)
+    private static func laidOut(_ voices: [[VoiceElement]]) -> LayoutDocument {
+        LayoutArticulationTests.laidOut(score(voices))
     }
 }

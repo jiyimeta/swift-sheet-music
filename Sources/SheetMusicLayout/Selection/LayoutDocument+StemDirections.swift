@@ -6,14 +6,16 @@ extension LayoutDocument {
     ///
     /// A chord is matched by the address its first note carries (staff, measure, voice, element), so a cross-staff
     /// chord is found in the buffer of the staff it is drawn on, as `LayoutEngine.layOutCrossStaffBeams` finds it.
-    /// A chord that is not laid out, and a rest, are absent from the result. Addresses are this document's own: a host
-    /// that hides staves re-stamps them before asking.
+    /// A hidden chord drawn grey (`ScoreViewOptions.showsInvisibleElements`) is found among the measure's invisible
+    /// elements, where the layout parks it (`LayoutMeasure.drawnElements`). A chord that is not laid out, and a rest,
+    /// are absent from the result; so is a grace chord, which no `VoiceElementID` addresses. Addresses are this
+    /// document's own: a host that hides staves re-stamps them before asking.
     public func drawnStemDirections(of chords: Set<VoiceElementID>) -> [VoiceElementID: StemDirection] {
         guard !chords.isEmpty else { return [:] }
         var drawn: [VoiceElementID: StemDirection] = [:]
         for system in systems {
             for measure in system.measures {
-                for element in measure.elements {
+                for element in measure.drawnElements {
                     guard case let .chord(notes, _, stem, _, _, _, _, _, _, _, _) = element,
                           let id = notes.first?.noteID
                     else { continue }
