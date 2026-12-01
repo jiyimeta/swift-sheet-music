@@ -429,8 +429,16 @@
         /// baseline), and wrapped, where the text at each system's top comes 0.496 sp nearer the staff;
         /// `guitarbend_simple` no-wrap, whose "time 0.25->0.75" stacked over "time 0->1.0" comes 0.378 sp nearer it
         /// and the tempo text over both 0.409 sp nearer the staff. System heights shrink by the same amounts.
+        ///
+        /// **Re-recorded 2026-12-01 when a note on the middle line began to stem down (MuseScore's
+        /// `computeAutoStemDirection`), after checking the diff mechanically** against the digest just above. 6 lines
+        /// in 4 of 72 blocks changed, each an `el chord` differing only in `stem:`, a single unbeamed note at step 0
+        /// gone from `.up` to `.down` — the old median rule's answer before, the outside-in pairing's after:
+        /// `slur_ms3_exchangevoices` (1 chord, both wraps) and `staff-line-count` (the B4 of the five-line and of the
+        /// three-line staff, both wraps). Line counts are equal and no other line moved; no beam in the corpus changed
+        /// direction.
         private static let expectedDigestSHA256 =
-            "1867236406c428dbc6e474da32e8c8af8d6406ec91f67482dd56c01174e04d63"
+            "0b2aec009504bef3ca306ec6fb88a6c97606c642395abcd6629ef3343c84d18d"
 
         @Test("write digest")
         func writeDigest() throws {

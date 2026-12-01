@@ -29,12 +29,26 @@ struct StaffTextSkylineParityTests {
 
     /// A chord of one note, `pitch` spelled `tpc`, with `extra` written inside the `<Chord>`.
     static func chord(pitch: Int, tpc: Int, duration: String, extra: String = "") -> String {
+        chord(notes: [(pitch, tpc)], duration: duration, extra: extra)
+    }
+
+    /// A chord of `notes`, each a pitch and its spelling.
+    static func chord(notes: [(pitch: Int, tpc: Int)], duration: String, extra: String = "") -> String {
         """
         <Chord>
           <durationType>\(duration)</durationType>\(extra)
-          <Note><pitch>\(pitch)</pitch><tpc>\(tpc)</tpc></Note>
+          \(notes.map { "<Note><pitch>\($0.pitch)</pitch><tpc>\($0.tpc)</tpc></Note>" }.joined(separator: "\n"))
         </Chord>
         """
+    }
+
+    /// The stem direction of every chord laid out over `events`, left to right.
+    static func stems(over events: String) throws -> [StemDirection] {
+        let score = try MSCXParser.parse(Data(mscx(text: "Text", event: events).utf8))
+        let document = LayoutEngine.layout(score: score, options: ScoreViewOptions(staffSize: 28), availableWidth: 800)
+        return document.systems.flatMap(\.measures).flatMap(\.elements).compactMap { element in
+            if case let .chord(_, _, stem, _, _, _, _, _, _, _, _) = element { stem } else { nil }
+        }
     }
 
     static let quarterRest = "<Rest><durationType>quarter</durationType></Rest>"
@@ -200,5 +214,45 @@ struct StaffTextSkylineParityTests {
         #expect(point.y > ink.maxY + ScoreHitTester.elementHitTolerance * document.metrics.sp)
         let hit = ScoreHitTester(document: document).hitElement(elements: [swing], base: .zero, point: point)
         #expect(hit == ScoreHitTarget(elementID: .swing(anchor: anchor)))
+    }
+
+    // MARK: - A note on the middle line stems down
+
+    /// MuseScore sends a note on the middle line down (`ChordLayout::computeUp` → `computeAutoStemDirection`, whose
+    /// tie is not up), so a B4 quarter or half leaves nothing over the staff and "Text" keeps its default place, ink
+    /// bottom 0.970 sp over the top line. ssm sent it up and pushed the text over the tip, to 2.496 sp.
+    @Test("a B4 on the middle line stems down and leaves a staff text where it is", arguments: ["quarter", "half"])
+    func middleLineNoteStemsDown(duration: String) throws {
+        let placed = try Self.place(over: Self.chord(pitch: 71, tpc: 19, duration: duration))
+        #expect(placed.stem == .down)
+        #expect(abs(placed.baseline - 1) < 0.001, "baseline \(placed.baseline) sp above the top line")
+    }
+
+    /// E5 and E4 put nothing over the staff either way — E5 stems down, E4's up-stem ends half a space under the top
+    /// line — so "Text" stays at its default place over both, as in MuseScore (0.970 sp).
+    @Test("over an E5 or an E4 a staff text keeps its default place", arguments: [76, 64])
+    func outerSpaceNotesLeaveTheText(pitch: Int) throws {
+        let placed = try Self.place(over: Self.chord(pitch: pitch, tpc: 18, duration: "quarter"))
+        #expect(placed.stem == (pitch == 76 ? .down : .up))
+        #expect(abs(placed.inkBottom - 0.970) < 0.005, "ink bottom \(placed.inkBottom) sp above the top line")
+    }
+
+    /// A beam's direction counts each staff position its notes hold once (`BeamLayout::layout1` pairs the lines of a
+    /// `std::set` of note positions): G4 + D5 then A4 + D5 hold G4, A4 and D5 — G4 and D5 balance, and A4 paired with
+    /// itself sends the beam up. Counting D5 twice would have balanced A4 with it and sent it down.
+    @Test("a beam pairs the distinct staff positions of its notes")
+    func beamPairsDistinctPositions() throws {
+        let events = [
+            Self.chord(notes: [(67, 15), (74, 16)], duration: "eighth"),
+            Self.chord(notes: [(69, 17), (74, 16)], duration: "eighth"),
+        ].joined(separator: "\n")
+        #expect(try Self.stems(over: events) == [.up, .up])
+    }
+
+    /// Two B4 eighths under one beam go down with it, as a single B4 does.
+    @Test("a beam of middle-line notes stems down")
+    func middleLineBeamStemsDown() throws {
+        let b4 = Self.chord(pitch: 71, tpc: 19, duration: "eighth")
+        #expect(try Self.stems(over: b4 + "\n" + b4) == [.down, .down])
     }
 }

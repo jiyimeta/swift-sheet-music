@@ -29,6 +29,15 @@ and this project adheres to
 
 ### Fixed
 
+- **A note on the middle line stems down, as in MuseScore.** `StemDirectionRule.direction(for:)` sent a chord up when
+  its median step was at or below the middle line; it is now MuseScore's `computeAutoStemDirection`: the notes are
+  paired from the outside in, the first pair not balanced about the middle line decides, and a chord balanced all the
+  way in — a single middle-line note among them — goes down. A beam applies it to the distinct staff positions of its
+  notes, as `BeamLayout::layout1` does. A B4 quarter or half no longer lifts the staff text over it (2.496 sp, now
+  MuseScore's 0.970 sp). The per-tick chord extents that place dynamics and fermatas now reserve a stem only where one
+  is drawn, so a middle-line whole note stemming down pushes no dynamic below it. An expression snapped to a dynamic
+  the skyline then moves off the clef's box stays behind it (kept as a known issue; MuseScore aligns the pair after
+  autoplace).
 - **A staff text's skyline shape is its ink, as in MuseScore.** The skyline cleared a staff or system text's
   typographic box, which reaches Edwin's 0.526 sp descent under the baseline, so a pushed text without descenders sat
   about half a space too far from what pushed it ("Text" over an A4's up-stem: ink bottom 1.996 sp over the top line,
