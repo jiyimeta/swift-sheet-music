@@ -85,7 +85,11 @@ markup, and appending blindly would write two of each.
 `<Beam>` is the same rule in the voice stream. The decoder reads `<visible>`
 from it *and* keeps the node, so its unmodeled `<l1>` / `<l2>` stem positions
 survive; the encoder then suppresses its synthesized hidden `<Beam>` when a
-preserved one already sits before that chord.
+preserved one already sits before that chord. The encoder's value still wins
+there: the preserved node is written with its `<visible>` and `<StemDirection>`
+made to say what the chord's `beamVisible` and `beamStemDirection` say
+(`Voice.patchingPreservedBeam`), so an edit to either survives a save, and a
+node whose children already agree is written exactly as it was read.
 
 **That skip would equally hide a tag missing from a consumed set**, which would
 otherwise show up as a double write. `MSCXPreservedMarkupTests.preservedNamesNeverCollide`

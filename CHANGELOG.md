@@ -26,6 +26,15 @@ and this project adheres to
   laid-out document in its own addressing (a cross-staff chord is found on the staff it is drawn on); a chord that is
   not laid out, and a rest, are absent. A host asks it to flip a chord whose direction the score leaves to the layout.
 
+### Fixed
+
+- **A beam's visibility or stem direction set by an edit survives a save where the file had a `<Beam>`.** The decoder
+  keeps a file's `<Beam>` in the voice for the children the model does not hold (`<eid>`, `<l1>`, `<l2>`), and the
+  encoder wrote it back verbatim in place of its own, so the `<visible>` and `<StemDirection>` it was read with came
+  back on reopening and undid a `SetBeamVisible` or a `SetStemDirection`. That node now carries what its leading chord's
+  `beamVisible` and `beamStemDirection` say — the child rewritten where it stands, inserted where MuseScore writes it,
+  or removed for the default — with every other child kept; a node no edit touched is written exactly as it was read.
+
 ## [4.47.0] - 2026-11-26
 
 ### Added
