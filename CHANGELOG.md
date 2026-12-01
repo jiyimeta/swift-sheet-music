@@ -29,6 +29,13 @@ and this project adheres to
 
 ### Fixed
 
+- **A chord drawn without a stem keeps none in the skyline.** Every chord reserved a 3.5 sp stem, so a whole note or
+  a breve on the middle line held an invisible obstacle 1.5 sp over the staff and pushed the staff text above it to
+  2.496 sp, where MuseScore leaves it at 0.970 sp. A stem is reserved now only where one is drawn — the renderers and
+  the skyline share `StemGeometry.hasStem(_:)` — and a stem set invisible reserves none, as in MuseScore's chord shape
+  (`ChordLayout::fillShape`). A figured bass placed above a whole note had sat a space over the top line only on that
+  stem; it now sits 0.5 sp over it, half a space under MuseScore's, whose figure shape is its items' line boxes (kept as
+  a known issue).
 - **A beam's visibility or stem direction set by an edit survives a save where the file had a `<Beam>`.** The decoder
   keeps a file's `<Beam>` in the voice for the children the model does not hold (`<eid>`, `<l1>`, `<l2>`), and the
   encoder wrote it back verbatim in place of its own, so the `<visible>` and `<StemDirection>` it was read with came

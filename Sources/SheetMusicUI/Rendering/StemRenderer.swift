@@ -18,7 +18,7 @@ enum StemRenderer {
         metrics: StaffMetrics,
     ) {
         // Whole notes and breves are stemless (a long has one).
-        if duration == .whole || duration == .breve { return }
+        guard StemGeometry.hasStem(duration) else { return }
         guard let geometry = StemGeometry.compute(
             noteOrigins: notes.map(\.origin),
             direction: direction,

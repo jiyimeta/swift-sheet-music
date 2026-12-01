@@ -77,7 +77,7 @@ extension LayoutBridge {
             out.append(.setColor(argb: ambientArgb))
         }
         // Whole notes and breves (and lower-resolution rests) are stemless; a long has a stem.
-        if baseDur == .whole || baseDur == .breve { return }
+        guard StemGeometry.hasStem(baseDur) else { return }
         // ── Stem ─────────────────────────────────────────────────────
         let noteOrigins = notes.map { CGPoint(
             x: CGFloat(mox + Double($0.origin.x)),

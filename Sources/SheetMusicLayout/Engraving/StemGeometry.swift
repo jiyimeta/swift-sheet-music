@@ -1,6 +1,7 @@
 #if canImport(CoreGraphics)
     import CoreGraphics
 #endif
+import SheetMusicCore
 import SheetMusicFoundation
 
 /// Stem placement math for a chord.
@@ -10,6 +11,19 @@ import SheetMusicFoundation
 /// "beam Y substitutes for the stem terminus" rule that gives every
 /// stem in a beam group the same outer endpoint.
 public enum StemGeometry {
+    /// Whether a chord of `duration` is drawn with a stem: every value but a whole note and a breve — a long has one,
+    /// as in MuseScore (`TDuration::hasStem`, which `Chord::shouldHaveStem` asks). `duration` is the chord's drawn
+    /// duration; its dots and tuplet scaling are read off it (`DurationInterpretation.splitNote`), so a base value
+    /// passes through unchanged.
+    ///
+    /// The one answer every renderer and the skyline share, so a stem is reserved exactly where one is drawn.
+    public static func hasStem(_ duration: NoteDuration) -> Bool {
+        switch DurationInterpretation.splitNote(duration).base {
+        case .whole, .breve: false
+        default: true
+        }
+    }
+
     /// Horizontal distance from a Bravura `noteheadBlack` center to
     /// the stem. Derived from Bravura's published `stemUpSE.x = 1.18 sp`
     /// (half-width when glyphs are drawn with a `.center` anchor):

@@ -21,8 +21,12 @@ extension LayoutEngine {
     /// MuseScore lays a figure out at `figuredBassYOffset` whatever its placement and lets autoplace carry one placed
     /// above over the staff (`Autoplace::autoplaceSegmentElement`). Here it starts `figuredBassMinDistance` (0.5 sp)
     /// above the top line on the above side, and the skyline pass clears it from the staff and anything higher, as it
-    /// does a text above — a space above the top line over an empty staff, where MuseScore 4.7 draws it too. One below
-    /// stays where it was laid out, autoplace off.
+    /// does a text above. One below stays where it was laid out, autoplace off.
+    ///
+    /// Over an empty staff that leaves its ink 0.5 sp over the top line, where MuseScore 4.7 draws it about a space
+    /// over: MuseScore's figure shape is each item's line box, which reaches about half a space below the ink
+    /// (`TLayout::layoutFiguredBassItem`), and the skyline shape here is the ink. `FiguredBassLayoutTests.placedAbove`
+    /// keeps that as a known issue.
     static func placedFiguredBass(
         _ figure: LayoutFigure, _ figuredBass: FiguredBass, staffTopY: CGFloat, sp: CGFloat,
     ) -> (LayoutFigure, TextPlacementMetadata) {
