@@ -521,12 +521,11 @@ struct SkylineAutoplaceRegressionTests {
         #expect(abs(y - (staffTop - system.sp * 3 + descent)) < 0.01)
     }
 
-    /// …and when it DOES collide, it moves away from the staff by
-    /// exactly `Sid::minVerticalDistance` (0.5 sp) and never toward
-    /// it. The default emission puts staff text at `staffMidY − 3
-    /// sp`, whose baseline lands exactly on the tip of the quarter
-    /// note's up-stem, so the required clearance is the bare
-    /// minimum distance.
+    /// …and when it DOES collide, it moves away from the staff until
+    /// its ink clears the obstacle by exactly `Sid::staffTextMinDistance`
+    /// (0.5 sp), and never toward it. The quarter note (pitch 71 spelled
+    /// A double-sharp, so on A4's space) has an up-stem whose tip is 1 sp
+    /// over the top line, the height of the text's default baseline.
     @available(macOS 15.0, iOS 16.0, *)
     @Test func stemTipLiftsStaffTextByMinDistance() throws {
         let score = SkylineFixtures.score(
@@ -542,9 +541,23 @@ struct SkylineAutoplaceRegressionTests {
         let system = try #require(doc.systems.first)
         let staffTop = try #require(system.staffOrigins.first).y
         let y = try #require(SkylineFixtures.staffTextY(in: doc))
-        let emitted = staffTop - system.sp
+        let font = TextInkGeometry.font(for: .staffText, metrics: doc.metrics)
+        let emitted = staffTop - system.sp + FontMetrics.provider.descent(font: font)
         // Away from the staff = up = smaller Y. Never toward it.
-        #expect(y <= emitted + 0.01)
-        #expect(abs(y - (emitted - system.sp * 0.5)) < 0.01)
+        #expect(y < emitted - 0.01)
+        let elements = try #require(system.measures.first).elements
+        let text = try #require(elements.first { if case .staffText = $0 { true } else { false } })
+        let ink = try #require(TextInkGeometry.rects(for: text, metrics: doc.metrics)?.first)
+        let chord = try #require(elements.first { if case .chord = $0 { true } else { false } })
+        guard case let .chord(notes, _, .up, _, _, _, _, _, stemExtension, _, mag) = chord else {
+            Issue.record("the quarter's stem goes up")
+            return
+        }
+        let tip = try #require(StemGeometry.compute(
+            noteOrigins: notes.map(\.origin), direction: .up, beamY: nil,
+            defaultStemLength: doc.metrics.defaultStemLength * mag, stemExtension: stemExtension,
+            sp: doc.metrics.sp * mag,
+        )).startY
+        #expect(abs(ink.maxY - (tip - system.sp * 0.5)) < 0.01)
     }
 }

@@ -168,11 +168,8 @@ extension LayoutElementShape {
                 markKind: markKind, text: text, origin: origin,
                 kind: kind, metrics: metrics, rich: richText,
             )]
-        case let .staffText(text, origin, _, style, _, _, properties, _, richText):
-            return [richText.map { textRect(rich: $0, origin: origin, kind: .staffText) } ?? textRect(
-                text: text, font: TextInkGeometry.font(for: style, overrides: properties, metrics: metrics),
-                origin: origin, anchor: .bottomLeading,
-            )]
+        case .staffText:
+            return staffTextInkRects(for: element, metrics: metrics)
         case let .measureNumber(text, origin):
             return [textRect(
                 text: text, font: font(for: kind, metrics: metrics),
@@ -212,6 +209,32 @@ extension LayoutElementShape {
         default:
             return []
         }
+    }
+
+    /// A staff text's skyline shape: the ink the renderers draw it with (`TextInkGeometry.rects(for:metrics:)`), as
+    /// MuseScore's text shape is the tight bounding rect of each fragment (`TextLayout::layoutTextBlock`, assembled by
+    /// `layoutBaseTextBase1`) and autoplace clears that shape (`Autoplace::autoplaceSegmentElement`). The typographic
+    /// box this used to be reaches the font's whole descent below the baseline — Edwin's is 0.526 sp at the staff-text
+    /// size — so a push left that much empty paper under a text with no descender, and the box alone came within the
+    /// 0.5 sp minimum distance of the staff, nudging every staff text 0.026 sp off its default place.
+    ///
+    /// Covers every style drawn through the `.staffText` case: staff and system text, expressions, instrument changes,
+    /// swing markings, fingerings and the rest. A text with no ink falls back to its box (`staffTextBoxRect`).
+    static func staffTextInkRects(for element: LayoutElement, metrics: StaffMetrics) -> [CGRect] {
+        if let ink = TextInkGeometry.rects(for: element, metrics: metrics), !ink.isEmpty { return ink }
+        return staffTextBoxRect(for: element, metrics: metrics).map { [$0] } ?? []
+    }
+
+    /// A staff text's typographic box: its advance width and its line stack, ascent to descent, hung off `origin` by
+    /// the bottom-leading anchor the renderers draw it at. What a click on an element drawn through the case lands in
+    /// (`ScoreHitTester.elementRects` — a swing marking's), kept apart from the skyline's ink so moving the skyline to
+    /// MuseScore's shape moved no hit target. `nil` for any other case.
+    static func staffTextBoxRect(for element: LayoutElement, metrics: StaffMetrics) -> CGRect? {
+        guard case let .staffText(text, origin, _, style, _, _, properties, _, richText) = element else { return nil }
+        return richText.map { textRect(rich: $0, origin: origin, kind: .staffText) } ?? textRect(
+            text: text, font: TextInkGeometry.font(for: style, overrides: properties, metrics: metrics),
+            origin: origin, anchor: .bottomLeading,
+        )
     }
 
     private static func textMarkRect(

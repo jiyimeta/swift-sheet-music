@@ -419,8 +419,18 @@
         /// `thickness:` (1.365 → 1.12 at sp 7, the grace and cue lines in proportion); line counts are equal (4285) and
         /// no coordinate moved. The staff line, stem, slur and lyric-line widths of the same change are not in this
         /// digest.
+        ///
+        /// **Re-recorded 2026-12-01 when a staff text's skyline shape became its ink, after checking the diff
+        /// mechanically** against the digest of `0c6774f9` (which matched the hash here: the stemless-chord fix before
+        /// it moved nothing in this corpus). 3 of 72 blocks changed. In each, every changed line is a staff or system
+        /// text or a pure vertical shift by its system's staff-origin change (line counts equal, no x moved):
+        /// `slur_grace_selectionfilter` no-wrap, whose four staff texts stack in one row and each comes 0.496 sp nearer
+        /// the one under it (0.496, 0.992, 1.488, 1.984 sp nearer the staff — Edwin's descent less the ink under the
+        /// baseline), and wrapped, where the text at each system's top comes 0.496 sp nearer the staff;
+        /// `guitarbend_simple` no-wrap, whose "time 0.25->0.75" stacked over "time 0->1.0" comes 0.378 sp nearer it
+        /// and the tempo text over both 0.409 sp nearer the staff. System heights shrink by the same amounts.
         private static let expectedDigestSHA256 =
-            "32bf39cea9468329aaec7d1447ff8b8e6298d08ff336bc87afa332b3bf8b1d83"
+            "1867236406c428dbc6e474da32e8c8af8d6406ec91f67482dd56c01174e04d63"
 
         @Test("write digest")
         func writeDigest() throws {

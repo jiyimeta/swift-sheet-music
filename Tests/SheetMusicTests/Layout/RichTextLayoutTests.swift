@@ -123,11 +123,16 @@ struct RichTextLayoutTests {
             let textInk = try #require(FontMetrics.provider.textInkBounds(text: "senza ", font: textRun.font))
             #expect(ink.width > textInk.width + 1e-6)
 
+            // The skyline shape is that ink (MuseScore's tight fragment rects); the typographic box, the runs' advance
+            // wide, is what a click lands in.
             let sky = try #require(
                 LayoutElementShape.autoplacedRects(for: element, kind: .staffText, metrics: document.metrics).first,
             )
-            #expect(Self.close(sky.width, rich.size.width))
-            #expect(sky.width > textAdvance + 1e-6)
+            #expect(Self.close(sky.minX, ink.minX) && Self.close(sky.width, ink.width))
+            #expect(Self.close(sky.minY, ink.minY) && Self.close(sky.height, ink.height))
+            let box = try #require(LayoutElementShape.staffTextBoxRect(for: element, metrics: document.metrics))
+            #expect(Self.close(box.width, rich.size.width))
+            #expect(box.width > textAdvance + 1e-6)
         }
     }
 

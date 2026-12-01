@@ -29,6 +29,14 @@ and this project adheres to
 
 ### Fixed
 
+- **A staff text's skyline shape is its ink, as in MuseScore.** The skyline cleared a staff or system text's
+  typographic box, which reaches Edwin's 0.526 sp descent under the baseline, so a pushed text without descenders sat
+  about half a space too far from what pushed it ("Text" over an A4's up-stem: ink bottom 1.996 sp over the top line,
+  now 1.5 sp, 0.5 sp over the tip), and every staff text was nudged 0.026 sp off its default place by the staff's own
+  clearance. It is now the ink the renderers draw (`TextInkGeometry`), as MuseScore's text shape is each fragment's
+  tight rect; a text with no ink keeps its box. This covers every style drawn through the `.staffText` case (staff and
+  system text, expressions, instrument changes, swing markings, fingerings). Hit targets do not move: a swing
+  marking is still clicked in its typographic box.
 - **A chord drawn without a stem keeps none in the skyline.** Every chord reserved a 3.5 sp stem, so a whole note or
   a breve on the middle line held an invisible obstacle 1.5 sp over the staff and pushed the staff text above it to
   2.496 sp, where MuseScore leaves it at 0.970 sp. A stem is reserved now only where one is drawn — the renderers and

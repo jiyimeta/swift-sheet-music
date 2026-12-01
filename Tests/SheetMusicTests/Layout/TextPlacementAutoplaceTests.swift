@@ -29,7 +29,8 @@ struct TextPlacementAutoplaceTests {
             metrics: metrics,
         )
         let rect = try #require(TextInkGeometry.rects(for: measures[0][0], metrics: metrics)?.first)
-        if side == .above { #expect(rect.maxY <= 10.5) } else { #expect(rect.minY >= 45.5) }
+        // The ink is the skyline shape, so it lands on the 0.5 sp clearance itself, to rounding.
+        if side == .above { #expect(rect.maxY <= 10.5 + 0.001) } else { #expect(rect.minY >= 45.5 - 0.001) }
         #expect(measures[0][0].textPlacement?.side == side)
     }
 

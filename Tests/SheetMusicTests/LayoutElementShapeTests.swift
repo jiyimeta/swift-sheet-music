@@ -260,19 +260,25 @@ struct LayoutElementAutoplacedShapeTests {
         #expect(framed.height > plain.height)
     }
 
-    /// `.bottomLeading` anchor: the rect sits ABOVE origin.y and
-    /// starts AT origin.x.
+    /// `.bottomLeading` anchor: a staff text's typographic box — its
+    /// hit box — sits ABOVE origin.y and starts AT origin.x, and its
+    /// skyline shape is the ink drawn inside it.
     @Test func bottomLeadingAnchorPlacesRectAboveOrigin() throws {
         let el = LayoutElement.staffText(
             text: "dolce", origin: CGPoint(x: 30, y: 10),
             color: nil, style: .staffText, anchor: nil,
         )
+        let box = try #require(LayoutElementShape.staffTextBoxRect(for: el, metrics: metrics))
+        #expect(abs(box.maxY - 10) < 0.01)
+        #expect(abs(box.minX - 30) < 0.01)
         let shape = try #require(LayoutElementShape.shape(
             for: el, id: 0, xOffset: 0, metrics: metrics,
         ))
-        let box = try #require(shape.bbox)
-        #expect(abs(box.maxY - 10) < 0.01)
-        #expect(abs(box.minX - 30) < 0.01)
+        let ink = try #require(TextInkGeometry.rects(for: el, metrics: metrics)?.first)
+        let sky = try #require(shape.bbox)
+        #expect(abs(sky.minX - ink.minX) < 0.01 && abs(sky.maxX - ink.maxX) < 0.01)
+        #expect(abs(sky.minY - ink.minY) < 0.01 && abs(sky.maxY - ink.maxY) < 0.01)
+        #expect(ink.maxY < box.maxY && ink.minY > box.minY)
     }
 
     /// `.center` anchor (lyrics): the rect straddles origin on both

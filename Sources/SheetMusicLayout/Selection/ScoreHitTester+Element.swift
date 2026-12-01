@@ -222,7 +222,8 @@ extension ScoreHitTester {
     /// Arcs and glissandi measure the ink they are drawn with, in their own frame; see `ScoreHitTester+Arc.swift`
     /// and `ScoreHitTester+Glissando.swift`, which also own their hit rule — neither falls back to a rectangle.
     /// Barlines use stroke/dot ink bounds; pedals, key signatures and time signatures use glyph ink bounds.
-    /// Markers and jumps use the box of their typeset runs (`navigationLabelRect`).
+    /// Markers and jumps use the box of their typeset runs (`navigationLabelRect`), and a staff text drawn as an
+    /// element — a swing marking — its typographic box (`staffTextBoxRect`), not the ink its skyline shape is.
     /// Remaining kinds use skyline measurements: fermatas, breaths and articulations use glyph path bounds
     /// with the skyline helper's fallback; an ornament its figure's ink, accidentals included; dynamics and tempo mix
     /// glyph and font metrics; hairpins, ottavas and voltas use coarse span reservations. No universal ink-coverage
@@ -246,6 +247,10 @@ extension ScoreHitTester {
             return keySignatureInkRects(sharps: sharps, flats: flats, clef: clef, naturals: naturals, origin: origin)
         case let .timeSignature(numerator, denominator, symbol, origin, _):
             return timeSignatureInkRects(numerator: numerator, denominator: denominator, symbol: symbol, origin: origin)
+        case .staffText:
+            // The typographic box, not the skyline's ink (`LayoutElementShape.staffTextInkRects`): a swing marking is
+            // clicked where it always was.
+            return LayoutElementShape.staffTextBoxRect(for: element, metrics: document.metrics).map { [$0] } ?? []
         default:
             return LayoutElementShape.shape(
                 for: element, id: 0, xOffset: 0, metrics: document.metrics,
