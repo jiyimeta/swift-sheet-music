@@ -57,16 +57,28 @@ public enum LyricInputPlanner {
         }
     }
 
-    /// Plans the score mutation and cursor advance for one completed syllable.
+    /// Which rests lyric entry stops on when it moves; a chord always stops it.
+    public enum RestStops: Sendable, Equatable {
+        /// Only a rest that already carries a syllable on the cursor's verse — MuseScore's `navigateToLyrics`, and
+        /// the default.
+        case withSyllable
+        /// Every rest, so a syllable can be typed under one without selecting it first — a word's last letter that
+        /// falls on a rest, a shout. A host preference: MuseScore has no such mode.
+        case every
+    }
+
+    /// Plans the score mutation and cursor advance for one completed syllable. `rests` decides which rests the
+    /// advance stops on, for every terminator alike: Space, hyphen and underscore all land on the next stop.
     public static func plan(
         typing text: String,
         terminatedBy terminator: Terminator,
         at cursor: Cursor,
         in score: Score,
+        rests: RestStops = .withSyllable,
     ) -> Plan {
         let trimmed = text.trimmingWhitespaceAndNewlines()
         let current = lyric(at: cursor, in: score)
-        let next = nextCursor(after: cursor, for: terminator, in: score)
+        let next = nextCursor(after: cursor, for: terminator, in: score, rests: rests)
         var writes: [LyricSyllableWrite] = []
 
         // The caret's own write leads, its neighbor repairs follow — the order that makes
@@ -106,27 +118,33 @@ public enum LyricInputPlanner {
     }
 
     /// Where the caret goes on one slot without writing — a host's → at the end of a syllable — by the same stops a
-    /// typed syllable's advance takes (`stopsLyricEntry(verse:)`): the next chord, or a rest carrying a syllable.
-    public static func nextCursor(from cursor: Cursor, in score: Score) -> Cursor? {
-        score.nextChord(after: cursor.location, where: stopsLyricEntry(verse: cursor.verse)).map {
+    /// typed syllable's advance takes (`stopsLyricEntry(verse:rests:)`): the next chord, or a rest `rests` stops on.
+    public static func nextCursor(
+        from cursor: Cursor, in score: Score, rests: RestStops = .withSyllable,
+    ) -> Cursor? {
+        score.nextChord(after: cursor.location, where: stopsLyricEntry(verse: cursor.verse, rests: rests)).map {
             Cursor(location: $0, verse: cursor.verse)
         }
     }
 
-    public static func previousCursor(from cursor: Cursor, in score: Score) -> Cursor? {
-        score.previousChord(before: cursor.location, where: stopsLyricEntry(verse: cursor.verse)).map {
+    public static func previousCursor(
+        from cursor: Cursor, in score: Score, rests: RestStops = .withSyllable,
+    ) -> Cursor? {
+        score.previousChord(before: cursor.location, where: stopsLyricEntry(verse: cursor.verse, rests: rests)).map {
             Cursor(location: $0, verse: cursor.verse)
         }
     }
 
-    /// Where lyric entry stops when it moves on: a chord, or a rest that already carries a syllable on `verse`.
-    /// MuseScore's `NotationInteraction::navigateToLyrics` walks the segments the same way, either direction — it
-    /// breaks on a chord, and on a rest only when `lyrics(verse, placement)` finds one there — so typing words never
-    /// lands on a silent beat, while a syllable written under a rest is still reached. Lyric entry starts on a rest
-    /// only when the host opens it there (⌘L with the rest selected).
-    static func stopsLyricEntry(verse: Int) -> (Chord) -> Bool {
+    /// Where lyric entry stops when it moves on: a chord, and a rest as `rests` says — by default one that already
+    /// carries a syllable on `verse`. MuseScore's `NotationInteraction::navigateToLyrics` walks the segments that
+    /// way, either direction — it breaks on a chord, and on a rest only when `lyrics(verse, placement)` finds one
+    /// there — so typing words never lands on a silent beat, while a syllable written under a rest is still reached.
+    /// With the default, lyric entry starts on a bare rest only when the host opens it there (⌘L with the rest
+    /// selected); `.every` stops on each one.
+    static func stopsLyricEntry(verse: Int, rests: RestStops = .withSyllable) -> (Chord) -> Bool {
         { chord in
             !chord.notes.isEmpty
+                || rests == .every
                 || (chord.lyrics.indices.contains(verse) && !chord.lyrics[verse].text.isEmpty)
         }
     }
@@ -143,9 +161,12 @@ public enum LyricInputPlanner {
         after cursor: Cursor,
         for terminator: Terminator,
         in score: Score,
+        rests: RestStops,
     ) -> Cursor? {
         guard terminator != .none,
-              let location = score.nextChord(after: cursor.location, where: stopsLyricEntry(verse: cursor.verse))
+              let location = score.nextChord(
+                  after: cursor.location, where: stopsLyricEntry(verse: cursor.verse, rests: rests),
+              )
         else { return nil }
         return Cursor(location: location, verse: cursor.verse)
     }

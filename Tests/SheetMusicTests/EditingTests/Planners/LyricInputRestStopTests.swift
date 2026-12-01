@@ -72,6 +72,50 @@ struct LyricInputRestStopTests {
         #expect(LyricInputPlanner.nextCursor(from: .init(location: Self.id(2), verse: 0), in: bare) == nil)
     }
 
+    @Test(
+        "with every rest a stop, each terminator lands on the bare rest",
+        arguments: [LyricInputPlanner.Terminator.word, .syllable, .melisma],
+    )
+    func everyRestStopsEachTerminator(_ terminator: LyricInputPlanner.Terminator) {
+        let plan = LyricInputPlanner.plan(
+            typing: "la", terminatedBy: terminator, at: .init(location: Self.id(0), verse: 0), in: Self.score(),
+            rests: .every,
+        )
+        #expect(plan.next == .init(location: Self.id(1), verse: 0))
+    }
+
+    @Test("with every rest a stop, moving without writing stops on bare rests both ways")
+    func everyRestMoveStops() {
+        let bare = Self.score()
+        #expect(LyricInputPlanner.nextCursor(from: .init(location: Self.id(0), verse: 0), in: bare, rests: .every)?
+            .location == Self.id(1))
+        #expect(LyricInputPlanner.previousCursor(from: .init(location: Self.id(2), verse: 0), in: bare, rests: .every)?
+            .location == Self.id(1))
+        // The trailing bare rest is reached too, where the default walk ends at the second note.
+        #expect(LyricInputPlanner.nextCursor(from: .init(location: Self.id(2), verse: 0), in: bare, rests: .every)?
+            .location == Self.id(3))
+    }
+
+    @Test("a word can end on a rest: hyphen onto it, then the last letter and Space")
+    func wordEndsOnRest() throws {
+        var score = Self.score()
+        let dog = LyricInputPlanner.plan(
+            typing: "dog", terminatedBy: .syllable, at: .init(location: Self.id(0), verse: 0), in: score,
+            rests: .every,
+        )
+        _ = try #require(dog.command).apply(to: &score)
+        let onRest = try #require(dog.next)
+        #expect(onRest.location == Self.id(1))
+
+        let ending = LyricInputPlanner.plan(typing: "s", terminatedBy: .word, at: onRest, in: score, rests: .every)
+        _ = try #require(ending.command).apply(to: &score)
+        #expect(LyricInputPlanner.lyric(at: .init(location: Self.id(0), verse: 0), in: score)?.syllabic == .begin)
+        let last = try #require(LyricInputPlanner.lyric(at: onRest, in: score))
+        #expect(last.text == "s")
+        #expect(last.syllabic == .end)
+        #expect(ending.next == .init(location: Self.id(2), verse: 0))
+    }
+
     @Test("a syllable typed on a rest is written to it, and continues the word before it")
     func typingOnRestWritesIt() throws {
         var score = Self.score()

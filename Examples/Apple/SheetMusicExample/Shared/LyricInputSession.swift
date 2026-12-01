@@ -12,6 +12,14 @@ final class LyricInputSession {
     private(set) var cursor: LyricInputPlanner.Cursor?
     var text = ""
 
+    /// The `UserDefaults` key of the macOS sidebar's "Stop on every rest" toggle.
+    static let stopsOnEveryRestKey = "lyricEntryStopsOnEveryRest"
+
+    /// Which rests a move stops on — read on every keystroke, so the sidebar toggle applies to the caret already open.
+    private var rests: LyricInputPlanner.RestStops {
+        UserDefaults.standard.bool(forKey: Self.stopsOnEveryRestKey) ? .every : .withSyllable
+    }
+
     var isActive: Bool {
         cursor != nil
     }
@@ -52,6 +60,7 @@ final class LyricInputSession {
             terminatedBy: terminator,
             at: current,
             in: controller.score,
+            rests: rests,
         )
         if let command = plan.command {
             try controller.apply(command, undoManager: undoManager)
@@ -81,7 +90,7 @@ final class LyricInputSession {
     func movePrevious(controller: NoteInputController) {
         guard let current = cursor,
               let previous = LyricInputPlanner.previousCursor(
-                  from: current, in: controller.score,
+                  from: current, in: controller.score, rests: rests,
               )
         else { return }
         cursor = previous
