@@ -7,6 +7,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.48.0] - 2026-12-02
+
 ### Added
 
 - **A score's default text position can be set.** `SetTextPlacementStyle(role:side:position:)` writes the Style's
