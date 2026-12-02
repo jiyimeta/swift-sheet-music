@@ -59,6 +59,12 @@ and this project adheres to
 
 ### Fixed
 
+- **The Style's default text side reads and writes MuseScore's `0` / `1`.** MuseScore writes a Style's
+  `<staffTextPlacement>`, `<lyricsPlacement>` and the other default sides as the integer of `PlacementV` — `0` above,
+  `1` below (`MStyle::save`) — and reads them with `toInt()`. The decoder took only the words "above" / "below", so a
+  MuseScore score's side came in as no value and, its tag being consumed, was dropped from the next save; and the
+  "below" the encoder wrote read as above in MuseScore. The side is read and written as the integer now, and the words
+  written before still read. An element's own `<placement>` stays a word, as MuseScore writes it.
 - **A chord's stem is reserved in the skyline from its far notehead, where it is drawn.** Every renderer draws an
   unbeamed stem 3.5 sp past the far notehead — the top note of an up-stem, the bottom note of a down-stem — but the
   skyline measured it from the near one, so a chord of more than one note had its stem reserved short by the chord's
