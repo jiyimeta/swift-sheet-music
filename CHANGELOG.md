@@ -41,6 +41,10 @@ and this project adheres to
   on each rest, for Space, hyphen and underscore alike, so a syllable — a word's last letter, a shout — can be typed
   under a rest without selecting it first. MuseScore has no such mode; it is a host preference. Existing callers are
   unchanged. The macOS example has a "Stop on every rest" toggle in its sidebar.
+- **`RhythmSpelling.isPickupBar(staff:measureIndex:meter:barTicks:division:)`** answers whether a bar is a pickup by
+  the rule every edit spells a span with (MuseScore's narrow `isAnacrusis`): shorter than its meter, and the staff's
+  first bar, irregular, or after a section break. A host that lays out spans of its own for `durations(...)` reads
+  `isPickup` here instead of restating the rule.
 
 ### Changed
 
@@ -99,6 +103,10 @@ and this project adheres to
   (`ChordLayout::fillShape`). A figured bass placed above a whole note had sat a space over the top line only on that
   stem; it now sits 0.5 sp over it, half a space under MuseScore's, whose figure shape is its items' line boxes (kept as
   a known issue).
+- **A part added to a score with a pickup keeps the pickup.** `AddPart` built every bar of the new part at the nominal
+  length of its meter: it copied the reference staff's key and time signatures but not the bar's `actualLength` or
+  `irregular`, so the new part's anacrusis (and any short bar) lasted a full bar and the part ran ahead of the score
+  from there on. Both are now copied, bar by bar.
 - **A beam's visibility or stem direction set by an edit survives a save where the file had a `<Beam>`.** The decoder
   keeps a file's `<Beam>` in the voice for the children the model does not hold (`<eid>`, `<l1>`, `<l2>`), and the
   encoder wrote it back verbatim in place of its own, so the `<visible>` and `<StemDirection>` it was read with came
