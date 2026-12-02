@@ -159,7 +159,7 @@ struct EditIntentCodecPropertiesTests {
         #expect(throws: WireFormatError.unknownChoiceDiscriminator(2)) { try wire.decoded() }
         wire.side = 0
         wire.role = "nonsense"
-        #expect(throws: WireFormatError.unknownChoiceDiscriminator(0)) { try wire.decoded() }
+        #expect(throws: EditWireError.unknownTextPlacementRole("nonsense")) { try wire.decoded() }
     }
 
     @Test("target discriminators remain text 0, note 1, chord / tempo 2; unknown targets are refused")

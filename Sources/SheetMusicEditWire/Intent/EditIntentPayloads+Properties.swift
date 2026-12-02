@@ -127,6 +127,13 @@ public struct SetElementPlacementIntentWire {
     }
 }
 
+/// A decode failure that names the unknown value itself. `WireFormatError` (in Wirelet) only carries numeric
+/// discriminators, which cannot name a string-valued field such as a text-placement role.
+public enum EditWireError: Error, Equatable {
+    /// A text-placement role string this build does not know.
+    case unknownTextPlacementRole(String)
+}
+
 /// Tags: 1 role (`TextPlacementRole.rawValue`), 2 side (UInt8: 0 above, 1 below), 3 hasPosition, 4 x, 5 y. Doubles for
 /// the position, as `SetTextOffsetIntentWire`; zeroed placeholders when it is absent, which readers ignore.
 @WireFormat
@@ -148,9 +155,11 @@ public struct SetTextPlacementStyleIntentWire {
         y = position?.y ?? 0
     }
 
+    /// Throws `EditWireError.unknownTextPlacementRole` naming the role string this build does not know — a role a newer
+    /// writer added — and `WireFormatError.unknownChoiceDiscriminator` for an unknown side.
     public func decoded() throws -> (role: TextPlacementRole, side: Placement, position: ScoreOffset?) {
         guard let decodedRole = TextPlacementRole(rawValue: role) else {
-            throw WireFormatError.unknownChoiceDiscriminator(0)
+            throw EditWireError.unknownTextPlacementRole(role)
         }
         let decodedSide: Placement
         switch side {
