@@ -419,8 +419,26 @@
         /// `thickness:` (1.365 → 1.12 at sp 7, the grace and cue lines in proportion); line counts are equal (4285) and
         /// no coordinate moved. The staff line, stem, slur and lyric-line widths of the same change are not in this
         /// digest.
+        ///
+        /// **Re-recorded 2026-12-01 when a staff text's skyline shape became its ink, after checking the diff
+        /// mechanically** against the digest of `0c6774f9` (which matched the hash here: the stemless-chord fix before
+        /// it moved nothing in this corpus). 3 of 72 blocks changed. In each, every changed line is a staff or system
+        /// text or a pure vertical shift by its system's staff-origin change (line counts equal, no x moved):
+        /// `slur_grace_selectionfilter` no-wrap, whose four staff texts stack in one row and each comes 0.496 sp nearer
+        /// the one under it (0.496, 0.992, 1.488, 1.984 sp nearer the staff — Edwin's descent less the ink under the
+        /// baseline), and wrapped, where the text at each system's top comes 0.496 sp nearer the staff;
+        /// `guitarbend_simple` no-wrap, whose "time 0.25->0.75" stacked over "time 0->1.0" comes 0.378 sp nearer it
+        /// and the tempo text over both 0.409 sp nearer the staff. System heights shrink by the same amounts.
+        ///
+        /// **Re-recorded 2026-12-01 when a note on the middle line began to stem down (MuseScore's
+        /// `computeAutoStemDirection`), after checking the diff mechanically** against the digest just above. 6 lines
+        /// in 4 of 72 blocks changed, each an `el chord` differing only in `stem:`, a single unbeamed note at step 0
+        /// gone from `.up` to `.down` — the old median rule's answer before, the outside-in pairing's after:
+        /// `slur_ms3_exchangevoices` (1 chord, both wraps) and `staff-line-count` (the B4 of the five-line and of the
+        /// three-line staff, both wraps). Line counts are equal and no other line moved; no beam in the corpus changed
+        /// direction.
         private static let expectedDigestSHA256 =
-            "32bf39cea9468329aaec7d1447ff8b8e6298d08ff336bc87afa332b3bf8b1d83"
+            "0b2aec009504bef3ca306ec6fb88a6c97606c642395abcd6629ef3343c84d18d"
 
         @Test("write digest")
         func writeDigest() throws {

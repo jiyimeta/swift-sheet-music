@@ -369,8 +369,10 @@ extension LayoutEngine {
                     // a piano grand staff) extends below the lowest
                     // notehead by `defaultStemLength` measured from
                     // the HIGHEST note's center, mirroring
-                    // `StemRenderer`.
-                    if stemDir == .down, let highestStep = steps.max() {
+                    // `StemRenderer` — only where a stem is drawn, as
+                    // in the skyline (`LayoutElementShape.chordRects`):
+                    // a middle-line whole note stems down, and has none.
+                    if stemDir == .down, Self.drawsStem(chord), let highestStep = steps.max() {
                         let highestNoteY = staffMidY
                             - CGFloat(highestStep) * metrics.sp / 2
                         let stemEnd = highestNoteY
@@ -420,8 +422,9 @@ extension LayoutEngine {
                     // measured from the LOWEST note's center,
                     // mirroring `StemRenderer`. A flag/beam adds
                     // ~0.5 sp of further vertical extent which the
-                    // existing 0.5 sp buffer subsumes for v1.
-                    if stemDir == .up, let lowestStep = steps.min() {
+                    // existing 0.5 sp buffer subsumes for v1. Only where
+                    // a stem is drawn, as for the south extent above.
+                    if stemDir == .up, Self.drawsStem(chord), let lowestStep = steps.min() {
                         let lowestNoteY = staffMidY
                             - CGFloat(lowestStep) * metrics.sp / 2
                         let stemEnd = lowestNoteY
@@ -1827,9 +1830,10 @@ extension LayoutEngine {
                     groupSteps.append(contentsOf: n.map(\.step))
                 }
                 guard groupSteps.count >= 2 else { continue }
+                // Each staff position once: `BeamLayout::layout1` pairs the lines of a `std::set` of note positions.
                 let groupDirection = Self.beamDirection(
                     members: group.memberIndices, in: voiceElements, staffMove: groupMove, forced: forcedStem,
-                ) { StemDirectionRule.direction(for: groupSteps) }
+                ) { StemDirectionRule.direction(for: Array(Set(groupSteps))) }
                 let stemSideDx: CGFloat = metrics.sp * 0.59
                     * (groupDirection == .up ? 1 : -1)
 

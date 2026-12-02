@@ -34,6 +34,13 @@ extension LayoutEngine {
         (start.stemDirection ?? follower?.stemDirection).map(StemDirection.init)
     }
 
+    /// Whether `chord` is drawn with a stem that takes room: its drawn value has one (`StemGeometry.hasStem`) and it is
+    /// not set invisible — the condition `LayoutElementShape.chordRects` reserves a stem on, for the passes that
+    /// estimate a chord's extent before it is emitted.
+    static func drawsStem(_ chord: Chord) -> Bool {
+        StemGeometry.hasStem(chord.drawnDuration) && chord.stemVisible
+    }
+
     private static func chord(_ element: VoiceElement) -> Chord? {
         if case let .chord(chord) = element { chord } else { nil }
     }

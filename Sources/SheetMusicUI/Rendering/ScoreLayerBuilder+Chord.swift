@@ -361,7 +361,7 @@ extension ScoreLayerBuilder {
     ) {
         guard !notes.isEmpty else { return }
         // Whole notes and breves are stemless (a long has one, `TDuration::hasStem`).
-        if duration == .whole || duration == .breve { return }
+        guard StemGeometry.hasStem(duration) else { return }
         let xs = notes.map(\.origin.x)
         let ys = notes.map(\.origin.y)
         // Mirrors MuseScore's `TLayout::layoutStem`:

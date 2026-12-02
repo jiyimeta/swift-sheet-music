@@ -38,6 +38,30 @@ and this project adheres to
 
 ### Fixed
 
+- **A note on the middle line stems down, as in MuseScore.** `StemDirectionRule.direction(for:)` sent a chord up when
+  its median step was at or below the middle line; it is now MuseScore's `computeAutoStemDirection`: the notes are
+  paired from the outside in, the first pair not balanced about the middle line decides, and a chord balanced all the
+  way in — a single middle-line note among them — goes down. A beam applies it to the distinct staff positions of its
+  notes, as `BeamLayout::layout1` does. A B4 quarter or half no longer lifts the staff text over it (2.496 sp, now
+  MuseScore's 0.970 sp). The per-tick chord extents that place dynamics and fermatas now reserve a stem only where one
+  is drawn, so a middle-line whole note stemming down pushes no dynamic below it. An expression snapped to a dynamic
+  the skyline then moves off the clef's box stays behind it (kept as a known issue; MuseScore aligns the pair after
+  autoplace).
+- **A staff text's skyline shape is its ink, as in MuseScore.** The skyline cleared a staff or system text's
+  typographic box, which reaches Edwin's 0.526 sp descent under the baseline, so a pushed text without descenders sat
+  about half a space too far from what pushed it ("Text" over an A4's up-stem: ink bottom 1.996 sp over the top line,
+  now 1.5 sp, 0.5 sp over the tip), and every staff text was nudged 0.026 sp off its default place by the staff's own
+  clearance. It is now the ink the renderers draw (`TextInkGeometry`), as MuseScore's text shape is each fragment's
+  tight rect; a text with no ink keeps its box. This covers every style drawn through the `.staffText` case (staff and
+  system text, expressions, instrument changes, swing markings, fingerings). Hit targets do not move: a swing
+  marking is still clicked in its typographic box.
+- **A chord drawn without a stem keeps none in the skyline.** Every chord reserved a 3.5 sp stem, so a whole note or
+  a breve on the middle line held an invisible obstacle 1.5 sp over the staff and pushed the staff text above it to
+  2.496 sp, where MuseScore leaves it at 0.970 sp. A stem is reserved now only where one is drawn — the renderers and
+  the skyline share `StemGeometry.hasStem(_:)` — and a stem set invisible reserves none, as in MuseScore's chord shape
+  (`ChordLayout::fillShape`). A figured bass placed above a whole note had sat a space over the top line only on that
+  stem; it now sits 0.5 sp over it, half a space under MuseScore's, whose figure shape is its items' line boxes (kept as
+  a known issue).
 - **A beam's visibility or stem direction set by an edit survives a save where the file had a `<Beam>`.** The decoder
   keeps a file's `<Beam>` in the voice for the children the model does not hold (`<eid>`, `<l1>`, `<l2>`), and the
   encoder wrote it back verbatim in place of its own, so the `<visible>` and `<StemDirection>` it was read with came

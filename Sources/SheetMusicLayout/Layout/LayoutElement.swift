@@ -663,20 +663,30 @@ public struct LayoutChordNote: Sendable, Equatable {
 }
 
 public enum StemDirectionRule {
-    /// Median heuristic: if the chord median step is at or below 0
-    /// (the middle line), stems go up. Otherwise down.
-    /// `steps` are staff steps for each notehead (see `PitchStaffPosition`).
+    /// The stem MuseScore gives a chord the score leaves to the layout (`ChordLayout::computeAutoStemDirection`,
+    /// reached from `ChordLayout::computeUp`): the notes are paired from the outside in — lowest with highest, then the
+    /// next pair inward — and the first pair not balanced about the middle line decides. More distance below it sends
+    /// the stem up, more above sends it down, and a chord balanced all the way in goes down, a single note on the
+    /// middle line among them (`computeUp` takes only a positive answer as up).
+    ///
+    /// `steps` are staff steps from the middle line, positive upward (`PitchStaffPosition`), in any order: they are
+    /// paired in staff order, as MuseScore keeps a chord's notes (`Chord::sortNotes`, `noteIsBefore`). MuseScore's
+    /// distances (`Chord::noteDistances`: `note->line() - middleLine`) count lines downward, so its "sum > 0 is up" is
+    /// "sum < 0 is up" here. A beam's direction is the same rule over the distinct positions of all its notes
+    /// (`BeamLayout::layout1`), which the caller collects.
+    ///
+    /// No steps — a rest — goes up, as `computeUp` sets a rest outside a beam.
     public static func direction(for steps: [Int]) -> StemDirection {
         guard !steps.isEmpty else { return .up }
         let sorted = steps.sorted()
-        let median: Double
-        if sorted.count.isMultiple(of: 2) {
-            let a = sorted[sorted.count / 2 - 1]
-            let b = sorted[sorted.count / 2]
-            median = (Double(a) + Double(b)) / 2
-        } else {
-            median = Double(sorted[sorted.count / 2])
+        var low = 0
+        var high = sorted.count - 1
+        while low <= high {
+            let net = sorted[low] + sorted[high]
+            if net != 0 { return net < 0 ? .up : .down }
+            low += 1
+            high -= 1
         }
-        return median <= 0 ? .up : .down
+        return .down
     }
 }
