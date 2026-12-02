@@ -59,6 +59,16 @@ and this project adheres to
 
 ### Fixed
 
+- **A chord's stem is reserved in the skyline from its far notehead, where it is drawn.** Every renderer draws an
+  unbeamed stem 3.5 sp past the far notehead — the top note of an up-stem, the bottom note of a down-stem — but the
+  skyline measured it from the near one, so a chord of more than one note had its stem reserved short by the chord's
+  span (C4-E4-G4 up: 1.5 sp over the G4, where 3.5 sp is drawn), and a text, dynamic or tempo mark over an up-stem
+  chord, or under a down-stem one, could be placed in the drawn stem. It is reserved to the drawn tip now, as
+  MuseScore's chord shape holds the stem it draws (`ChordLayout::fillShape`), and the per-tick chord extents that place
+  fermatas measure it the same way. "Text" over C4-E4-G4 rises from 0.970 sp to 1.0 sp over the top line, 0.5 sp over
+  the tip. A single note does not move, and no stem is drawn differently. A single-chord tremolo still centers its bars
+  on a stem measured from the near notehead (`stemEndpoints`), which moves drawing and is left for the stem-length work
+  (kept as a known issue).
 - **A note on the middle line stems down, as in MuseScore.** `StemDirectionRule.direction(for:)` sent a chord up when
   its median step was at or below the middle line; it is now MuseScore's `computeAutoStemDirection`: the notes are
   paired from the outside in, the first pair not balanced about the middle line decides, and a chord balanced all the

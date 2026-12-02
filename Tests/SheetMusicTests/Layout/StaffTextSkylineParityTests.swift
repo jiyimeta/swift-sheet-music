@@ -161,6 +161,22 @@ struct StaffTextSkylineParityTests {
         )
     }
 
+    /// A chord's up-stem is drawn 3.5 sp over its top note, and the skyline reserves it there (`ChordLayout::fillShape`
+    /// takes the drawn stem). Over C4-E4-G4 the tip is 0.5 sp over the top line — MuseScore draws the same 3.5 sp, no
+    /// shortening applying to a G4 — so "Text" clears it by 0.5 sp, ink bottom 1.0 sp over the line. ssm measured the
+    /// stem from the C4 instead, reserved it 1.5 sp under the line, and left the text at its default 0.970 sp, in the
+    /// stem.
+    @Test("a staff text clears a chord's up-stem from its top note, where the stem is drawn")
+    func pushedTextClearsAChordsStemFromItsTopNote() throws {
+        let placed = try Self.place(over: Self.chord(notes: [(60, 14), (64, 18), (67, 15)], duration: "quarter"))
+        let tip = try #require(placed.upStemTip)
+        #expect(abs(tip - 0.5) < 0.001, "the stem tip \(tip) sp above the top line")
+        #expect(
+            abs(placed.inkBottom - (tip + 0.5)) < 0.001,
+            "ink bottom \(placed.inkBottom) sp above the top line, the stem tip \(tip)",
+        )
+    }
+
     // MARK: - A staff text's skyline shape is its ink
 
     /// MuseScore's text shape is the tight bounding rect of each fragment (`TextLayout::layoutTextBlock`), so over an

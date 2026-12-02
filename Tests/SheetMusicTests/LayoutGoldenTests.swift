@@ -437,8 +437,18 @@
         /// `slur_ms3_exchangevoices` (1 chord, both wraps) and `staff-line-count` (the B4 of the five-line and of the
         /// three-line staff, both wraps). Line counts are equal and no other line moved; no beam in the corpus changed
         /// direction.
+        ///
+        /// **Re-recorded 2026-12-02 when a chord's stem began to reserve the skyline from its far notehead, where it is
+        /// drawn, after checking the diff mechanically** against the digest just above (which matched the hash here).
+        /// 42 lines in 2 of 72 blocks changed, both wrap modes of `testArpeggio`, and every changed number moved by
+        /// the same +10.948 pt (1.564 sp): the staff and everything on it shift down while the tempo mark over bar 2's
+        /// first F4-A4-D5 up-stem chord keeps its place. Its ink bottom was 1.436 sp over the top line, 1.06 sp inside
+        /// the drawn stem (tip 2.5 sp over the line, 3.5 sp over the D5); it now clears the tip by 0.5 sp, at 3.0 sp.
+        /// Line counts are equal (4284), no x moved and no text changed. MuseScore's rule shortens that stem to 2.5 sp
+        /// (`calcDefaultStemLength`, derived, not rendered), so its tempo would sit 1 sp lower: the stem-length gap
+        /// ssm has not ported, not this fix.
         private static let expectedDigestSHA256 =
-            "0b2aec009504bef3ca306ec6fb88a6c97606c642395abcd6629ef3343c84d18d"
+            "6a71b554866ac536f1713069958ebca1a0921b53b90d4b2585509885a8c53bce"
 
         @Test("write digest")
         func writeDigest() throws {

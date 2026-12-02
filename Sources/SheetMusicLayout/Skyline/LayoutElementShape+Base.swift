@@ -177,9 +177,13 @@ extension LayoutElementShape {
         let ys = notes.map(\.origin.y)
         let stemLength = metrics.defaultStemLength * mag + stemExtension
         if drawsStem, let top = ys.min(), let bottom = ys.max() {
+            // The stem ends `stemLength` past the FAR notehead — the top note up, the bottom note down — where every
+            // renderer draws it (`StemGeometry.compute`) and the lyric clearance reserves it. Measured from the near
+            // notehead, a chord's stem was reserved short by the chord's span (C4-E4-G4 up: 1.5 sp over the G4, where
+            // 3.5 sp is drawn).
             let tipY = stem == .up
-                ? bottom - stemLength
-                : top + stemLength
+                ? top - stemLength
+                : bottom + stemLength
             let stemTop = min(tipY, top)
             let stemBottom = max(tipY, bottom)
             // Where the renderers draw it (`StemGeometry.compute`): on the notehead's edge, the right one up and the

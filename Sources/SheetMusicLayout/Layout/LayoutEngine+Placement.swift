@@ -365,18 +365,12 @@ extension LayoutEngine {
                     var south = lowestNoteY + metrics.sp * 0.5
                     let stemDir = Self.stemOverride(ofChordAt: elementIndex, in: voiceElements) ?? forcedStem
                         ?? StemDirectionRule.direction(for: steps)
-                    // Stem-down on a low chord (typical of voice 2 in
-                    // a piano grand staff) extends below the lowest
-                    // notehead by `defaultStemLength` measured from
-                    // the HIGHEST note's center, mirroring
-                    // `StemRenderer` — only where a stem is drawn, as
-                    // in the skyline (`LayoutElementShape.chordRects`):
-                    // a middle-line whole note stems down, and has none.
-                    if stemDir == .down, Self.drawsStem(chord), let highestStep = steps.max() {
-                        let highestNoteY = staffMidY
-                            - CGFloat(highestStep) * metrics.sp / 2
-                        let stemEnd = highestNoteY
-                            + metrics.defaultStemLength
+                    // Stem-down on a low chord (typical of voice 2 in a piano grand staff) extends `defaultStemLength`
+                    // below the LOWEST note's center, the far notehead, where every renderer draws it
+                    // (`StemGeometry.compute`) — only where a stem is drawn, as in the skyline
+                    // (`LayoutElementShape.chordRects`): a middle-line whole note stems down, and has none.
+                    if stemDir == .down, Self.drawsStem(chord) {
+                        let stemEnd = lowestNoteY + metrics.defaultStemLength
                         south = max(south, stemEnd)
                     }
                     map[t] = max(map[t] ?? -.infinity, south)
@@ -417,18 +411,12 @@ extension LayoutEngine {
                     var north = highestNoteY - metrics.sp * 0.5
                     let stemDir = Self.stemOverride(ofChordAt: elementIndex, in: voiceElements) ?? forcedStem
                         ?? StemDirectionRule.direction(for: steps)
-                    // Stem-up on a high chord extends above the
-                    // highest notehead by `defaultStemLength`
-                    // measured from the LOWEST note's center,
-                    // mirroring `StemRenderer`. A flag/beam adds
-                    // ~0.5 sp of further vertical extent which the
-                    // existing 0.5 sp buffer subsumes for v1. Only where
-                    // a stem is drawn, as for the south extent above.
-                    if stemDir == .up, Self.drawsStem(chord), let lowestStep = steps.min() {
-                        let lowestNoteY = staffMidY
-                            - CGFloat(lowestStep) * metrics.sp / 2
-                        let stemEnd = lowestNoteY
-                            - metrics.defaultStemLength
+                    // Stem-up on a high chord extends `defaultStemLength` above the HIGHEST note's center, the far
+                    // notehead, where every renderer draws it (`StemGeometry.compute`). A flag/beam adds ~0.5 sp of
+                    // further vertical extent which the existing 0.5 sp buffer subsumes for v1. Only where a stem is
+                    // drawn, as for the south extent above.
+                    if stemDir == .up, Self.drawsStem(chord) {
+                        let stemEnd = highestNoteY - metrics.defaultStemLength
                         north = min(north, stemEnd)
                     }
                     map[t] = min(map[t] ?? .infinity, north)
