@@ -14,8 +14,7 @@ and this project adheres to
   `<…PosAbove>` / `<…PosBelow>` rows) — what every text of the role without an offset of its own is placed at — and
   `nil` clears it back to the role's built-in default; the role's placement and the other side are left as they were.
   The inverse restores the previous value, `nil` included. `EditIntent.setTextPlacementStyle(role:side:position:)`
-  relays it, planned to nothing when the Style already holds the value (wire index 99, provisional: the unreleased
-  vibrato properties also take the indices after 97, and whichever lands second renumbers; the role as its raw string,
+  relays it, planned to nothing when the Style already holds the value (wire index 99; the role as its raw string,
   the side as one byte, 0 above and 1 below, and the position as a presence flag with two doubles, an unknown role or
   side refused).
 - **A stem direction can be set.** `SetStemDirection(at:direction:)` writes Up, Down or Auto (`nil`) where MuseScore
@@ -26,8 +25,7 @@ and this project adheres to
   the new `EditRefusal.Reason.crossStaffBeam(at:)` (`edit.crossStaffBeam`), since the layout ignores a set direction
   there; a host that switches over the reasons has a case to add. The inverse restores every chord it changed.
   `EditIntent.setStemDirection(at:direction:)` relays it, planned to nothing when the beam, the pair or the chord
-  already holds the value (wire index 98, provisional: the unreleased vibrato properties also take the indices after
-  97, and whichever lands second renumbers; the direction as one byte, 0 Auto, 1 up, 2 down, any other refused).
+  already holds the value (wire index 98; the direction as one byte, 0 Auto, 1 up, 2 down, any other refused).
   Readers for a host: `SetStemDirection.unit(of:in:)`, the chord whose write governs a location (two chords with one
   unit are one write); `governing(at:in:)`, the set direction the layout reads first for that unit;
   `current(at:in:)`, the chord's own value, which MuseScore's inspector shows.

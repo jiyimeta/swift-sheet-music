@@ -590,8 +590,7 @@ public enum EditIntent: Sendable, Equatable {
     /// default. See `SetGradualTempoChange`.
     case setGradualTempoChange(over: VoiceElementRange, type: GradualTempoChangeType, factor: Double?)
 
-    // Appended for entering ornaments (folino #14) — index 97, provisional until this and the vibrato properties (an
-    // unreleased branch that also starts at 97) have both landed. One of the note / chord group's intents (50…57) in
+    // Appended for entering ornaments (folino #14) — index 97. One of the note / chord group's intents (50…57) in
     // every respect, appended rather than slotted in because the discriminator order is frozen.
 
     /// Put an ornament of `kind` on the chord at `at`, or take every entry of that kind off it with `present: false`.
@@ -599,9 +598,9 @@ public enum EditIntent: Sendable, Equatable {
     /// apply when the chord already reads exactly this way. See `SetOrnament`.
     case setOrnament(at: VoiceElementID, kind: ChordOrnament.Kind, present: Bool)
 
-    // Appended for folino's stem direction (Flip and Properties ▸ Stem direction, 2026-12-01) — index 98,
-    // provisional for the reason `setOrnament`'s 97 is. One of the note / chord group's intents (50…57) in every
-    // respect, appended rather than slotted in because the discriminator order is frozen.
+    // Appended for folino's stem direction (Flip and Properties ▸ Stem direction, 2026-12-01) — index 98. One of the
+    // note / chord group's intents (50…57) in every respect, appended rather than slotted in because the discriminator
+    // order is frozen.
 
     /// Set the stem direction of the chord at `at` — `nil` for Auto — where MuseScore sets it: a beamed chord's beam
     /// (the group leader's `beamStemDirection` and every member's own, `Beam::setDirection`), both chords of a
@@ -611,8 +610,8 @@ public enum EditIntent: Sendable, Equatable {
     /// `SetStemDirection`.
     case setStemDirection(at: VoiceElementID, direction: StemDirectionOverride?)
 
-    // Appended for folino's score-wide text position (spec 2026-12-02) — index 99, provisional for the reason
-    // `setOrnament`'s 97 is. The wire encoding is added separately.
+    // Appended for folino's score-wide text position (spec 2026-12-02) — index 99. The wire encoding is added
+    // separately.
 
     /// Set the score Style's default position for texts of `role` on `side`, in spatium units — what every text of
     /// the role without an offset of its own is placed at — or `nil` to clear it back to the role's built-in default.

@@ -155,8 +155,7 @@ struct EditIntentCodecNotationTests {
     }
 
     /// Intent 98's bytes, derived by hand from the tag table in `EditIntentCodec`'s doc comment: the discriminator,
-    /// the 12-byte slot and the direction byte — 0 Auto, 1 up, 2 down. The index is provisional (see that comment);
-    /// the payload is not.
+    /// the 12-byte slot and the direction byte — 0 Auto, 1 up, 2 down. The index is final (see that comment).
     @Test func `a stem direction crosses as one byte`() throws {
         let staff = StaffAddress(partIndex: 0, staffIndexInPart: 0)
         let slot = VoiceElementID(staff: staff, measureIndex: 0, voiceIndex: 0, elementIndex: 0)

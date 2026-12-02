@@ -165,9 +165,8 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
     /// Intent 98's chain, `setStemDirection`: a chain of its own, as `ornaments` is, over a fixture that holds both an
     /// unbeamed chord and a beam group, since the command writes the two differently.
     ///
-    /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 98 be renumbered before a release, every
-    /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
-    /// expects; its fingerprints do not move with it.
+    /// **Its index is final** (`EditIntentCodec`'s doc comment): every `step-N.bin` and the web fixture's payloads are
+    /// recorded against 98.
     static let stemDirection = ReplayChain(
         name: "stemDirection",
         androidAssetDir: "editReplay-stemDirection",
@@ -184,9 +183,8 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
     /// moves `Score.stableFingerprint`, which walks the Style's text positions; the chord-visibility writes the script
     /// interleaves date from before it did (see the script's doc comment).
     ///
-    /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 99 be renumbered before a release, every
-    /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
-    /// expects; its fingerprints do not move with it.
+    /// **Its index is final** (`EditIntentCodec`'s doc comment): every `step-N.bin` and the web fixture's payloads are
+    /// recorded against 99.
     ///
     /// One deliberate exception, 2026-12-02: the fingerprints after steps 1, 2, 4, 5 and 6 — every state whose Style
     /// holds a position — moved when the fingerprint began walking the Style's text positions (4.48.0); the initial one

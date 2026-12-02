@@ -144,8 +144,8 @@ import Wirelet
 /// 95 = revoiceDrumStaff(RevoiceDrumStaffIntentWire), see EditIntentPayloads+Range.swift
 /// 96 = setGradualTempoChange(SetGradualTempoChangeIntentWire), see EditIntentPayloads+Spanners2.swift
 /// 97 = setOrnament(SetOrnamentIntentWire), see EditIntentPayloads+Notation.swift
-/// 98 = setStemDirection(SetStemDirectionIntentWire) — PROVISIONAL, see below
-/// 99 = setTextPlacementStyle(SetTextPlacementStyleIntentWire) — PROVISIONAL, see below
+/// 98 = setStemDirection(SetStemDirectionIntentWire), see EditIntentPayloads+Notation.swift
+/// 99 = setTextPlacementStyle(SetTextPlacementStyleIntentWire), see EditIntentPayloads+Properties.swift
 /// ```
 ///
 /// Cases 5…11 were appended in SP1, 12…13 in SP2, 14…15 for M1 solo scratch creation, 16…18 for M2 ensemble
@@ -164,11 +164,9 @@ import Wirelet
 /// inspector — a tempo marking's font patch. Case 90 was appended for swing. Case 91 was appended for Format
 /// Rhythms; its number is final. Case 92 was appended for folino's pattern edit — a run re-timed in place. Case 93
 /// was appended for removing a selected slur, 94 for saving the mix to the score, 95 for drum voice conversion, 96 for
-/// a gradual tempo change (rit. / accel.), 97 for entering ornaments (final since 4.47.0 carried it), and 98 for a stem
-/// direction, and 99 for the score's text placement style — the catalogue's last. **98 and 99 are provisional**: the
-/// vibrato and chord-line playback properties, on an unreleased branch, renumber their three cases to follow 97 and so
-/// also take 98 and on (98…100), so whichever of the two lands second renumbers its own cases — and, for these two,
-/// re-records the `stemDirection` and `textPlacementStyle` replay chains. No release has carried any of them.
+/// a gradual tempo change (rit. / accel.), 97 for entering ornaments, 98 for a stem
+/// direction and 99 for the score's text placement style — the catalogue's last. 97, 98 and 99 are final; the next
+/// intent appends at 100.
 ///
 /// `InputNoteIntentWire` fields, in tag order:
 /// ```
@@ -1211,9 +1209,9 @@ public enum EditIntentWire {
     case setGradualTempoChange(SetGradualTempoChangeIntentWire)
     /// Appended for entering ornaments (folino #14) — index 97. Never renumber anything above it.
     case setOrnament(SetOrnamentIntentWire)
-    /// Appended for setting a stem direction — index 98, provisional: see this file's doc comment.
+    /// Appended for setting a stem direction — index 98. Never renumber anything above it.
     case setStemDirection(SetStemDirectionIntentWire)
-    /// Appended for a score's text placement style — index 99, provisional: see this file's doc comment.
+    /// Appended for a score's text placement style — index 99. Never renumber anything above it.
     case setTextPlacementStyle(SetTextPlacementStyleIntentWire)
 
     /// One `switch` over every intent, past the length rule and for the same reason `decoded(depth:)` states: the
