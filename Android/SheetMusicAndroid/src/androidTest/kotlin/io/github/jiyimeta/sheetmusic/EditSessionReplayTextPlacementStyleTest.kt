@@ -13,9 +13,9 @@ import org.junit.runner.RunWith
  * and compares every fingerprint with the host goldens. Kotlin does not construct the intents here.
  *
  * The script writes a score-wide text position, hides a chord, clears the position (undone), writes another role's
- * position below the staff, and clears that one too, the chord staying hidden. `Score.stableFingerprint` does not
- * walk the Style, so only the chord's visibility moves the fingerprints; the style intents are checked by being
- * accepted on this side.
+ * position below the staff, and clears that one too, the chord staying hidden. `Score.stableFingerprint` walks the
+ * Style's text positions (since 4.48.0), so every style write and the chord's visibility move the fingerprints: a
+ * separately linked engine that missed or misread a style write disagrees here.
  *
  * Assets are recorded by `EditReplayGoldenTests` under `editReplay-textPlacementStyle/`: `fixture.mscx`, `goldens.txt`,
  * and five `step-N.bin` files. Zero-based index 3 has no binary because it is an undo.

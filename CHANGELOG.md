@@ -36,6 +36,21 @@ and this project adheres to
   drawn grey among the hidden elements); a chord that is not laid out, and a rest, are absent. A host asks it to flip a
   chord whose direction the score leaves to the layout.
 
+### Changed
+
+- **`Score.stableFingerprint` covers the Style's text positions.** The positions `SetTextPlacementStyle` writes
+  (`style.textPlacement[role].positionAbove` / `positionBelow`) are mixed in by occupants: tag 141 above and 142
+  below, each followed by the role's raw value and the two coordinates, in `TextPlacementRole` order. A position with a
+  non-finite coordinate, which a save does not write, feeds nothing. A mirror that missed a Style edit used to agree;
+  it now differs. The role's placement and every other Style field stay out. A score whose Style holds no position
+  hashes as before, and so does every committed replay golden but the `textPlacementStyle` chain's. **A score read
+  from a MuseScore 4 `.mscz` does hold them**: MuseScore 4 writes every style value into `score_style.mss`, and the
+  decoder keeps each `<…PosAbove>` / `<…PosBelow>` it reads, so such a score, and any score saved from one, has a new
+  fingerprint. Nothing in this package and no known host persists a fingerprint: the hosts compare two copies held in
+  one process, and an edit relay between two separately linked engines is gated by `engineVersionStamp`, so nothing
+  needs migrating. A host that compares a fingerprint computed before 4.48.0 with one computed after must re-baseline
+  rather than read the mismatch as drift.
+
 ### Fixed
 
 - **A note on the middle line stems down, as in MuseScore.** `StemDirectionRule.direction(for:)` sent a chord up when

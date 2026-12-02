@@ -180,13 +180,17 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
         minimumDistinctFingerprints: 4,
     )
 
-    /// Intent 99's chain, `setTextPlacementStyle`: a chain of its own, as `stemDirection` is. The score's Style is not
-    /// part of `Score.stableFingerprint`, so the script interleaves visibility writes that are (see the script's doc
-    /// comment); the style intents are checked by acceptance and by their recorded bytes.
+    /// Intent 99's chain, `setTextPlacementStyle`: a chain of its own, as `stemDirection` is. Every style write in it
+    /// moves `Score.stableFingerprint`, which walks the Style's text positions; the chord-visibility writes the script
+    /// interleaves date from before it did (see the script's doc comment).
     ///
     /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 99 be renumbered before a release, every
     /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
     /// expects; its fingerprints do not move with it.
+    ///
+    /// One deliberate exception, 2026-12-02: the fingerprints after steps 1, 2, 4, 5 and 6 — every state whose Style
+    /// holds a position — moved when the fingerprint began walking the Style's text positions (4.48.0); the initial one
+    /// and the one after step 3 stayed put. An engine change, not a wire one: no `step-N.bin` changed.
     static let textPlacementStyle = ReplayChain(
         name: "textPlacementStyle",
         androidAssetDir: "editReplay-textPlacementStyle",
@@ -194,8 +198,8 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
         webFixtureStem: "edit-replay-text-placement-style",
         fixture: { EditingFixtures.twoConsecutiveC4Chords() },
         steps: { EditReplayScript.textPlacementStyle(staff: $0) },
-        // The initial state and the one the script introduces, derived before recording: see the script's doc comment.
-        minimumDistinctFingerprints: 2,
+        // The initial state and the four the script introduces, derived before recording: see the script's doc comment.
+        minimumDistinctFingerprints: 5,
     )
 
     static let all: [ReplayChain] = [
