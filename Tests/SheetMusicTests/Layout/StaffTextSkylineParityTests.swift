@@ -18,7 +18,7 @@ struct StaffTextSkylineParityTests {
     private let _installFontMetrics = TestSupport.installFontMetrics
 
     /// The laid-out text and chord, in staff spaces ABOVE the top staff line (positive is up).
-    struct Placed {
+    private struct Placed {
         let baseline: CGFloat
         let inkBottom: CGFloat
         /// The tip of the chord's stem when it goes up and is drawn; `nil` otherwise.
@@ -79,7 +79,7 @@ struct StaffTextSkylineParityTests {
         """
     }
 
-    static func place(text: String = "Text", over event: String) throws -> Placed {
+    private static func place(text: String = "Text", over event: String) throws -> Placed {
         let score = try MSCXParser.parse(Data(mscx(text: text, event: event).utf8))
         let document = LayoutEngine.layout(score: score, options: ScoreViewOptions(staffSize: 28), availableWidth: 800)
         let metrics = document.metrics
