@@ -26,8 +26,17 @@ and this project adheres to
   laid-out document in its own addressing (a cross-staff chord is found on the staff it is drawn on, a hidden chord
   drawn grey among the hidden elements); a chord that is not laid out, and a rest, are absent. A host asks it to flip a
   chord whose direction the score leaves to the layout.
+- **`RhythmSpelling.isPickupBar(staff:measureIndex:meter:barTicks:division:)`** answers whether a bar is a pickup by
+  the rule every edit spells a span with (MuseScore's narrow `isAnacrusis`): shorter than its meter, and the staff's
+  first bar, irregular, or after a section break. A host that lays out spans of its own for `durations(...)` reads
+  `isPickup` here instead of restating the rule.
 
 ### Fixed
+
+- **A part added to a score with a pickup keeps the pickup.** `AddPart` built every bar of the new part at the nominal
+  length of its meter: it copied the reference staff's key and time signatures but not the bar's `actualLength` or
+  `irregular`, so the new part's anacrusis (and any short bar) lasted a full bar and the part ran ahead of the score
+  from there on. Both are now copied, bar by bar.
 
 - **A beam's visibility or stem direction set by an edit survives a save where the file had a `<Beam>`.** The decoder
   keeps a file's `<Beam>` in the voice for the children the model does not hold (`<eid>`, `<l1>`, `<l2>`), and the
