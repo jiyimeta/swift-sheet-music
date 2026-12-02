@@ -2391,7 +2391,7 @@ extension LayoutEngine {
                     }
                     break
                 }
-                let role: TextPlacementRole = st.isSystemText ? .systemText : .staffText
+                let role = TextPlacementRole(isSystemText: st.isSystemText)
                 let side = textPlacementStyle.side(for: role, element: st.elementProperties)
                 let rich = st.richText.map {
                     LayoutRichText($0, style: st.styleType, overrides: st.properties, metrics: metrics)

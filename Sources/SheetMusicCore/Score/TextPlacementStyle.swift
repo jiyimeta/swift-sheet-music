@@ -14,6 +14,12 @@ public enum TextPlacementRole: String, CaseIterable, Sendable, Hashable {
         }
     }
 
+    /// The role an ordinary staff or system text's placement is read under — the one mapping the layout and the
+    /// `Score.textPlacement(of:)` reading share, so a write targets the role the text is drawn with.
+    public init(isSystemText: Bool) {
+        self = isSystemText ? .systemText : .staffText
+    }
+
     public var defaultPlacement: Placement {
         switch self {
         // `Sid::expressionPlacement`, `stickingPlacement`, `harpPedalTextDiagramPlacement` BELOW (styledef.cpp:1135,

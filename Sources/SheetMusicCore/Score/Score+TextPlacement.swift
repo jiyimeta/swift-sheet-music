@@ -28,7 +28,7 @@ extension Score {
         case .lyric:
             role = .lyrics
         case let .staffText(_, style):
-            role = style == .systemText ? .systemText : .staffText
+            role = TextPlacementRole(isSystemText: style == .systemText)
         case let .harmony(anchor):
             guard let harmony = SetChordSymbol.current(at: anchor, in: self) else { return nil }
             role = TextPlacementRole(harmony: harmony)
