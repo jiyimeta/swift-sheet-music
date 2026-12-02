@@ -5,6 +5,15 @@ public enum TextPlacementRole: String, CaseIterable, Sendable, Hashable {
     case lyrics, staffText, systemText, rehearsalMark, harmonyA, harmonyB, romanNumeral, nashvilleNumber
     case expression, sticking, harpPedalDiagram, harpPedalTextDiagram
 
+    /// The role a chord symbol's placement is read under: its harmony type picks the variant.
+    public init(harmony: Harmony) {
+        switch harmony.harmonyType {
+        case .standard: self = .harmonyA
+        case .roman: self = .romanNumeral
+        case .nashville: self = .nashvilleNumber
+        }
+    }
+
     public var defaultPlacement: Placement {
         switch self {
         // `Sid::expressionPlacement`, `stickingPlacement`, `harpPedalTextDiagramPlacement` BELOW (styledef.cpp:1135,

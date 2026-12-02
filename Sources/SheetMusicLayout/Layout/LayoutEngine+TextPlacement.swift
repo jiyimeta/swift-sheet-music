@@ -135,11 +135,7 @@ extension LayoutEngine {
     }
 
     static func harmonyPlacementRole(_ harmony: Harmony) -> TextPlacementRole {
-        switch harmony.harmonyType {
-        case .standard: .harmonyA
-        case .roman: .romanNumeral
-        case .nashville: .nashvilleNumber
-        }
+        TextPlacementRole(harmony: harmony)
     }
 
     static func maxAboveLyricVerse(
