@@ -1423,6 +1423,10 @@ public enum EditIntentWire {
             self = .setOrnament(SetOrnamentIntentWire(location: location, kind: kind, present: present))
         case let .setStemDirection(location, direction):
             self = .setStemDirection(SetStemDirectionIntentWire(location: location, direction: direction))
+        case .setTextPlacementStyle:
+            // TEMPORARY until Task 3 of the text-position plan gives it its payload (index 99, provisional). Nothing
+            // encodes this intent before then; the branch never ships with this arm.
+            preconditionFailure("EditIntent.setTextPlacementStyle has no wire encoding yet")
         case let .setTextVisible(text, visible):
             self = .setTextVisible(SetTextVisibleIntentWire(text: text, visible: visible))
         case let .setElementColor(target, color):
