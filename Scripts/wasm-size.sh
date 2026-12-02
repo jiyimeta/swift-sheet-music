@@ -132,6 +132,11 @@ esac
 
 export SWIFT_SHEET_MUSIC_WASM=1
 
+# Under Xcode 27 the toolchain cannot compile Package.swift against Xcode's macOS SDK; see swift-org-toolchain.sh.
+if HOST_SDK="$("$REPO_ROOT/Scripts/swift-org-toolchain.sh" host-sdk)"; then
+    export SDKROOT="$HOST_SDK"
+fi
+
 echo "Building WasmSizeProbe for $SDK ..."
 "$TOOLCHAIN/swift" build \
     --package-path "$REPO_ROOT" \

@@ -20,6 +20,10 @@ set -euo pipefail
 if TOOLCHAIN_BIN="$("$(dirname "$0")/swift-org-toolchain.sh")"; then
     export PATH="$TOOLCHAIN_BIN:$PATH"
 fi
+# Under Xcode 27 the toolchain cannot compile Package.swift against Xcode's macOS SDK; see swift-org-toolchain.sh.
+if HOST_SDK="$("$(dirname "$0")/swift-org-toolchain.sh" host-sdk)"; then
+    export SDKROOT="$HOST_SDK"
+fi
 
 cd "$(dirname "$0")/.."
 

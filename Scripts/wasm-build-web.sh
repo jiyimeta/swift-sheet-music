@@ -51,6 +51,10 @@ fi
 
 export SWIFT_SHEET_MUSIC_WASM=1
 export PATH="$TOOLCHAIN:$PATH"
+# Under Xcode 27 the toolchain cannot compile Package.swift against Xcode's macOS SDK; see swift-org-toolchain.sh.
+if HOST_SDK="$("$REPO_ROOT/Scripts/swift-org-toolchain.sh" host-sdk)"; then
+    export SDKROOT="$HOST_SDK"
+fi
 
 echo "Building sheet-music-wasm ..."
 "$TOOLCHAIN/swift" package \

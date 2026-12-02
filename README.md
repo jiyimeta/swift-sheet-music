@@ -422,6 +422,14 @@ system first, then per-user — and prints the `usr/bin` path or exits 1.
 work without the `export`. Ad-hoc `swift build --swift-sdk …` invocations
 do not.
 
+Under Xcode 27 the swift.org 6.3.3 toolchain cannot compile `Package.swift`
+against Xcode's macOS 27 SDK. `Scripts/swift-org-toolchain.sh host-sdk` prints
+a Command Line Tools macOS SDK it can read, or exits 1 when none is needed.
+The build scripts (`android-build-libs.sh`, `android-test.sh`,
+`wasm-build-web.sh`, `wasm-size.sh`, and the wasm test step of `preflight.sh`)
+export it as `SDKROOT` themselves; for an ad-hoc invocation, run
+`export SDKROOT="$(Scripts/swift-org-toolchain.sh host-sdk)"` first.
+
 Install the Android SDK with the matching toolchain version:
 
 ```bash
