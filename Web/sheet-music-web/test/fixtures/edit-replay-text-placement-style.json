@@ -6,7 +6,7 @@
     "-1570940452040690289",
     "-1570940452040690289",
     "-1570940452040690289",
-    "-4059957878035358318"
+    "-1570940452040690289"
   ],
   "steps" : [
     {
@@ -29,7 +29,7 @@
       "op" : "intentBytes"
     },
     {
-      "base64" : "EzoKEAoMCgQIABAAEAAYACACEAE=",
+      "base64" : "J2MKJAoMcm9tYW5OdW1lcmFsEAEYACEAAAAAAAAAACkAAAAAAAAAAA==",
       "op" : "intentBytes"
     }
   ]
