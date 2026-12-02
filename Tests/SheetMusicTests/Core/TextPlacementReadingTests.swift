@@ -4,7 +4,10 @@ import Testing
 @Suite("Text placement reading")
 struct TextPlacementReadingTests {
     private static let staff = StaffAddress(partIndex: 0, staffIndexInPart: 0)
-    private static let anchor = VoiceElementID(staff: staff, measureIndex: 0, voiceIndex: 0, elementIndex: 1)
+    /// The chord the marks are written on, before the chord symbol is inserted in front of it.
+    private static let written = VoiceElementID(staff: staff, measureIndex: 0, voiceIndex: 0, elementIndex: 1)
+    /// The same chord once `SetChordSymbol` has inserted the harmony before it and shifted it one slot.
+    private static let anchor = VoiceElementID(staff: staff, measureIndex: 0, voiceIndex: 0, elementIndex: 2)
     private static let staffText = ScoreTextID.staffText(anchor: anchor, style: .staffText)
     private static let systemText = ScoreTextID.staffText(anchor: anchor, style: .systemText)
     private static let lyric = ScoreTextID.lyric(anchor: anchor, verse: 0)
@@ -13,11 +16,11 @@ struct TextPlacementReadingTests {
 
     private static func populated() throws -> Score {
         var score = EditingFixtures.twoConsecutiveC4Chords()
-        try SetLyric(at: anchor, verse: 0, text: "la", syllabic: .single).apply(to: &score)
-        try SetStaffText(anchor: anchor, text: "pizz.", isSystemText: false).apply(to: &score)
-        try SetStaffText(anchor: anchor, text: "Swing", isSystemText: true).apply(to: &score)
+        try SetLyric(at: written, verse: 0, text: "la", syllabic: .single).apply(to: &score)
+        try SetStaffText(anchor: written, text: "pizz.", isSystemText: false).apply(to: &score)
+        try SetStaffText(anchor: written, text: "Swing", isSystemText: true).apply(to: &score)
         try SetRehearsalMark(measureIndex: 0, text: "A").apply(to: &score)
-        try SetChordSymbol(at: anchor, name: "Am7").apply(to: &score)
+        try SetChordSymbol(at: written, name: "Am7").apply(to: &score)
         return score
     }
 
