@@ -145,6 +145,7 @@ import Wirelet
 /// 96 = setGradualTempoChange(SetGradualTempoChangeIntentWire), see EditIntentPayloads+Spanners2.swift
 /// 97 = setOrnament(SetOrnamentIntentWire), see EditIntentPayloads+Notation.swift
 /// 98 = setStemDirection(SetStemDirectionIntentWire) — PROVISIONAL, see below
+/// 99 = setTextPlacementStyle(SetTextPlacementStyleIntentWire) — PROVISIONAL, see below
 /// ```
 ///
 /// Cases 5…11 were appended in SP1, 12…13 in SP2, 14…15 for M1 solo scratch creation, 16…18 for M2 ensemble
@@ -164,10 +165,10 @@ import Wirelet
 /// Rhythms; its number is final. Case 92 was appended for folino's pattern edit — a run re-timed in place. Case 93
 /// was appended for removing a selected slur, 94 for saving the mix to the score, 95 for drum voice conversion, 96 for
 /// a gradual tempo change (rit. / accel.), 97 for entering ornaments (final since 4.47.0 carried it), and 98 for a stem
-/// direction — the catalogue's last. **98 is provisional**: the vibrato and chord-line playback properties, on an
-/// unreleased branch, renumber their three cases to follow 97 and so also take 98 and on (98…100), so whichever of the
-/// two lands second renumbers its own cases — and, for this one, re-records the `stemDirection` replay chain. No
-/// release has carried either.
+/// direction, and 99 for the score's text placement style — the catalogue's last. **98 and 99 are provisional**: the
+/// vibrato and chord-line playback properties, on an unreleased branch, renumber their three cases to follow 97 and so
+/// also take 98 and on (98…100), so whichever of the two lands second renumbers its own cases — and, for these two,
+/// re-records the `stemDirection` and `textPlacementStyle` replay chains. No release has carried any of them.
 ///
 /// `InputNoteIntentWire` fields, in tag order:
 /// ```
@@ -649,6 +650,15 @@ import Wirelet
 /// ```
 /// tag 1: location   VoiceElementIDWire, see PathIDCodecs.swift
 /// tag 2: direction  u8, varint — 0 Auto, 1 up, 2 down; else throws
+/// ```
+///
+/// `SetTextPlacementStyleIntentWire` (`setTextPlacementStyle`'s payload, index 99):
+/// ```
+/// tag 1: role         string — `TextPlacementRole.rawValue`; an unknown role throws
+/// tag 2: side         u8, varint — 0 above, 1 below; else throws
+/// tag 3: hasPosition  u8, varint — 0 = no position (x and y are placeholders)
+/// tag 4: x            f64 fixed64, spatium units
+/// tag 5: y            f64 fixed64, spatium units
 /// ```
 ///
 /// `GraceNoteWire` (one element of `GraceChordWire.notes`):
@@ -1203,6 +1213,8 @@ public enum EditIntentWire {
     case setOrnament(SetOrnamentIntentWire)
     /// Appended for setting a stem direction — index 98, provisional: see this file's doc comment.
     case setStemDirection(SetStemDirectionIntentWire)
+    /// Appended for a score's text placement style — index 99, provisional: see this file's doc comment.
+    case setTextPlacementStyle(SetTextPlacementStyleIntentWire)
 
     /// One `switch` over every intent, past the length rule and for the same reason `decoded(depth:)` states: the
     /// compiler's insistence that every case be encoded here is the only thing standing between an appended
@@ -1423,10 +1435,8 @@ public enum EditIntentWire {
             self = .setOrnament(SetOrnamentIntentWire(location: location, kind: kind, present: present))
         case let .setStemDirection(location, direction):
             self = .setStemDirection(SetStemDirectionIntentWire(location: location, direction: direction))
-        case .setTextPlacementStyle:
-            // TEMPORARY until Task 3 of the text-position plan gives it its payload (index 99, provisional). Nothing
-            // encodes this intent before then; the branch never ships with this arm.
-            preconditionFailure("EditIntent.setTextPlacementStyle has no wire encoding yet")
+        case let .setTextPlacementStyle(role, side, position):
+            self = .setTextPlacementStyle(SetTextPlacementStyleIntentWire(role: role, side: side, position: position))
         case let .setTextVisible(text, visible):
             self = .setTextVisible(SetTextVisibleIntentWire(text: text, visible: visible))
         case let .setElementColor(target, color):
@@ -1736,6 +1746,9 @@ public enum EditIntentWire {
         case let .setStemDirection(wire):
             let decoded = try wire.decoded()
             return .setStemDirection(at: decoded.location, direction: decoded.direction)
+        case let .setTextPlacementStyle(wire):
+            let decoded = try wire.decoded()
+            return .setTextPlacementStyle(role: decoded.role, side: decoded.side, position: decoded.position)
         case let .setTextVisible(wire):
             let decoded = wire.decoded()
             return .setTextVisible(text: decoded.text, visible: decoded.visible)

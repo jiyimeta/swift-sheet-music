@@ -180,5 +180,25 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
         minimumDistinctFingerprints: 4,
     )
 
-    static let all: [ReplayChain] = [.standard, .parity, .lyrics, .properties, .ornaments, .stemDirection]
+    /// Intent 99's chain, `setTextPlacementStyle`: a chain of its own, as `stemDirection` is. The score's Style is not
+    /// part of `Score.stableFingerprint`, so the script interleaves visibility writes that are (see the script's doc
+    /// comment); the style intents are checked by acceptance and by their recorded bytes.
+    ///
+    /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 99 be renumbered before a release, every
+    /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
+    /// expects; its fingerprints do not move with it.
+    static let textPlacementStyle = ReplayChain(
+        name: "textPlacementStyle",
+        androidAssetDir: "editReplay-textPlacementStyle",
+        androidTestFileName: "EditSessionReplayTextPlacementStyleTest.kt",
+        webFixtureStem: "edit-replay-text-placement-style",
+        fixture: { EditingFixtures.twoConsecutiveC4Chords() },
+        steps: { EditReplayScript.textPlacementStyle(staff: $0) },
+        // The initial state and the one the script introduces, derived before recording: see the script's doc comment.
+        minimumDistinctFingerprints: 2,
+    )
+
+    static let all: [ReplayChain] = [
+        .standard, .parity, .lyrics, .properties, .ornaments, .stemDirection, .textPlacementStyle,
+    ]
 }

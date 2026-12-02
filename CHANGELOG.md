@@ -14,7 +14,10 @@ and this project adheres to
   `<…PosAbove>` / `<…PosBelow>` rows) — what every text of the role without an offset of its own is placed at — and
   `nil` clears it back to the role's built-in default; the role's placement and the other side are left as they were.
   The inverse restores the previous value, `nil` included. `EditIntent.setTextPlacementStyle(role:side:position:)`
-  relays it, planned to nothing when the Style already holds the value. The wire encoding follows separately.
+  relays it, planned to nothing when the Style already holds the value (wire index 99, provisional: the unreleased
+  vibrato properties also take the indices after 97, and whichever lands second renumbers; the role as its raw string,
+  the side as one byte, 0 above and 1 below, and the position as a presence flag with two doubles, an unknown role or
+  side refused).
 - **A stem direction can be set.** `SetStemDirection(at:direction:)` writes Up, Down or Auto (`nil`) where MuseScore
   writes it: an unbeamed chord's own `stemDirection`; for a beamed chord the beam's, as `Beam::setDirection` does — the
   group leader's `beamStemDirection` and every member's own take the value, a beam direction left on another member is
