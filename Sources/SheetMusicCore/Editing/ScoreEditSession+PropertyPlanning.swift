@@ -30,6 +30,9 @@ extension ScoreEditSession {
             if let current = SetTextAutoplace.currentProperties(for: text, in: score),
                current.autoplace == autoplace { return nil }
             return SetTextAutoplace(text, autoplace: autoplace)
+        case let .setTextPlacementStyle(role, side, position):
+            if SetTextPlacementStyle.current(role: role, side: side, in: score) == position { return nil }
+            return SetTextPlacementStyle(role: role, side: side, position: position)
         case let .setTempoFont(anchor, patch):
             if let current = SetTempoFont.current(at: anchor, in: score), !patch.changes(current) { return nil }
             return SetTempoFont(anchor: anchor, patch: patch)

@@ -69,6 +69,19 @@ struct TextPlacementStyleTests {
         #expect(invalid.preservedMarkup.isEmpty)
     }
 
+    @Test func clearingAStylePositionWritesNoRowForIt() throws {
+        var score = EditingFixtures.twoConsecutiveC4Chords()
+        score.style = ScoreStyle.decode(style: XMLTreeNode(name: "Style", children: [
+            XMLTreeNode(name: "staffTextPosAbove", attributes: ["x": "0", "y": "-4"]),
+        ]))
+        #expect(score.style.textPlacement[.staffText].positionAbove == ScoreOffset(x: 0, y: -4))
+        try SetTextPlacementStyle(role: .staffText, side: .above, position: nil).apply(to: &score)
+        for version in [MSCXVersion.v3, .v4] {
+            let encoded = score.style.encode(options: MSCXEncoderOptions(targetVersion: version))
+            #expect(encoded.all("staffTextPosAbove").isEmpty)
+        }
+    }
+
     @Test(arguments: ["Note", "Chord", "Lyrics", "StaffText", "RehearsalMark", "Harmony"])
     func autoplaceGenericRoundTrip(carrier: String) {
         let source = XMLTreeNode(name: carrier, children: [XMLTreeNode(name: "autoplace", text: "0")])

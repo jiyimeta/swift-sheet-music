@@ -9,6 +9,12 @@ and this project adheres to
 
 ### Added
 
+- **A score's default text position can be set.** `SetTextPlacementStyle(role:side:position:)` writes the Style's
+  position for one text role on one side (`style.textPlacement[role].positionAbove` / `positionBelow`, the
+  `<…PosAbove>` / `<…PosBelow>` rows) — what every text of the role without an offset of its own is placed at — and
+  `nil` clears it back to the role's built-in default; the role's placement and the other side are left as they were.
+  The inverse restores the previous value, `nil` included. `EditIntent.setTextPlacementStyle(role:side:position:)`
+  relays it, planned to nothing when the Style already holds the value. The wire encoding follows separately.
 - **A stem direction can be set.** `SetStemDirection(at:direction:)` writes Up, Down or Auto (`nil`) where MuseScore
   writes it: an unbeamed chord's own `stemDirection`; for a beamed chord the beam's, as `Beam::setDirection` does — the
   group leader's `beamStemDirection` and every member's own take the value, a beam direction left on another member is

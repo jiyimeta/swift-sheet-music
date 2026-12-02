@@ -610,4 +610,12 @@ public enum EditIntent: Sendable, Equatable {
     /// already holds the value — for a beam, the beam's own direction, whatever its members' own values. See
     /// `SetStemDirection`.
     case setStemDirection(at: VoiceElementID, direction: StemDirectionOverride?)
+
+    // Appended for folino's score-wide text position (spec 2026-12-02) — index 99, provisional for the reason
+    // `setOrnament`'s 97 is. The wire encoding is added separately.
+
+    /// Set the score Style's default position for texts of `role` on `side`, in spatium units — what every text of
+    /// the role without an offset of its own is placed at — or `nil` to clear it back to the role's built-in default.
+    /// Resolves to nothing to apply when the Style already holds the value. See `SetTextPlacementStyle`.
+    case setTextPlacementStyle(role: TextPlacementRole, side: Placement, position: ScoreOffset?)
 }
