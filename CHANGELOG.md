@@ -35,6 +35,12 @@ and this project adheres to
   laid-out document in its own addressing (a cross-staff chord is found on the staff it is drawn on, a hidden chord
   drawn grey among the hidden elements); a chord that is not laid out, and a rest, are absent. A host asks it to flip a
   chord whose direction the score leaves to the layout.
+- **Lyric entry can stop on every rest.** `LyricInputPlanner.plan(typing:terminatedBy:at:in:rests:)`,
+  `nextCursor(from:in:rests:)` and `previousCursor(from:in:rests:)` take a `RestStops`: `.withSyllable`, the default
+  and MuseScore's `navigateToLyrics`, stops only on a rest that already carries a syllable on the verse; `.every` stops
+  on each rest, for Space, hyphen and underscore alike, so a syllable — a word's last letter, a shout — can be typed
+  under a rest without selecting it first. MuseScore has no such mode; it is a host preference. Existing callers are
+  unchanged. The macOS example has a "Stop on every rest" toggle in its sidebar.
 
 ### Changed
 
