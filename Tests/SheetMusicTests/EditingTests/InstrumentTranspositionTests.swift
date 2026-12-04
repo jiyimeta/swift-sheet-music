@@ -41,6 +41,7 @@ struct InstrumentTranspositionTests {
 
     @Test func `the semitone range is four octaves each way`() {
         #expect(Instrument.transposeChromaticRange == -48 ... 48)
+        #expect(Instrument.transposeDiatonicRange == -29 ... 29)
     }
 
     @Test func `a drum kit and an all-percussion part are not transposable`() {
@@ -60,7 +61,7 @@ struct InstrumentTranspositionTests {
         let notTransposable = EditRefusal(operation: "SetPartTransposition", reason: .partNotTransposable(partIndex: 0))
         #expect(notTransposable.code == "edit.partNotTransposable")
         let outOfRange = EditRefusal(
-            operation: "SetPartTransposition", reason: .partTranspositionOutOfRange(chromatic: 49),
+            operation: "SetPartTransposition", reason: .partTranspositionOutOfRange(diatonic: 0, chromatic: 49),
         )
         #expect(outOfRange.code == "edit.partTranspositionOutOfRange")
     }

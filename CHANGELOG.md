@@ -15,8 +15,12 @@ and this project adheres to
   `Instrument.diatonicSteps(forChromatic:)` gives the diatonic steps that pair with a chromatic count, so a host that
   names only semitones keeps one interval (B♭ is (−1, −2)), and `Part.isTransposable` says which parts have a
   transposition to change. `EditIntent.setPartTransposition(at:diatonic:chromatic:)` relays it, refused for a part with
-  no pitch to transpose (a drum kit, an all-percussion part) or a chromatic count outside ±48
-  (`Instrument.transposeChromaticRange`), planned to nothing when the part already holds the pair. Wire index 100,
+  no pitch to transpose (a drum kit, an all-percussion part) or a pair outside ±48 semitones
+  (`Instrument.transposeChromaticRange`) or ±29 steps (`Instrument.transposeDiatonicRange`), planned to nothing when
+  the part already holds the pair. It adds two `EditRefusal.Reason` cases a host's exhaustive switch must handle:
+  `partNotTransposable(partIndex:)`, code `edit.partNotTransposable`, and
+  `partTranspositionOutOfRange(diatonic:chromatic:)`, code `edit.partTranspositionOutOfRange`. The bounds apply to
+  relayed intents only; a pair read from a file is kept as read. Wire index 100,
   provisional until released: three zig-zag `i32` fields, the part index, the diatonic steps and the semitones, in tags
   1 to 3. `ReplayChain.partTransposition` replays it through the JNI bridge, the web facade and the Kotlin codec.
 - **The stable fingerprint covers each part's transposition.** `Score.stableFingerprint` walks `transposeDiatonic` and

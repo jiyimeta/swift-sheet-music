@@ -4,6 +4,11 @@ extension Instrument {
     /// is bounded data.
     public static let transposeChromaticRange: ClosedRange<Int> = -48 ... 48
 
+    /// The diatonic steps a part's transposition may take: the 28 steps of `transposeChromaticRange`'s four octaves,
+    /// plus one for an augmented or diminished pairing such as (−2, −2). Keeps `writtenFifthsOffset` (12·d − 7·c) small
+    /// enough that no platform's `Int` overflows on it.
+    public static let transposeDiatonicRange: ClosedRange<Int> = -29 ... 29
+
     /// The diatonic steps that pair with a chromatic transposition, so `transposeDiatonic` and `transposeChromatic`
     /// stay one interval: a clarinet in B♭ is (−1, −2), never (−1, −3). It is MuseScore's
     /// `Interval::chromatic2diatonic` (`src/engraving/dom/interval.cpp`) for the case where a user names only the

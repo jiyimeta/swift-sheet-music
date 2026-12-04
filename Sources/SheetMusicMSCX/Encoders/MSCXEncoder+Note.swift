@@ -96,7 +96,7 @@ extension Note {
         children.append(XMLTreeNode(name: "tpc", text: String(tpc)))
         // `<tpc>` is the concert (sounding) tonal pitch class; `<tpc2>` is the written one, which
         // MuseScore writes only when the two differ — i.e. on a transposing part. The decoder
-        // recomputes it from the instrument, so this is write-only; it exists so MuseScore Studio
+        // drops `<tpc2>` (it is in `consumedNoteChildren`), so this is write-only; it exists so MuseScore Studio
         // shows the part at written pitch instead of respelling it from scratch.
         // The shift is the measure's own, not the instrument's: where the written key is respelled into −7…+7 the
         // notes follow the key the file carries, as `writtenPitchView()` draws them.

@@ -9,9 +9,9 @@ import SheetMusicXMLTools
 extension Note {
     /// Every direct `<Note>` child this decoder or its owning chord
     /// decoder reads.
-    /// `tpc2` is encoder-owned: the writer regenerates it from the
-    /// instrument transposition, so preserving the source spelling
-    /// would collide with the generated value.
+    /// `tpc2` is encoder-owned: the writer regenerates it per measure from the
+    /// part's written key, so preserving the source spelling would collide
+    /// with the generated value.
     private static let consumedNoteChildren: Set = [
         "Accidental", "Bend", "ChordLine", "Fingering", "Glissando", "Parenthesis", "Symbol",
         "Spanner", "Tie",

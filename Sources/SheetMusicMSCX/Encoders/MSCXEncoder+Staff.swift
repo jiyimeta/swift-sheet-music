@@ -109,7 +109,8 @@ extension Staff {
     /// writer, which emits `<Measure><eid>` for that one staff only.
     ///
     /// `writtenNoteFifthsShifts[i]` is the line-of-fifths shift from a note's concert tpc to its `<tpc2>` in measure
-    /// `i` (`MSCXEncoderOptions.writtenNoteFifthsShift`); a measure past the end keeps `options`' own shift.
+    /// `i` (`MSCXEncoderOptions.writtenNoteFifthsShift`); a measure past the end keeps `options`' own shift, or the
+    /// part's whole `writtenFifthsOffset` where that is unset.
     func encodeTopLevel(
         staffID: String,
         blocks: [PositionedScoreBlock] = [],
@@ -158,6 +159,9 @@ extension Staff {
             var measureOptions = options
             if measureIndex < writtenNoteFifthsShifts.count {
                 measureOptions.writtenNoteFifthsShift = writtenNoteFifthsShifts[measureIndex]
+            } else if measureOptions.writtenNoteFifthsShift == 0 {
+                // No per-measure shift was supplied: the part's whole offset, as before shifts were per measure.
+                measureOptions.writtenNoteFifthsShift = options.writtenFifthsOffset
             }
             let result = try measure.encode(
                 eid: measureEID,

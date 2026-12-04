@@ -618,7 +618,7 @@ public enum EditIntent: Sendable, Equatable {
     /// Resolves to nothing to apply when the Style already holds the value. See `SetTextPlacementStyle`.
     case setTextPlacementStyle(role: TextPlacementRole, side: Placement, position: ScoreOffset?)
 
-    // Appended for folino's part transposition (spec 2026-12-04) — index 100. The wire encoding is added separately.
+    // Appended for folino's part transposition (spec 2026-12-04) — index 100. Relays as wire index 100.
 
     /// Change the transposition of the part at `index` to `diatonic` steps and `chromatic` semitones, from written to
     /// sounding pitch (B♭ clarinet: -1, -2). The score keeps its concert pitch, so the sound does not move: only the
@@ -627,6 +627,10 @@ public enum EditIntent: Sendable, Equatable {
     /// Writes the pair and nothing else. Resolves to nothing to apply when the part already holds it. Refused as
     /// `.targetNotFound` for an `index` naming no part, as `.partNotTransposable` for a part with no pitch to move (a
     /// drum kit, an all-percussion part), and as `.partTranspositionOutOfRange` when `chromatic` is outside
-    /// `Instrument.transposeChromaticRange`. See `SetPartTransposition`.
+    /// `Instrument.transposeChromaticRange` or `diatonic` outside `Instrument.transposeDiatonicRange`.
+    ///
+    /// Those bounds apply to relayed intents only: a pair read from a file outside the ranges is kept as read, and
+    /// undo restores it through the command's inverse, which does not go through the planner. See
+    /// `SetPartTransposition`.
     case setPartTransposition(at: Int, diatonic: Int, chromatic: Int)
 }

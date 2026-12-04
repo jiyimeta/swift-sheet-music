@@ -161,7 +161,24 @@ struct SetPartTranspositionTests {
         let score = Self.score()
         let session = ScoreEditSession(score: score)
         #expect(!session.apply(.setPartTransposition(at: 0, diatonic: 0, chromatic: chromatic)))
-        #expect(session.lastRefusal?.reason == .partTranspositionOutOfRange(chromatic: chromatic))
+        #expect(session.lastRefusal?.reason == .partTranspositionOutOfRange(diatonic: 0, chromatic: chromatic))
         #expect(session.score == score)
+    }
+
+    @Test("a pair outside either range is refused", arguments: [(Int(Int32.max), 0), (30, 48), (-30, -48), (0, 49)])
+    func outOfRangePairRefused(diatonic: Int, chromatic: Int) {
+        let score = Self.score()
+        let session = ScoreEditSession(score: score)
+        #expect(!session.apply(.setPartTransposition(at: 0, diatonic: diatonic, chromatic: chromatic)))
+        #expect(session.lastRefusal?.reason == .partTranspositionOutOfRange(diatonic: diatonic, chromatic: chromatic))
+        #expect(session.score == score)
+    }
+
+    @Test("the extreme pairs inside both ranges are accepted", arguments: [(-29, -48), (29, 48)])
+    func extremePairAccepted(diatonic: Int, chromatic: Int) {
+        let session = ScoreEditSession(score: Self.score())
+        #expect(session.apply(.setPartTransposition(at: 0, diatonic: diatonic, chromatic: chromatic)))
+        #expect(session.score.parts[0].instrument.transposeDiatonic == diatonic)
+        #expect(session.score.parts[0].instrument.transposeChromatic == chromatic)
     }
 }

@@ -48,8 +48,12 @@ extension ScoreEditSession {
             guard part.isTransposable else {
                 throw SetPartTransposition.refused(.partNotTransposable(partIndex: index))
             }
-            guard Instrument.transposeChromaticRange.contains(chromatic) else {
-                throw SetPartTransposition.refused(.partTranspositionOutOfRange(chromatic: chromatic))
+            guard Instrument.transposeDiatonicRange.contains(diatonic),
+                  Instrument.transposeChromaticRange.contains(chromatic)
+            else {
+                throw SetPartTransposition.refused(
+                    .partTranspositionOutOfRange(diatonic: diatonic, chromatic: chromatic),
+                )
             }
             // The pair the part already holds restores the score to itself — nothing to apply, as for a rename.
             let held = part.instrument

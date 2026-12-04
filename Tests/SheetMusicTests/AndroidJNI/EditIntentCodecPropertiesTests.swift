@@ -154,7 +154,7 @@ struct EditIntentCodecPropertiesTests {
     @Test("literal bytes pin intent 100 and the order of its tags")
     func partTranspositionBytes() throws {
         let intent = EditIntent.setPartTransposition(at: 2, diatonic: -8, chromatic: -14)
-        // 9-byte record: outer length 9, discriminator 100, tag 1, 6-byte payload.
+        // 10-byte record: a length prefix (9), then discriminator 100, tag 1, a 6-byte payload.
         // Payload, each an i32 zig-zag varint: tag 1 partIndex 2 -> 4, tag 2 diatonic -8 -> 15,
         // tag 3 chromatic -14 -> 27.
         let expected: [UInt8] = [0x09, 0x64, 0x0A, 0x06, 0x08, 0x04, 0x10, 0x0F, 0x18, 0x1B]
