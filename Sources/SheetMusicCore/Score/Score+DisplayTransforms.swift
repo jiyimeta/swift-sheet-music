@@ -3,15 +3,14 @@ extension Score {
     /// (adding / removing 12 accidentals spells the same pitch set the other way). Brings a fifths-shifted key back to
     /// a notatable signature; e.g. `+8` (8 sharps, unwritable) → `-4` (A♭ major). Values already in range — including
     /// `±7` (C♯ / C♭ major) — are returned unchanged, so a deliberately sharp/flat context keeps its spelling.
+    ///
+    /// Constant time and overflow-free for any `Int` (a file-borne transposition can carry a huge step count): it
+    /// folds by the remainder of the distance to `±7`, where subtracting `12 · n` from the key would overflow.
     package static func respelledKey(_ key: Int) -> Int {
-        var k = key
-        while k > 7 {
-            k -= 12
-        }
-        while k < -7 {
-            k += 12
-        }
-        return k
+        // A multiple of 12 from ±7 folds to ±7 itself, anything else to −4 … +6 (above) or −6 … +4 (below).
+        if key > 7 { return (key - 7) % 12 == 0 ? 7 : (key - 7) % 12 - 5 }
+        if key < -7 { return (key + 7) % 12 == 0 ? -7 : (key + 7) % 12 + 5 }
+        return key
     }
 
     /// Returns a copy of the score transposed by `delta` semitones: every pitched note is shifted and every key

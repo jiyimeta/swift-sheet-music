@@ -16,6 +16,35 @@ struct ScoreTransposeTests {
         #expect(Score.respelledKey(14) == 2) // → D major
     }
 
+    /// The loop `respelledKey` used to be: the reference its constant-time form must equal.
+    private static func loopedRespelledKey(_ key: Int) -> Int {
+        var k = key
+        while k > 7 {
+            k -= 12
+        }
+        while k < -7 {
+            k += 12
+        }
+        return k
+    }
+
+    @Test func respelledKeyEqualsTheReferenceLoopOverASweep() {
+        for key in -200 ... 200 {
+            #expect(Score.respelledKey(key) == Self.loopedRespelledKey(key), "key \(key)")
+        }
+        #expect(Score.respelledKey(7) == 7)
+        #expect(Score.respelledKey(-7) == -7)
+        #expect(Score.respelledKey(8) == -4)
+        #expect(Score.respelledKey(-8) == 4)
+    }
+
+    @Test func respelledKeyFoldsTheExtremesInConstantTime() {
+        // Int.max = 9223372036854775807 ≡ 7 (mod 12) and Int.min = -9223372036854775808 ≡ 4 (mod 12), so the
+        // fold lands on 7 and 4; the old loops would run about 7.7e17 times.
+        #expect(Score.respelledKey(Int.max) == 7)
+        #expect(Score.respelledKey(Int.min) == 4)
+    }
+
     // MARK: - transposed(bySemitones:)
 
     private func makeCMajorScore(
