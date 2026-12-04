@@ -75,6 +75,10 @@ extension EditRefusal {
             "edit.destinationNotFree"
         case .invalidTransposition:
             "edit.invalidTransposition"
+        case .partNotTransposable:
+            "edit.partNotTransposable"
+        case .partTranspositionOutOfRange:
+            "edit.partTranspositionOutOfRange"
         case .transpositionOutOfRange:
             "edit.transpositionOutOfRange"
         case .invalidInterval:

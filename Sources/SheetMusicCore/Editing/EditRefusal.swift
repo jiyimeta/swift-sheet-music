@@ -128,6 +128,12 @@ public struct EditRefusal: Sendable, Hashable {
         /// `TransposeRange` was asked for more than two octaves in one step. MuseScore's transpose dialog stops
         /// there too; anything wider is two edits, and a relayed payload is data this must bound.
         case invalidTransposition(semitones: Int)
+        /// `SetPartTransposition` named a part with no pitch to move: a drum kit, or a part whose every staff is
+        /// percussion (`Part.isTransposable`).
+        case partNotTransposable(partIndex: Int)
+        /// `SetPartTransposition` was given a semitone count outside `Instrument.transposeChromaticRange`; a
+        /// relayed payload is data this must bound.
+        case partTranspositionOutOfRange(chromatic: Int)
         /// `TransposeScore` found a chord it could not move: one of its notes (a grace note counts) would land
         /// outside MIDI 0…127. The whole move is refused rather than written with that chord left behind, because
         /// a whole-score transposition changes bars nobody is looking at — `TransposeRange` makes the opposite
@@ -275,6 +281,11 @@ public struct EditRefusal: Sendable, Hashable {
             "element at \(location) is in the way of the moved chord"
         case let .invalidTransposition(semitones):
             "a transposition spans at most two octaves (got \(semitones))"
+        case let .partNotTransposable(partIndex):
+            "part \(partIndex) has no pitch to transpose (a drum kit or an all-percussion part)"
+        case let .partTranspositionOutOfRange(chromatic):
+            "a part's transposition spans at most \(Instrument.transposeChromaticRange.upperBound) semitones "
+                + "either way (got \(chromatic))"
         case let .transpositionOutOfRange(location, semitones):
             "moving by \(semitones) semitones would push the chord at \(location) outside MIDI 0…127"
         case let .invalidInterval(steps):

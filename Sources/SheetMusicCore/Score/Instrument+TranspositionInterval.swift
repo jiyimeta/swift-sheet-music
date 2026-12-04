@@ -1,0 +1,29 @@
+extension Instrument {
+    /// The semitone span a part's transposition may take, four octaves each way. Wider than any real instrument
+    /// (a contrabass sounds an octave below its page), and narrow enough that a relayed value is bounded data.
+    public static let transposeChromaticRange: ClosedRange<Int> = -48 ... 48
+
+    /// The diatonic steps that pair with a chromatic transposition, so `transposeDiatonic` and `transposeChromatic`
+    /// stay one interval: a clarinet in B♭ is (−1, −2), never (−1, −3). It is MuseScore's
+    /// `Interval::chromatic2diatonic` (`src/engraving/dom/interval.cpp`) for the case where a user names only the
+    /// semitones: seven steps per octave, and within an octave the semitone count maps to
+    /// `0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6`. The sign applies to the whole, so −3 is −2 steps (a minor third down),
+    /// not the mirror of the upward table.
+    public static func diatonicSteps(forChromatic chromatic: Int) -> Int {
+        let withinOctave = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6]
+        let magnitude = abs(chromatic)
+        let steps = (magnitude / 12) * 7 + withinOctave[magnitude % 12]
+        return chromatic < 0 ? -steps : steps
+    }
+}
+
+extension Part {
+    /// Whether a transposition means anything for this part. A drum kit has no pitch to move, and a part whose
+    /// every staff is percussion writes unpitched lines, so changing its `transposeDiatonic` / `transposeChromatic`
+    /// would only shift how a score reader labels it. A part with no staves yet is not refused: nothing in it says
+    /// it is unpitched.
+    public var isTransposable: Bool {
+        if instrument.useDrumset { return false }
+        return staves.isEmpty || !staves.allSatisfy { $0.group == "percussion" }
+    }
+}
