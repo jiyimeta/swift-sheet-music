@@ -146,6 +146,7 @@ import Wirelet
 /// 97 = setOrnament(SetOrnamentIntentWire), see EditIntentPayloads+Notation.swift
 /// 98 = setStemDirection(SetStemDirectionIntentWire), see EditIntentPayloads+Notation.swift
 /// 99 = setTextPlacementStyle(SetTextPlacementStyleIntentWire), see EditIntentPayloads+Properties.swift
+/// 100 = setPartTransposition(SetPartTranspositionIntentWire) — new in the next release, not yet final
 /// ```
 ///
 /// Cases 5…11 were appended in SP1, 12…13 in SP2, 14…15 for M1 solo scratch creation, 16…18 for M2 ensemble
@@ -165,8 +166,9 @@ import Wirelet
 /// Rhythms; its number is final. Case 92 was appended for folino's pattern edit — a run re-timed in place. Case 93
 /// was appended for removing a selected slur, 94 for saving the mix to the score, 95 for drum voice conversion, 96 for
 /// a gradual tempo change (rit. / accel.), 97 for entering ornaments, 98 for a stem
-/// direction and 99 for the score's text placement style — the catalogue's last. 97, 98 and 99 are final; the next
-/// intent appends at 100.
+/// direction, 99 for the score's text placement style, and 100 for changing a part's transposition — the catalogue's
+/// last. 97, 98 and 99 are final; 100 is new in the next release and not yet final, so until that release ships it
+/// is the one number that may still move. The next intent appends at 101.
 ///
 /// `InputNoteIntentWire` fields, in tag order:
 /// ```
@@ -657,6 +659,13 @@ import Wirelet
 /// tag 3: hasPosition  u8, varint — 0 = no position (x and y are placeholders)
 /// tag 4: x            f64 fixed64, spatium units
 /// tag 5: y            f64 fixed64, spatium units
+/// ```
+///
+/// `SetPartTranspositionIntentWire` (`setPartTransposition`'s payload, index 100):
+/// ```
+/// tag 1: partIndex  i32, zig-zag varint
+/// tag 2: diatonic   i32, zig-zag varint — `Instrument.transposeDiatonic`
+/// tag 3: chromatic  i32, zig-zag varint — `Instrument.transposeChromatic`
 /// ```
 ///
 /// `GraceNoteWire` (one element of `GraceChordWire.notes`):
@@ -1213,6 +1222,8 @@ public enum EditIntentWire {
     case setStemDirection(SetStemDirectionIntentWire)
     /// Appended for a score's text placement style — index 99. Never renumber anything above it.
     case setTextPlacementStyle(SetTextPlacementStyleIntentWire)
+    /// Appended for changing a part's transposition — index 100, new in the next release and not yet final.
+    case setPartTransposition(SetPartTranspositionIntentWire)
 
     /// One `switch` over every intent, past the length rule and for the same reason `decoded(depth:)` states: the
     /// compiler's insistence that every case be encoded here is the only thing standing between an appended
@@ -1435,10 +1446,10 @@ public enum EditIntentWire {
             self = .setStemDirection(SetStemDirectionIntentWire(location: location, direction: direction))
         case let .setTextPlacementStyle(role, side, position):
             self = .setTextPlacementStyle(SetTextPlacementStyleIntentWire(role: role, side: side, position: position))
-        case .setPartTransposition:
-            // Compile-only placeholder: the next commit gives this intent its own wire index (100) and payload, and
-            // replaces this line. Until then the intent has no wire form, so it encodes as nothing to apply.
-            self = .composite(CompositeIntentWire(from: []))
+        case let .setPartTransposition(index, diatonic, chromatic):
+            self = .setPartTransposition(
+                SetPartTranspositionIntentWire(partIndex: index, diatonic: diatonic, chromatic: chromatic),
+            )
         case let .setTextVisible(text, visible):
             self = .setTextVisible(SetTextVisibleIntentWire(text: text, visible: visible))
         case let .setElementColor(target, color):
@@ -1751,6 +1762,11 @@ public enum EditIntentWire {
         case let .setTextPlacementStyle(wire):
             let decoded = try wire.decoded()
             return .setTextPlacementStyle(role: decoded.role, side: decoded.side, position: decoded.position)
+        case let .setPartTransposition(wire):
+            let decoded = wire.decoded()
+            return .setPartTransposition(
+                at: decoded.partIndex, diatonic: decoded.diatonic, chromatic: decoded.chromatic,
+            )
         case let .setTextVisible(wire):
             let decoded = wire.decoded()
             return .setTextVisible(text: decoded.text, visible: decoded.visible)
@@ -2442,6 +2458,27 @@ public struct SetPartNamesIntentWire {
             longName: hasLongName == 0 ? nil : longName,
             shortName: hasShortName == 0 ? nil : shortName,
         )
+    }
+}
+
+/// `setPartTransposition`'s payload — which part, and the instrument's transposition pair to write onto it.
+///
+/// The pair is the two numbers an instrument carries, in the order a score file writes them: the diatonic steps and
+/// the chromatic semitones, both signed (a B♭ clarinet is -1 and -2). Zig-zag varints keep a negative pair short.
+@WireFormat
+public struct SetPartTranspositionIntentWire {
+    public var partIndex: Int32
+    public var diatonic: Int32
+    public var chromatic: Int32
+
+    public init(partIndex: Int, diatonic: Int, chromatic: Int) {
+        self.partIndex = Int32(partIndex)
+        self.diatonic = Int32(diatonic)
+        self.chromatic = Int32(chromatic)
+    }
+
+    public func decoded() -> (partIndex: Int, diatonic: Int, chromatic: Int) {
+        (partIndex: Int(partIndex), diatonic: Int(diatonic), chromatic: Int(chromatic))
     }
 }
 

@@ -149,6 +149,20 @@ struct EditIntentCodecPropertiesTests {
         }
     }
 
+    @Test("a part transposition round trips with its fields in distinct tags, and is intent 100")
+    func partTranspositionRoundTrips() throws {
+        let cases: [EditIntent] = [
+            .setPartTransposition(at: 0, diatonic: 0, chromatic: 0),
+            .setPartTransposition(at: 2, diatonic: -8, chromatic: -14),
+            .setPartTransposition(at: 1, diatonic: 28, chromatic: 48),
+            .setPartTransposition(at: 0, diatonic: -28, chromatic: -48),
+        ]
+        for intent in cases {
+            #expect(try EditIntentCodec.decode(EditIntentCodec.encode(intent)) == intent)
+            #expect(EditIntentCodec.encode(intent)[1] == 100)
+        }
+    }
+
     @Test("a text placement style refuses an unknown role or side and ignores an absent position's placeholders")
     func textPlacementStyleRefusals() throws {
         var wire = SetTextPlacementStyleIntentWire(role: .lyrics, side: .above, position: nil)

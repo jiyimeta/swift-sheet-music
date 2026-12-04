@@ -477,6 +477,16 @@ struct EditIntentCodecTests {
         #expect(EditIntentCodec.encode(.revoiceDrumStaff(staff: staff, assignments: [], policy: .default))[1] == 95)
     }
 
+    @Test func `a part's transposition is wire index 100 and round trips`() throws {
+        #expect(EditIntentCodec.encode(.setPartTransposition(at: 2, diatonic: -8, chromatic: -14))[1] == 100)
+        // The zero pair, an octave-plus down, and both ends of the chromatic range the planner accepts.
+        let pairs = [(0, 0, 0), (2, -8, -14), (1, 28, 48), (0, -28, -48)]
+        for (index, diatonic, chromatic) in pairs {
+            let intent = EditIntent.setPartTransposition(at: index, diatonic: diatonic, chromatic: chromatic)
+            #expect(try EditIntentCodec.decode(EditIntentCodec.encode(intent)) == intent)
+        }
+    }
+
     /// The policy decodes as Format Rhythms' does: a raw value this build has never heard of falls back to the
     /// field's `.default` value, so a log written by a newer build still replays.
     @Test func `an unknown revoice policy value decodes to the default`() {
