@@ -150,11 +150,7 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
     )
 
     /// Intent 97's chain, `setOrnament`: a chain of its own because `standard` and `parity` are frozen and the other
-    /// two are other projects' families.
-    ///
-    /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 97 be renumbered before a release, every
-    /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
-    /// expects; its fingerprints do not move with it.
+    /// two are other projects' families. Its index is final since 4.47.0 carried it.
     static let ornaments = ReplayChain(
         name: "ornaments",
         androidAssetDir: "editReplay-ornaments",
@@ -166,5 +162,45 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
         minimumDistinctFingerprints: 6,
     )
 
-    static let all: [ReplayChain] = [.standard, .parity, .lyrics, .properties, .ornaments]
+    /// Intent 98's chain, `setStemDirection`: a chain of its own, as `ornaments` is, over a fixture that holds both an
+    /// unbeamed chord and a beam group, since the command writes the two differently.
+    ///
+    /// **Its index is final** (`EditIntentCodec`'s doc comment): every `step-N.bin` and the web fixture's payloads are
+    /// recorded against 98.
+    static let stemDirection = ReplayChain(
+        name: "stemDirection",
+        androidAssetDir: "editReplay-stemDirection",
+        androidTestFileName: "EditSessionReplayStemDirectionTest.kt",
+        webFixtureStem: "edit-replay-stem-direction",
+        fixture: { EditingFixtures.quarterAndFourBeamedEighths() },
+        steps: { EditReplayScript.stemDirection(staff: $0) },
+        // The initial state and the three the script introduces, derived before recording: see the script's doc
+        // comment.
+        minimumDistinctFingerprints: 4,
+    )
+
+    /// Intent 99's chain, `setTextPlacementStyle`: a chain of its own, as `stemDirection` is. Every style write in it
+    /// moves `Score.stableFingerprint`, which walks the Style's text positions; the chord-visibility writes the script
+    /// interleaves date from before it did (see the script's doc comment).
+    ///
+    /// **Its index is final** (`EditIntentCodec`'s doc comment): every `step-N.bin` and the web fixture's payloads are
+    /// recorded against 99.
+    ///
+    /// One deliberate exception, 2026-12-02: the fingerprints after steps 1, 2, 4, 5 and 6 — every state whose Style
+    /// holds a position — moved when the fingerprint began walking the Style's text positions (4.48.0); the initial one
+    /// and the one after step 3 stayed put. An engine change, not a wire one: no `step-N.bin` changed.
+    static let textPlacementStyle = ReplayChain(
+        name: "textPlacementStyle",
+        androidAssetDir: "editReplay-textPlacementStyle",
+        androidTestFileName: "EditSessionReplayTextPlacementStyleTest.kt",
+        webFixtureStem: "edit-replay-text-placement-style",
+        fixture: { EditingFixtures.twoConsecutiveC4Chords() },
+        steps: { EditReplayScript.textPlacementStyle(staff: $0) },
+        // The initial state and the four the script introduces, derived before recording: see the script's doc comment.
+        minimumDistinctFingerprints: 5,
+    )
+
+    static let all: [ReplayChain] = [
+        .standard, .parity, .lyrics, .properties, .ornaments, .stemDirection, .textPlacementStyle,
+    ]
 }

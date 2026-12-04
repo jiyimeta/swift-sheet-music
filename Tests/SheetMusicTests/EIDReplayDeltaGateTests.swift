@@ -65,9 +65,9 @@ import Testing
                  .setGlissando, .setTie:
                 .preserved
             // Chord / element value writes.
-            case .setArticulation, .setOrnament, .setTremolo, .setArpeggio, .setChordLine,
+            case .setArticulation, .setOrnament, .setStemDirection, .setTremolo, .setArpeggio, .setChordLine,
                  .setElementVisible, .setStemVisible, .setBeamVisible,
-                 .setElementColor, .setElementPlacement:
+                 .setElementColor, .setElementPlacement, .setTextPlacementStyle:
                 .preserved
             // `Measure` flag writes — these never touch a voice's element list at all.
             case .setLayoutBreak, .setRepeatBarLines, .setJumps, .setMarkers:

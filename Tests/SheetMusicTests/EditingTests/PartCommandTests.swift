@@ -58,6 +58,56 @@ struct PartCommandTests {
 
     // MARK: - AddPart
 
+    /// `fixture()` with every staff's first bar a quarter-note pickup (`len="1/4"`, irregular) and its last bar three
+    /// beats, the shape a song with an anacrusis is imported in.
+    private func pickupFixture() throws -> Score {
+        var score = try fixture()
+        for partIndex in score.parts.indices {
+            score.parts.updateValue(at: partIndex) { part in
+                for staffIndex in part.staves.indices {
+                    part.staves.updateValue(at: staffIndex) { staff in
+                        staff.measures[0].actualLength = Fraction(numerator: 1, denominator: 4)
+                        staff.measures[0].irregular = true
+                        staff.measures[2].actualLength = Fraction(numerator: 3, denominator: 4)
+                    }
+                }
+            }
+        }
+        return score
+    }
+
+    @Test("a new part takes every bar's length: a pickup stays a pickup, a short final bar stays short")
+    func addPartCopiesBarLengths() throws {
+        let session = try ScoreEditSession(score: pickupFixture())
+        #expect(session.apply(.addPart(plan: Self.clarinet, at: 2)))
+        let score = session.score
+
+        let new = score.parts[2].staves[0].measures
+        #expect(new.map(\.actualLength) == [
+            Fraction(numerator: 1, denominator: 4), nil, Fraction(numerator: 3, denominator: 4),
+        ])
+        #expect(new.map(\.irregular) == [true, false, false])
+        // The part plays the score's bars, not three full ones: its bars last what the reference staff's do.
+        #expect(score.effectiveMeasureDurations(partIndex: 2, staffIndex: 0) == score.effectiveMeasureDurations())
+    }
+
+    @Test("isPickupBar: a short first bar is a pickup, a short final bar is not")
+    func isPickupBarReadsTheEditingRule() throws {
+        let score = try pickupFixture()
+        let staff = score.parts[0].staves[0]
+        let meter = TimeSignature(numerator: 4, denominator: 4)
+        let division = score.division
+        #expect(RhythmSpelling.isPickupBar(
+            staff: staff, measureIndex: 0, meter: meter, barTicks: division, division: division,
+        ))
+        #expect(!RhythmSpelling.isPickupBar(
+            staff: staff, measureIndex: 2, meter: meter, barTicks: 3 * division, division: division,
+        ))
+        #expect(!RhythmSpelling.isPickupBar(
+            staff: staff, measureIndex: 1, meter: meter, barTicks: 4 * division, division: division,
+        ), "a full bar never is")
+    }
+
     @Test("insert lands a rest column with the score's signature skeleton, and shifts the parts after it")
     func addPartInsertsRestColumnEverywhere() throws {
         let session = try ScoreEditSession(score: fixture())

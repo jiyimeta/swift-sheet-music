@@ -10,6 +10,10 @@ set -euo pipefail
 if TOOLCHAIN_BIN="$("$(dirname "$0")/swift-org-toolchain.sh")"; then
     export PATH="$TOOLCHAIN_BIN:$PATH"
 fi
+# Under Xcode 27 the toolchain cannot compile Package.swift against Xcode's macOS SDK; see swift-org-toolchain.sh.
+if HOST_SDK="$("$(dirname "$0")/swift-org-toolchain.sh" host-sdk)"; then
+    export SDKROOT="$HOST_SDK"
+fi
 export SWIFT_SHEET_MUSIC_ANDROID=1
 # Links the library with Scripts/android-jni-exports.map, so it exports its Java_* entry points and nothing else.
 # Only this build sets it: see `isJNILibraryBuild` in Package.swift.

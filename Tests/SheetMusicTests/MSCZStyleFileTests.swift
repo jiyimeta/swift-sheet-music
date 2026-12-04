@@ -137,7 +137,7 @@ struct MSCZStyleFileTests {
             mscx: mscxXML(extraScoreChildren: "<Style><staffTextPosBelow x=\"3\" y=\"8\"/></Style>"),
             styleFile: Data("""
             <museScore version="4.60"><Style>
-              <staffTextPlacement>below</staffTextPlacement>
+              <staffTextPlacement>1</staffTextPlacement>
               <staffTextPosBelow x="1" y="6"/>
               <chordSymbolBPosAbove x="2" y="-9"/>
             </Style></museScore>

@@ -93,9 +93,10 @@ extension Voice {
     /// Beam*)`) — and nothing at all for a visible beam left to the layout, as `<Stem>` does.
     ///
     /// Skipped when a preserved `<Beam>` already sits immediately before this chord: that node came from the
-    /// source and carries its own `<visible>` and `<StemDirection>`, so synthesizing a second one would write the
-    /// tags twice. This is the voice-stream form of the rule that the encoder's own output wins over preserved
-    /// markup of the same name (spec §3.5.1) — here the preserved node is the one that got there first.
+    /// source and is written with its `<visible>` and `<StemDirection>` made to say this chord's values
+    /// (`patchingPreservedBeam`), so synthesizing a second one would write the tags twice. This is the voice-stream
+    /// form of the rule that the encoder's own output wins over preserved markup of the same name (spec §3.5.1) —
+    /// here the encoder's values are written into the preserved node, which got there first.
     private func emitBeamIfNeeded(
         element: VoiceElement,
         index: Int,
@@ -159,7 +160,7 @@ extension Voice {
             forChordRest: element, at: chordPosition,
         ) + runEnds.onChord
         try state.children.append(encode(
-            element: element,
+            element: patchingPreservedBeam(element, at: index),
             eid: elements.eid(at: index),
             activeTuplets: state.stack,
             previousChordDuration: state.previousChordDuration,

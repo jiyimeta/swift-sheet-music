@@ -366,6 +366,82 @@ struct FermataLayoutTests {
         )
     }
 
+    /// A one-measure treble score: a fermata, above or below, then an unbeamed quarter chord of `notes` (pitch, tpc).
+    private static func fermataOverChordScore(notes: [(pitch: Int, tpc: Int)], below: Bool) -> Score {
+        let chord = Chord(
+            duration: .quarter,
+            notes: ChordNotes(notes.map { Note(pitch: $0.pitch, tpc: $0.tpc) }),
+        )
+        var fermata = Fermata(subtype: below ? "fermataBelow" : "fermataAbove")
+        if below { fermata.elementProperties.placement = .below }
+        let voice = Voice(elements: [.fermata(fermata), .chord(chord)])
+        return Score(
+            division: 480,
+            parts: [Part(
+                id: "1",
+                instrument: Instrument(id: "x"),
+                staves: [Staff(measures: [Measure(voices: [voice])])],
+            )],
+        )
+    }
+
+    /// The fermata's origin y and the stem every renderer draws for the measure's one chord (`StemGeometry.compute`).
+    @available(macOS 15.0, iOS 16.0, *)
+    private static func fermataAndDrawnStem(
+        _ doc: LayoutDocument,
+    ) throws -> (fermataY: CGFloat, stem: StemDirection, drawn: StemGeometry.Result) {
+        let measure = try #require(doc.systems.first?.measures.first)
+        var fermataY: CGFloat?
+        var drawn: (StemDirection, StemGeometry.Result)?
+        for el in measure.elements {
+            switch el {
+            case let .fermata(_, origin, _):
+                fermataY = origin.y
+            case let .chord(notes, _, stem, _, _, _, _, _, stemExtension, _, mag):
+                let metrics = doc.metrics
+                drawn = try (stem, #require(StemGeometry.compute(
+                    noteOrigins: notes.map(\.origin), direction: stem, beamY: nil,
+                    defaultStemLength: metrics.defaultStemLength * mag, stemExtension: stemExtension,
+                    sp: metrics.sp * mag,
+                )))
+            default:
+                break
+            }
+        }
+        let y = try #require(fermataY)
+        let stem = try #require(drawn)
+        return (y, stem.0, stem.1)
+    }
+
+    /// A fermata clears a chord's stem where it is drawn: 3.5 sp past the far notehead — the top note of an up-stem,
+    /// the bottom note of a down-stem. The chord extents measured it from the near notehead, so over an E4-G4-B4
+    /// up-stem the fermata kept its default place, inside the stem's reach, and under an A4-C5-E5 down-stem likewise.
+    @Test("a fermata clears a multi-note chord's stem tip as drawn", arguments: [false, true])
+    func clearsMultiNoteChordStemTip(below: Bool) throws {
+        guard #available(macOS 15.0, iOS 16.0, *) else { return }
+        let notes: [(pitch: Int, tpc: Int)] = below
+            ? [(69, 17), (72, 14), (76, 18)] // A4, C5, E5: stems down
+            : [(64, 18), (67, 15), (71, 19)] // E4, G4, B4: stems up
+        let doc = Self.laidOut(Self.fermataOverChordScore(notes: notes, below: below))
+        let (fermataY, stem, drawn) = try Self.fermataAndDrawnStem(doc)
+        let sp: CGFloat = 28.0 / 4
+        if below {
+            try #require(stem == .down)
+            let glyphTop = fermataY + FermataGlyphMetrics.below.topOffset * sp
+            #expect(
+                glyphTop >= drawn.endY + sp * 0.5 - 0.001,
+                "fermata glyph top \(glyphTop) must clear the drawn stem tip \(drawn.endY) by ≥ 0.5 sp",
+            )
+        } else {
+            try #require(stem == .up)
+            let glyphBottom = fermataY + FermataGlyphMetrics.above.bottomOffset * sp
+            #expect(
+                glyphBottom <= drawn.startY - sp * 0.5 + 0.001,
+                "fermata glyph bottom \(glyphBottom) must clear the drawn stem tip \(drawn.startY) by ≥ 0.5 sp",
+            )
+        }
+    }
+
     @Test("fermataAbove clears stem-up endpoint")
     func aboveClearsStemUp() throws {
         guard #available(macOS 15.0, iOS 16.0, *) else { return }

@@ -4,6 +4,18 @@
 /// with three of its decisions exposed as `RhythmSpellingPolicy` knobs. It is a pure function of one span: the
 /// caller decides what a span IS (which notes tie into one, which rests run together) and lays the answer out.
 public enum RhythmSpelling {
+    /// Whether bar `measureIndex` of `staff`, `barTicks` long under `meter`, is a pickup for `durations(...)`'s
+    /// `isPickup` — the rule every edit of this package spells a span with (MuseScore's narrow `isAnacrusis`): a bar
+    /// shorter than its meter that is the staff's first, is flagged irregular, or follows a section break. A short
+    /// final bar is not one. A host laying out spans of its own reads it here rather than restating it.
+    public static func isPickupBar(
+        staff: Staff, measureIndex: Int, meter: TimeSignature, barTicks: Int, division: Int,
+    ) -> Bool {
+        BarMeter.isPickupBar(
+            staff: staff, measureIndex: measureIndex, meter: meter, barTicks: barTicks, division: division,
+        )
+    }
+
     /// Spells one span. `start` and `length` are ticks from the bar's NOTIONAL start (the caller has already added a
     /// pickup's offset). `.keepWritten` is read as `.split` here — it is a span-level rule, applied by the caller.
     ///

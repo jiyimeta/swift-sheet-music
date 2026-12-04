@@ -120,11 +120,12 @@ struct InstrumentChangeLayoutTests {
             texts.first { $0.text == "to Accordion" && $0.style == .instrumentChange },
         )
         let pizz = try #require(texts.first { $0.text == "pizz." && $0.style == .staffText })
-        // Instrument changes retain their legacy anchor at staffTop - 2 sp. Staff text
-        // now uses baseline staffTop - 1 sp plus descent, limited by 0.5 sp staff clearance.
+        // Instrument changes retain their legacy anchor at staffTop - 2 sp. Staff text uses baseline staffTop - 1 sp
+        // (its origin a descent below that), and its skyline shape is its ink: the p of "pizz." reaches about 0.4 sp
+        // under the baseline, so it clears the staff's 0.5 sp minimum distance and nothing moves it.
         let font = TextInkGeometry.font(for: .staffText, metrics: document.metrics)
         let descent = FontMetrics.provider.descent(font: font)
-        let gap = min(document.metrics.sp + descent, document.metrics.sp * 1.5)
+        let gap = document.metrics.sp + descent
         #expect(abs(pizz.origin.y - change.origin.y - gap) < 0.001)
     }
 

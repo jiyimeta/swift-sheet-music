@@ -65,6 +65,10 @@ extension ScoreEditSession {
             let command = SetNotePlay(at: location, play: play)
             guard let note = score[location] else { return command }
             return note.play == play ? nil : command
+        case let .setStemDirection(location, direction):
+            // `restates` is false wherever the command refuses (a missing slot, a rest, a cross-staff beam).
+            let command = SetStemDirection(at: location, direction: direction)
+            return SetStemDirection.restates(direction, at: location, in: score) ? nil : command
         default:
             // Reached only through `command(for:in:depth:)`'s grouped case, which already narrows the intent;
             // the `default` exists because that narrowing is a `case` list, not a type.

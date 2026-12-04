@@ -24,6 +24,113 @@ and this project adheres to
     when that happens.
   - The PDF importer still mints at random: OMR output is not the same across devices, so nothing can rely on it.
 
+## [4.48.0] - 2026-12-02
+
+### Added
+
+- **A score's default text position can be set.** `SetTextPlacementStyle(role:side:position:)` writes the Style's
+  position for one text role on one side (`style.textPlacement[role].positionAbove` / `positionBelow`, the
+  `<…PosAbove>` / `<…PosBelow>` rows) — what every text of the role without an offset of its own is placed at — and
+  `nil` clears it back to the role's built-in default; the role's placement and the other side are left as they were.
+  The inverse restores the previous value, `nil` included. `EditIntent.setTextPlacementStyle(role:side:position:)`
+  relays it, planned to nothing when the Style already holds the value (wire index 99; the role as its raw string,
+  the side as one byte, 0 above and 1 below, and the position as a presence flag with two doubles, an unknown role or
+  side refused).
+- **A stem direction can be set.** `SetStemDirection(at:direction:)` writes Up, Down or Auto (`nil`) where MuseScore
+  writes it: an unbeamed chord's own `stemDirection`; for a beamed chord the beam's, as `Beam::setDirection` does — the
+  group leader's `beamStemDirection` and every member's own take the value, a beam direction left on another member is
+  cleared, and nothing at all is written when the beam already holds it; for a two-note tremolo pair, both chords' own,
+  as `TremoloTwoChord::setDirection` does. A rest is refused as `.wrongElementKind`, and a beam across two staves as
+  the new `EditRefusal.Reason.crossStaffBeam(at:)` (`edit.crossStaffBeam`), since the layout ignores a set direction
+  there; a host that switches over the reasons has a case to add. The inverse restores every chord it changed.
+  `EditIntent.setStemDirection(at:direction:)` relays it, planned to nothing when the beam, the pair or the chord
+  already holds the value (wire index 98; the direction as one byte, 0 Auto, 1 up, 2 down, any other refused).
+  Readers for a host: `SetStemDirection.unit(of:in:)`, the chord whose write governs a location (two chords with one
+  unit are one write); `governing(at:in:)`, the set direction the layout reads first for that unit;
+  `current(at:in:)`, the chord's own value, which MuseScore's inspector shows.
+- **`LayoutDocument.drawnStemDirections(of:)`** reports the stem each requested chord is drawn with, read from the
+  laid-out document in its own addressing (a cross-staff chord is found on the staff it is drawn on, a hidden chord
+  drawn grey among the hidden elements); a chord that is not laid out, and a rest, are absent. A host asks it to flip a
+  chord whose direction the score leaves to the layout.
+- **Lyric entry can stop on every rest.** `LyricInputPlanner.plan(typing:terminatedBy:at:in:rests:)`,
+  `nextCursor(from:in:rests:)` and `previousCursor(from:in:rests:)` take a `RestStops`: `.withSyllable`, the default
+  and MuseScore's `navigateToLyrics`, stops only on a rest that already carries a syllable on the verse; `.every` stops
+  on each rest, for Space, hyphen and underscore alike, so a syllable — a word's last letter, a shout — can be typed
+  under a rest without selecting it first. MuseScore has no such mode; it is a host preference. Existing callers are
+  unchanged. The macOS example has a "Stop on every rest" toggle in its sidebar.
+- **`RhythmSpelling.isPickupBar(staff:measureIndex:meter:barTicks:division:)`** answers whether a bar is a pickup by
+  the rule every edit spells a span with (MuseScore's narrow `isAnacrusis`): shorter than its meter, and the staff's
+  first bar, irregular, or after a section break. A host that lays out spans of its own for `durations(...)` reads
+  `isPickup` here instead of restating the rule.
+
+### Changed
+
+- **`Score.stableFingerprint` covers the Style's text positions.** The positions `SetTextPlacementStyle` writes
+  (`style.textPlacement[role].positionAbove` / `positionBelow`) are mixed in by occupants: tag 141 above and 142
+  below, each followed by the role's raw value and the two coordinates, in `TextPlacementRole` order. A position with a
+  non-finite coordinate, which a save does not write, feeds nothing. A mirror that missed a Style edit used to agree;
+  it now differs. The role's placement and every other Style field stay out. A score whose Style holds no position
+  hashes as before, and so does every committed replay golden but the `textPlacementStyle` chain's. **A score read
+  from a MuseScore 4 `.mscz` does hold them**: MuseScore 4 writes every style value into `score_style.mss`, and the
+  decoder keeps each `<…PosAbove>` / `<…PosBelow>` it reads, so such a score, and any score saved from one, has a new
+  fingerprint. Nothing in this package and no known host persists a fingerprint: the hosts compare two copies held in
+  one process, and an edit relay between two separately linked engines is gated by `engineVersionStamp`, so nothing
+  needs migrating. A host that compares a fingerprint computed before 4.48.0 with one computed after must re-baseline
+  rather than read the mismatch as drift.
+
+### Fixed
+
+- **The Style's default text side reads and writes MuseScore's `0` / `1`.** MuseScore writes a Style's
+  `<staffTextPlacement>`, `<lyricsPlacement>` and the other default sides as the integer of `PlacementV` — `0` above,
+  `1` below (`MStyle::save`) — and reads them with `toInt()`. The decoder took only the words "above" / "below", so a
+  MuseScore score's side came in as no value and, its tag being consumed, was dropped from the next save; and the
+  "below" the encoder wrote read as above in MuseScore. The side is read and written as the integer now, and the words
+  written before still read. An element's own `<placement>` stays a word, as MuseScore writes it.
+- **A chord's stem is reserved in the skyline from its far notehead, where it is drawn.** Every renderer draws an
+  unbeamed stem 3.5 sp past the far notehead — the top note of an up-stem, the bottom note of a down-stem — but the
+  skyline measured it from the near one, so a chord of more than one note had its stem reserved short by the chord's
+  span (C4-E4-G4 up: 1.5 sp over the G4, where 3.5 sp is drawn), and a text, dynamic or tempo mark over an up-stem
+  chord, or under a down-stem one, could be placed in the drawn stem. It is reserved to the drawn tip now, as
+  MuseScore's chord shape holds the stem it draws (`ChordLayout::fillShape`), and the per-tick chord extents that place
+  fermatas measure it the same way. "Text" over C4-E4-G4 rises from 0.970 sp to 1.0 sp over the top line, 0.5 sp over
+  the tip. A single note does not move, and no stem is drawn differently. A single-chord tremolo still centers its bars
+  on a stem measured from the near notehead (`stemEndpoints`), which moves drawing and is left for the stem-length work
+  (kept as a known issue).
+- **A note on the middle line stems down, as in MuseScore.** `StemDirectionRule.direction(for:)` sent a chord up when
+  its median step was at or below the middle line; it is now MuseScore's `computeAutoStemDirection`: the notes are
+  paired from the outside in, the first pair not balanced about the middle line decides, and a chord balanced all the
+  way in — a single middle-line note among them — goes down. A beam applies it to the distinct staff positions of its
+  notes, as `BeamLayout::layout1` does. A B4 quarter or half no longer lifts the staff text over it (2.496 sp, now
+  MuseScore's 0.970 sp). The per-tick chord extents that place dynamics and fermatas now reserve a stem only where one
+  is drawn, so a middle-line whole note stemming down pushes no dynamic below it. An expression snapped to a dynamic
+  the skyline then moves off the clef's box stays behind it (kept as a known issue; MuseScore aligns the pair after
+  autoplace).
+- **A staff text's skyline shape is its ink, as in MuseScore.** The skyline cleared a staff or system text's
+  typographic box, which reaches Edwin's 0.526 sp descent under the baseline, so a pushed text without descenders sat
+  about half a space too far from what pushed it ("Text" over an A4's up-stem: ink bottom 1.996 sp over the top line,
+  now 1.5 sp, 0.5 sp over the tip), and every staff text was nudged 0.026 sp off its default place by the staff's own
+  clearance. It is now the ink the renderers draw (`TextInkGeometry`), as MuseScore's text shape is each fragment's
+  tight rect; a text with no ink keeps its box. This covers every style drawn through the `.staffText` case (staff and
+  system text, expressions, instrument changes, swing markings, fingerings). Hit targets do not move: a swing
+  marking is still clicked in its typographic box.
+- **A chord drawn without a stem keeps none in the skyline.** Every chord reserved a 3.5 sp stem, so a whole note or
+  a breve on the middle line held an invisible obstacle 1.5 sp over the staff and pushed the staff text above it to
+  2.496 sp, where MuseScore leaves it at 0.970 sp. A stem is reserved now only where one is drawn — the renderers and
+  the skyline share `StemGeometry.hasStem(_:)` — and a stem set invisible reserves none, as in MuseScore's chord shape
+  (`ChordLayout::fillShape`). A figured bass placed above a whole note had sat a space over the top line only on that
+  stem; it now sits 0.5 sp over it, half a space under MuseScore's, whose figure shape is its items' line boxes (kept as
+  a known issue).
+- **A part added to a score with a pickup keeps the pickup.** `AddPart` built every bar of the new part at the nominal
+  length of its meter: it copied the reference staff's key and time signatures but not the bar's `actualLength` or
+  `irregular`, so the new part's anacrusis (and any short bar) lasted a full bar and the part ran ahead of the score
+  from there on. Both are now copied, bar by bar.
+- **A beam's visibility or stem direction set by an edit survives a save where the file had a `<Beam>`.** The decoder
+  keeps a file's `<Beam>` in the voice for the children the model does not hold (`<eid>`, `<l1>`, `<l2>`), and the
+  encoder wrote it back verbatim in place of its own, so the `<visible>` and `<StemDirection>` it was read with came
+  back on reopening and undid a `SetBeamVisible` or a `SetStemDirection`. That node now carries what its leading chord's
+  `beamVisible` and `beamStemDirection` say — the child rewritten where it stands, inserted where MuseScore writes it,
+  or removed for the default — with every other child kept; a node no edit touched is written exactly as it was read.
+
 ## [4.47.0] - 2026-11-26
 
 ### Added

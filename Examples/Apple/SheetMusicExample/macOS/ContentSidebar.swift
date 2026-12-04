@@ -57,6 +57,9 @@
         let onExportAudio: () -> Void
         /// Shows the audio-track inspector (recordings, grid alignment, export with tracks).
         @Binding var showsAudioTracks: Bool
+        /// Read by `LyricInputSession.rests` under the same key.
+        @AppStorage(LyricInputSession.stopsOnEveryRestKey)
+        private var lyricEntryStopsOnEveryRest = false
 
         var body: some View {
             List {
@@ -202,6 +205,20 @@
                                     && layoutMode != .horizontal
                             ),
                     )
+                }
+                Section("Lyric Entry") {
+                    Toggle(isOn: $lyricEntryStopsOnEveryRest) {
+                        Label("Stop on every rest", systemImage: "text.cursor")
+                    }
+                    Text(
+                        """
+                        Space, hyphen, underscore, → and ⇧Space stop on \
+                        rests without a syllable too \
+                        (`LyricInputPlanner.RestStops.every`).
+                        """,
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 }
                 Section("Display") {
                     Toggle(isOn: $collapseMultiMeasureRests) {

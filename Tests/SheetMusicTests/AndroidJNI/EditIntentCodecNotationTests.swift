@@ -4,8 +4,8 @@ import Testing
 import Wirelet
 
 /// Round trips, discriminator pins and hand-mutated-wire refusals for the note / chord payloads (intents 50…57,
-/// edit-command parity group 4, and 97, `setOrnament`). Its own file, like `EditIntentCodecMarkTests`, because
-/// `EditIntentCodecTests.swift` is past SwiftLint's 400-line budget already.
+/// edit-command parity group 4, 97, `setOrnament`, and 98, `setStemDirection`). Its own file, like
+/// `EditIntentCodecMarkTests`, because `EditIntentCodecTests.swift` is past SwiftLint's 400-line budget already.
 @Suite("EditIntentCodec — notation payloads")
 struct EditIntentCodecNotationTests {
     private static let staff = StaffAddress(partIndex: 1, staffIndexInPart: 1)
@@ -48,6 +48,9 @@ struct EditIntentCodecNotationTests {
         .setOrnament(at: slot, kind: .trill, present: true),
         .setOrnament(at: slot, kind: .precompMordentUpperPrefix, present: false),
         .setOrnament(at: slot, kind: .unknown(subtype: "ornamentComma"), present: true),
+        .setStemDirection(at: slot, direction: nil),
+        .setStemDirection(at: slot, direction: .up),
+        .setStemDirection(at: slot, direction: .down),
     ]
 
     @Test("every notation intent survives an encode/decode round trip", arguments: cases)
@@ -144,10 +147,30 @@ struct EditIntentCodecNotationTests {
         #expect(throws: WireFormatError.unknownChoiceDiscriminator(0)) {
             try EditIntentCodec.decode(EditIntentWire.setGraceNotes(grace).encodeToData())
         }
+        var stem = SetStemDirectionIntentWire(location: Self.slot, direction: .down)
+        stem.direction = 3
+        #expect(throws: WireFormatError.unknownChoiceDiscriminator(3)) {
+            try EditIntentCodec.decode(EditIntentWire.setStemDirection(stem).encodeToData())
+        }
+    }
+
+    /// Intent 98's bytes, derived by hand from the tag table in `EditIntentCodec`'s doc comment: the discriminator,
+    /// the 12-byte slot and the direction byte — 0 Auto, 1 up, 2 down. The index is final (see that comment).
+    @Test func `a stem direction crosses as one byte`() throws {
+        let staff = StaffAddress(partIndex: 0, staffIndexInPart: 0)
+        let slot = VoiceElementID(staff: staff, measureIndex: 0, voiceIndex: 0, elementIndex: 0)
+        let header: [UInt8] = [0x13, 0x62, 0x0A, 0x10]
+        let location: [UInt8] = [0x0A, 0x0C, 0x0A, 0x04, 0x08, 0x00, 0x10, 0x00, 0x10, 0x00, 0x18, 0x00, 0x20, 0x00]
+        for (direction, byte) in [(nil, 0x00), (.up, 0x01), (.down, 0x02)] as [(StemDirectionOverride?, UInt8)] {
+            let intent = EditIntent.setStemDirection(at: slot, direction: direction)
+            #expect([UInt8](EditIntentCodec.encode(intent)) == header + location + [0x10, byte])
+            #expect(try EditIntentCodec.decode(EditIntentCodec.encode(intent)) == intent)
+        }
+        #expect(EditIntentCodec.encode(.setStemDirection(at: slot, direction: nil))[1] == 98)
     }
 
     /// Intent 97's bytes, derived by hand from the tag table in `EditIntentCodec`'s doc comment: the discriminator, the
-    /// 12-byte slot, the token and the flag. The index is provisional (see that comment); the payload is not.
+    /// 12-byte slot, the token and the flag. Final since 4.47.0 carried them.
     @Test func `an ornament crosses as its token`() throws {
         let staff = StaffAddress(partIndex: 0, staffIndexInPart: 0)
         let slot = VoiceElementID(staff: staff, measureIndex: 0, voiceIndex: 0, elementIndex: 0)

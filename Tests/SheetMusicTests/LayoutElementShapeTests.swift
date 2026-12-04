@@ -47,7 +47,7 @@ struct LayoutElementShapeTests {
     }
 
     /// A stem-up chord's shape must reach from the stem tip
-    /// (3.5 sp above the lowest notehead) down past the notehead.
+    /// (3.5 sp above the top notehead) down past the notehead.
     @Test func stemUpChordShapeCoversStemTip() throws {
         let chord = LayoutElement.chord(
             notes: [note(step: 0, y: 14)], duration: .quarter,
@@ -82,6 +82,50 @@ struct LayoutElementShapeTests {
         ))
         let box = try #require(shape.bbox)
         #expect(abs(box.maxY - 38.5) < 0.01) // 14 + 24.5
+    }
+
+    /// An unbeamed quarter chord of `steps` (staff steps over the middle line, which sits at y = 14).
+    private func quarterChord(steps: [Int], stem: StemDirection) -> LayoutElement {
+        .chord(
+            notes: steps.map { note(step: $0, y: 14 - CGFloat($0) * metrics.sp / 2) }, duration: .quarter,
+            stem: stem, stemOrigin: CGPoint(x: 40, y: 14),
+            hasArpeggio: false, arpeggioRawType: nil,
+            isBeamed: false, voiceIndex: 0, stemExtension: 0,
+            stemIsInvisible: false, mag: 1,
+        )
+    }
+
+    /// The stem every renderer draws for `chord` (`StemGeometry.compute`, as `ScoreLayerBuilder` and the draw program).
+    private func drawnStem(of chord: LayoutElement) -> StemGeometry.Result? {
+        guard case let .chord(notes, _, stem, _, _, _, _, _, stemExtension, _, _) = chord else { return nil }
+        return StemGeometry.compute(
+            noteOrigins: notes.map(\.origin), direction: stem, beamY: nil,
+            defaultStemLength: metrics.defaultStemLength, stemExtension: stemExtension,
+            stemThickness: metrics.stemThickness, sp: metrics.sp,
+        )
+    }
+
+    /// A chord's stem is drawn `defaultStemLength` past its far notehead — the top note of an up-stem — and the
+    /// skyline reserves it to that same y. It measured from the near notehead (the bottom note) instead, and reserved
+    /// a C4-E4-G4 up-stem 1.5 sp over the G4 where 3.5 sp is drawn: a text over the chord could sit in the stem.
+    @Test func multiNoteUpStemIsReservedToItsDrawnTip() throws {
+        let chord = quarterChord(steps: [-6, -4, -2], stem: .up) // C4, E4, G4 in the treble staff
+        let box = try #require(LayoutElementShape.shape(for: chord, id: 0, xOffset: 0, metrics: metrics)?.bbox)
+        let drawn = try #require(drawnStem(of: chord))
+        // The G4 at 14 + 7 = 21, the tip 3.5 sp over it: 21 − 24.5 = −3.5.
+        #expect(abs(drawn.startY - -3.5) < 0.01)
+        #expect(abs(box.minY - drawn.startY) < 0.01, "skyline top \(box.minY), drawn tip \(drawn.startY)")
+    }
+
+    /// The down-stem mirror: an A4-C5-E5 stem is drawn 3.5 sp under the A4, the bottom note, and reserved there — not
+    /// 3.5 sp under the E5, 2 sp short.
+    @Test func multiNoteDownStemIsReservedToItsDrawnTip() throws {
+        let chord = quarterChord(steps: [-1, 1, 3], stem: .down) // A4, C5, E5 in the treble staff
+        let box = try #require(LayoutElementShape.shape(for: chord, id: 0, xOffset: 0, metrics: metrics)?.bbox)
+        let drawn = try #require(drawnStem(of: chord))
+        // The A4 at 14 + 3.5 = 17.5, the tip 3.5 sp under it: 17.5 + 24.5 = 42.
+        #expect(abs(drawn.endY - 42) < 0.01)
+        #expect(abs(box.maxY - drawn.endY) < 0.01, "skyline bottom \(box.maxY), drawn tip \(drawn.endY)")
     }
 
     /// An above-arcing tie extends the shape past the notehead.
@@ -260,19 +304,25 @@ struct LayoutElementAutoplacedShapeTests {
         #expect(framed.height > plain.height)
     }
 
-    /// `.bottomLeading` anchor: the rect sits ABOVE origin.y and
-    /// starts AT origin.x.
+    /// `.bottomLeading` anchor: a staff text's typographic box — its
+    /// hit box — sits ABOVE origin.y and starts AT origin.x, and its
+    /// skyline shape is the ink drawn inside it.
     @Test func bottomLeadingAnchorPlacesRectAboveOrigin() throws {
         let el = LayoutElement.staffText(
             text: "dolce", origin: CGPoint(x: 30, y: 10),
             color: nil, style: .staffText, anchor: nil,
         )
+        let box = try #require(LayoutElementShape.staffTextBoxRect(for: el, metrics: metrics))
+        #expect(abs(box.maxY - 10) < 0.01)
+        #expect(abs(box.minX - 30) < 0.01)
         let shape = try #require(LayoutElementShape.shape(
             for: el, id: 0, xOffset: 0, metrics: metrics,
         ))
-        let box = try #require(shape.bbox)
-        #expect(abs(box.maxY - 10) < 0.01)
-        #expect(abs(box.minX - 30) < 0.01)
+        let ink = try #require(TextInkGeometry.rects(for: el, metrics: metrics)?.first)
+        let sky = try #require(shape.bbox)
+        #expect(abs(sky.minX - ink.minX) < 0.01 && abs(sky.maxX - ink.maxX) < 0.01)
+        #expect(abs(sky.minY - ink.minY) < 0.01 && abs(sky.maxY - ink.maxY) < 0.01)
+        #expect(ink.maxY < box.maxY && ink.minY > box.minY)
     }
 
     /// `.center` anchor (lyrics): the rect straddles origin on both

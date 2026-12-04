@@ -21,19 +21,23 @@
         @Test("Stem-down 8th's flag does not collide with the lyric")
         func lyricClearsStemDownEighthFlag() {
             guard #available(macOS 15.0, *) else { return }
-            // Wide-spread chord: D4 + G5 + A5. Median is positive
-            // so stems are forced down; the lowest note D4 sits well
-            // below the staff middle, so the stem-down stem extends
-            // far past the staff bottom (and past the default lyric
-            // base floor of `staffMidY + 4 sp`). With an 8th flag,
-            // the visual south reaches further still — the case the
-            // user reported as overlapping.
+            // Wide-spread chord: D4 + G5 + A5. A5 is further above
+            // the middle line than D4 is below it, so the stem goes
+            // down (MuseScore pairs the outermost notes); the lowest
+            // note D4 sits well below the staff middle, so the
+            // stem-down stem extends far past the staff bottom (and
+            // past the default lyric base floor of `staffMidY + 4 sp`).
+            // With an 8th flag, the visual south reaches further still
+            // — the case the user reported as overlapping. G5 and A5
+            // are spelled G and A (tpc 15, 17): spelled E and F (18,
+            // 20), as they were, they sat on E5 and F5, which D4
+            // outweighs, and the stem went up.
             let chord = Chord(
                 duration: .eighth,
                 notes: ChordNotes([
                     Note(pitch: 62, tpc: 16), // D4
-                    Note(pitch: 79, tpc: 18), // G5
-                    Note(pitch: 81, tpc: 20), // A5
+                    Note(pitch: 79, tpc: 15), // G5
+                    Note(pitch: 81, tpc: 17), // A5
                 ]),
                 lyrics: [Lyric(text: "ah", syllabic: .single)],
             )

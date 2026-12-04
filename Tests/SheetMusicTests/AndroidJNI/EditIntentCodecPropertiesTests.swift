@@ -132,6 +132,36 @@ struct EditIntentCodecPropertiesTests {
         #expect(throws: WireFormatError.unknownChoiceDiscriminator(255)) { try placement.decoded() }
     }
 
+    @Test("a text placement style round trips with and without a position, and is intent 99")
+    func textPlacementStyleRoundTrips() throws {
+        let cases: [EditIntent] = [
+            .setTextPlacementStyle(role: .staffText, side: .above, position: ScoreOffset(x: 0, y: -4)),
+            .setTextPlacementStyle(role: .lyrics, side: .below, position: nil),
+            .setTextPlacementStyle(role: .romanNumeral, side: .above, position: ScoreOffset(x: 0.5, y: -3)),
+        ]
+        for intent in cases {
+            #expect(try EditIntentCodec.decode(EditIntentCodec.encode(intent)) == intent)
+            #expect(EditIntentCodec.encode(intent)[1] == 99)
+        }
+        for role in TextPlacementRole.allCases {
+            let intent = EditIntent.setTextPlacementStyle(role: role, side: .below, position: nil)
+            #expect(try EditIntentCodec.decode(EditIntentCodec.encode(intent)) == intent)
+        }
+    }
+
+    @Test("a text placement style refuses an unknown role or side and ignores an absent position's placeholders")
+    func textPlacementStyleRefusals() throws {
+        var wire = SetTextPlacementStyleIntentWire(role: .lyrics, side: .above, position: nil)
+        wire.x = 7
+        wire.y = 9
+        #expect(try wire.decoded().position == nil)
+        wire.side = 2
+        #expect(throws: WireFormatError.unknownChoiceDiscriminator(2)) { try wire.decoded() }
+        wire.side = 0
+        wire.role = "nonsense"
+        #expect(throws: EditWireError.unknownTextPlacementRole("nonsense")) { try wire.decoded() }
+    }
+
     @Test("target discriminators remain text 0, note 1, chord / tempo 2; unknown targets are refused")
     func targetDiscriminators() throws {
         #expect(ElementColorTargetWire(from: .note(Self.note)).encodeToData()[1] == 1)

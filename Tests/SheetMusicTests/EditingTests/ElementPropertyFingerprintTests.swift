@@ -1,10 +1,10 @@
 @testable import SheetMusicCore
 import Testing
 
-/// `offset` and `autoplace` are deliberately not hashed. `offset` is named as excluded display trivia in
-/// `ScoreFingerprintHasher`, and `placement` was kept out because preserved markup is not hashed and mixing it in
-/// would invalidate every committed replay golden (`docs/musescore-model-parity.md` §7.2.3). These tests fail if
-/// a later change mixes either field in.
+/// `offset` and `autoplace` are deliberately not hashed: `Score.stableFingerprint`'s doc comment names both as left
+/// out, since most MuseScore files author an `<offset>`. These tests fail if a later change mixes either field in.
+/// `placement`, once kept out beside them, has been hashed by occupants since (tags 68…84): an element with none feeds
+/// nothing, so it moved no committed replay golden. So are the Style's text positions (tags 141 / 142).
 @Suite("Element property fingerprint neutrality")
 struct ElementPropertyFingerprintTests {
     private static let staff = StaffAddress(partIndex: 0, staffIndexInPart: 0)

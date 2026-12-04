@@ -127,6 +127,50 @@ public struct SetElementPlacementIntentWire {
     }
 }
 
+/// A decode failure that names the unknown value itself. `WireFormatError` (in Wirelet) only carries numeric
+/// discriminators, which cannot name a string-valued field such as a text-placement role.
+public enum EditWireError: Error, Equatable {
+    /// A text-placement role string this build does not know.
+    case unknownTextPlacementRole(String)
+}
+
+/// Tags: 1 role (`TextPlacementRole.rawValue`), 2 side (UInt8: 0 above, 1 below), 3 hasPosition, 4 x, 5 y. Doubles for
+/// the position, as `SetTextOffsetIntentWire`; zeroed placeholders when it is absent, which readers ignore.
+@WireFormat
+public struct SetTextPlacementStyleIntentWire {
+    public var role: String
+    public var side: UInt8
+    public var hasPosition: UInt8
+    public var x: Double
+    public var y: Double
+
+    public init(role: TextPlacementRole, side: Placement, position: ScoreOffset?) {
+        self.role = role.rawValue
+        switch side {
+        case .above: self.side = 0
+        case .below: self.side = 1
+        }
+        hasPosition = position == nil ? 0 : 1
+        x = position?.x ?? 0
+        y = position?.y ?? 0
+    }
+
+    /// Throws `EditWireError.unknownTextPlacementRole` naming the role string this build does not know — a role a newer
+    /// writer added — and `WireFormatError.unknownChoiceDiscriminator` for an unknown side.
+    public func decoded() throws -> (role: TextPlacementRole, side: Placement, position: ScoreOffset?) {
+        guard let decodedRole = TextPlacementRole(rawValue: role) else {
+            throw EditWireError.unknownTextPlacementRole(role)
+        }
+        let decodedSide: Placement
+        switch side {
+        case 0: decodedSide = .above
+        case 1: decodedSide = .below
+        default: throw WireFormatError.unknownChoiceDiscriminator(UInt32(side))
+        }
+        return (decodedRole, decodedSide, hasPosition == 0 ? nil : ScoreOffset(x: x, y: y))
+    }
+}
+
 /// Tags: 1 target, 2 hasOffset, 3 x, 4 y. Doubles, like the tempo and fermata payloads: `ScoreOffset` is two
 /// spatium-unit Doubles and quantizing them here would silently move ink a host placed by hand.
 /// When absent, writers emit zeroed placeholders and readers ignore them.

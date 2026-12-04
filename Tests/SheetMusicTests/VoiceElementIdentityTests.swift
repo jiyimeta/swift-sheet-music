@@ -156,6 +156,37 @@ struct VoiceElementIdentityTests {
         #expect(identifiers(editor.score) == before)
     }
 
+    @Test func stemDirectionChangesValueAndKeepsIdentity() throws {
+        let editor = ScoreEditor(score: score([chord()]))
+        let before = identifiers(editor.score)
+        try editor.apply(SetStemDirection(at: location, direction: .down))
+        #expect(elements(editor.score)[0] != chord())
+        #expect(identifiers(editor.score) == before)
+        try editor.apply(SetStemDirection(at: location, direction: nil))
+        #expect(elements(editor.score)[0] == chord())
+        #expect(identifiers(editor.score) == before)
+        try editor.undo()
+        #expect(elements(editor.score)[0] != chord())
+        #expect(identifiers(editor.score) == before)
+    }
+
+    /// A beam write reaches every member, and so does its inverse: none of them may come back as a new element.
+    @Test func beamStemDirectionKeepsEveryMembersIdentity() throws {
+        let eighth = VoiceElement.chord(Chord(duration: .eighth, notes: [Note(pitch: 60, tpc: 14)]))
+        let editor = ScoreEditor(score: score([eighth, eighth, eighth, eighth]))
+        let before = identifiers(editor.score)
+        try editor.apply(SetStemDirection(at: location, direction: .up))
+        // Outside the macro, for the reason `editorAssignsLiteralVoiceSlots` gives.
+        let everyMemberWritten = elements(editor.score).values.allSatisfy { $0 != eighth }
+        #expect(everyMemberWritten)
+        #expect(identifiers(editor.score) == before)
+        try editor.undo()
+        #expect(elements(editor.score).values == [eighth, eighth, eighth, eighth])
+        #expect(identifiers(editor.score) == before)
+        try editor.redo()
+        #expect(identifiers(editor.score) == before)
+    }
+
     @Test func splitRestKeepsOnlyOnsetPieceIdentity() throws {
         let editor = ScoreEditor(score: score([.rest(duration: .whole)]))
         let before = identifiers(editor.score)

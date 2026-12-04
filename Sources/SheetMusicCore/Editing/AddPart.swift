@@ -166,7 +166,9 @@ public struct AddPart: EditCommand {
     }
 
     /// Builds the new part's bars from the score it is joining: one measure rest per existing measure, preceded by
-    /// whatever key / time signature the reference staff declares in that same bar.
+    /// whatever key / time signature the reference staff declares in that same bar, and as long as that bar is — its
+    /// `actualLength` and `irregular` copied, as MuseScore's bar is one length on every staff. Without them a pickup
+    /// came out a full bar long in the new part, which then ran a bar's worth of beats ahead of the rest of the score.
     ///
     /// `Part.init(blankPlan:id:measures:)` is the shared builder `Score.blank(_:)` uses, so the instrument wiring,
     /// the multi-staff brace and the percussion key-signature strip are all identical to a freshly created score.
@@ -174,11 +176,13 @@ public struct AddPart: EditCommand {
         let count = MeasureStructure.measureCount(of: score)
         let reference = signatureReference(in: score)
         let measures = (0 ..< count).map { index -> Measure in
-            let voice = reference.measures.indices.contains(index)
-                ? reference.measures[index].voices.first
-                : nil
-            let prefix = voice.map { MeasureStructure.leadingSignaturePrefix(of: $0).filter(isSignature) } ?? []
-            return Measure(voices: [Voice(elements: prefix + [.rest(duration: .measure)])])
+            let bar = reference.measures.indices.contains(index) ? reference.measures[index] : nil
+            let prefix = bar?.voices.first.map { MeasureStructure.leadingSignaturePrefix(of: $0).filter(isSignature) }
+                ?? []
+            return Measure(
+                voices: [Voice(elements: prefix + [.rest(duration: .measure)])],
+                actualLength: bar?.actualLength, irregular: bar?.irregular ?? false,
+            )
         }
         return Part(blankPlan: plan, id: nextPartID(in: score), measures: measures)
     }

@@ -15,19 +15,24 @@ extension LayoutElementShape {
         let sp = metrics.sp
         switch element {
         case let .chord(
-            notes, _, stem, stemOrigin, _, _, _, _, stemExtension, _, mag,
+            notes, duration, stem, stemOrigin, _, _, _, _, stemExtension, stemIsInvisible, mag,
         ):
+            // An invisible stem is not in MuseScore's skyline: the chord shape takes it only when
+            // `stem->addToSkyline()`, false for an INVISIBLE element (`ChordLayout::fillShape`,
+            // `EngravingItem::addToSkyline`) — whether or not invisible elements are being shown.
             return chordRects(
                 notes: notes, stem: stem, stemOrigin: stemOrigin,
+                drawsStem: StemGeometry.hasStem(duration) && !stemIsInvisible,
                 stemExtension: stemExtension, mag: mag, metrics: metrics,
             )
-        case let .graceChord(notes, _, stem, stemOrigin, _, _, mag, _):
+        case let .graceChord(notes, duration, stem, stemOrigin, _, _, mag, _):
             // `relativeX` is already baked into `notes[].origin.x` and
             // `stemOrigin.x` at emission (`LayoutEngine+Placement`
             // passes `atX: chordX + relX`), so it must NOT be applied
             // again here.
             return chordRects(
                 notes: notes, stem: stem, stemOrigin: stemOrigin,
+                drawsStem: StemGeometry.hasStem(duration),
                 stemExtension: 0, mag: mag, metrics: metrics,
             )
         case let .beam(from, to, _, level, _):
@@ -144,9 +149,14 @@ extension LayoutElementShape {
     /// only adds horizontal width at a notehead's own Y (already inside
     /// the notehead rect for skyline purposes), and a flag extends
     /// sideways from the stem tip rather than beyond it.
+    ///
+    /// `drawsStem` is false for a chord the renderers draw without a stem — a whole note or a breve
+    /// (`StemGeometry.hasStem`), or a stem set invisible — which then reserves none: MuseScore's chord shape holds the
+    /// stem only when the chord has one (`ChordLayout::fillShape`). A whole note on the middle line used to hold an
+    /// invisible 3.5 sp stem 1.5 sp over the staff, and push the text above it.
     static func chordRects(
         notes: [LayoutChordNote], stem: StemDirection,
-        stemOrigin: CGPoint, stemExtension: CGFloat,
+        stemOrigin: CGPoint, drawsStem: Bool, stemExtension: CGFloat,
         mag: CGFloat, metrics: StaffMetrics,
     ) -> [CGRect] {
         let sp = metrics.sp
@@ -166,10 +176,14 @@ extension LayoutElementShape {
         }
         let ys = notes.map(\.origin.y)
         let stemLength = metrics.defaultStemLength * mag + stemExtension
-        if let top = ys.min(), let bottom = ys.max() {
+        if drawsStem, let top = ys.min(), let bottom = ys.max() {
+            // The stem ends `stemLength` past the FAR notehead — the top note up, the bottom note down — where every
+            // renderer draws it (`StemGeometry.compute`) and the lyric clearance reserves it. Measured from the near
+            // notehead, a chord's stem was reserved short by the chord's span (C4-E4-G4 up: 1.5 sp over the G4, where
+            // 3.5 sp is drawn).
             let tipY = stem == .up
-                ? bottom - stemLength
-                : top + stemLength
+                ? top - stemLength
+                : bottom + stemLength
             let stemTop = min(tipY, top)
             let stemBottom = max(tipY, bottom)
             // Where the renderers draw it (`StemGeometry.compute`): on the notehead's edge, the right one up and the

@@ -112,7 +112,7 @@ own substantive logic.
 | `SetJumps` | not in the example — host command registry | — |
 | `SetMarkers` | not in the example — host command registry | — |
 | `SetArticulation` | not in the example — host command registry | sugar |
-| `SetOrnament` | not in the example — host command registry (one ornament kind on or off a chord; a write keeps an ornament of the kind that is already there, a clear takes every one of the kind; `EditIntent.setOrnament`, wire index 97, provisional until the unreleased vibrato properties land) | sugar |
+| `SetOrnament` | not in the example — host command registry (one ornament kind on or off a chord; a write keeps an ornament of the kind that is already there, a clear takes every one of the kind; `EditIntent.setOrnament`, wire index 97) | sugar |
 | `SetGraceNotes` | not in the example — host command registry | sugar |
 | `SetTremolo` | not in the example — host command registry | sugar |
 | `SetArpeggio` | not in the example — host command registry | sugar |
@@ -127,6 +127,7 @@ own substantive logic.
 | `SetElementVisible` | not in the example — host command registry | sugar |
 | `SetNoteVisible` | not in the example — host command registry | sugar |
 | `SetStemVisible` | not in the example — host command registry | sugar |
+| `SetStemDirection` | not in the example — host command registry (MuseScore's Stem direction, and the explicit value a Flip writes: an unbeamed chord's own, a beam's — the leader's `beamStemDirection` and every member's own, as `Beam::setDirection` writes them, clearing a beam direction left on another member, and nothing at all when the beam already holds the value — or both chords' own in a two-note tremolo pair, as `TremoloTwoChord::setDirection` writes them; a beam across two staves is refused; `EditIntent.setStemDirection`, wire index 98) | sugar |
 | `SetBeamVisible` | not in the example — host command registry | sugar |
 | `SetSlur` | not in the example — host command registry | sugar |
 | `SetHairpin` | not in the example — host command registry | sugar |
@@ -187,9 +188,11 @@ predates the project and keeps its own earlier wire index.
 own — it carries a list of `SetLyric` writes so one keystroke is one undo
 step — which is why it appears nowhere in the table above.
 
-`SetOrnament` is intent **97**, and its chain is `ReplayChain.ornaments`.
-The index is provisional: an unreleased branch takes 97–99 for vibrato and
-chord-line playback properties, and whichever lands second renumbers.
+`SetOrnament` is intent **97**, and its chain is `ReplayChain.ornaments`;
+4.47.0 carried it, so the index is final.
+
+`SetStemDirection` is intent **98**, and its chain is
+`ReplayChain.stemDirection`.
 
 `SetTextVisible` is marked *partly* sugar because only one of its four
 arms is: a chord symbol is a `VoiceElement`, so that arm delegates to
@@ -244,6 +247,8 @@ more commands: `SetNoteSmall` (80), `SetNotePlay` (81), `SetTextOffset`
 | `SetNotePlay` (81) | The mirror image of `SetNoteVisible`: `Note.play` governs MIDI output only (`MidiRenderer+*`, including its tremolo / glissando / bend realizations) and leaves the notehead drawn. Hiding a note does not silence it and muting it does not hide it — neither command derives the other. |
 | `SetTextOffset` (82) / `SetTextAutoplace` (83) | Both take a `ScoreTextID` — lyric, staff/system text, harmony, rehearsal mark — not a note, chord or spanner, because those four kinds are the only carriers whose `offset` and `autoplace` the layout reads. `offset` is read in one place, `LayoutEngine.placedTextOrigin`, whose callers cover exactly those four kinds across five call sites: the fifth places the text-entry cursor from the same authored offset, one more reader of the same four kinds rather than a fifth kind. `autoplace` is read at four `TextPlacementMetadata(autoplace:)` sites in `LayoutEngine+Placement.swift`, one per kind, plus two more construction sites for the lyric kind's own continuation rows (`LayoutEngine+Lyrics.swift`, `LayoutEngine+LyricHyphenSpans.swift`) — more sites, still the same four kinds, not a repo-wide claim of "nowhere else". `ElementProperties` carries both fields on every engravable — a note, a chord, a dynamic and a spanner all store and round-trip them — but there they are storing-but-inert, the same pattern `SetElementColor` (76) already found for `Chord.elementProperties.color`. |
 
+`SetTextPlacementStyle` (intent index 99) is the score-wide counterpart of `SetTextOffset`: it writes the Style's default position for one text role on one side (`style.textPlacement[role].positionAbove` / `positionBelow`, nil clearing it), which every text of that role without an offset of its own reads. It addresses no element, so it has nothing to refuse; its `affectedLocation` is the first slot of bar 0, where a rehearsal mark is anchored. On the wire the role is its raw string, the side one byte (0 above, 1 below), and the position a presence flag plus two doubles (zero placeholders when absent). Its chain is `ReplayChain.textPlacementStyle`. Since 4.48.0 `Score.stableFingerprint` walks the positions this command writes, by occupants (tag 141 above, 142 below, each with the role's raw value and both coordinates, in `TextPlacementRole` order; a non-finite position, which no save writes, feeds nothing), so a mirror that missed a Style write disagrees. The role's placement and every other Style field stay out of the hash, and so does the per-text `offset` `SetTextOffset` writes: a "Set as score default" that writes the Style and clears the text's offset is seen only by its Style half. The chain's chord-visibility writes, from before the walk covered the Style, stay as they were recorded.
+
 ---
 
 ## C. Still out of reach
@@ -268,7 +273,7 @@ else is known to be missing:
 | Feature | Why it is out of reach today |
 | --- | --- |
 | An ornament's intervals, accidentals, style, playback and side | `SetOrnament` (#97) writes and removes a kind; the rest of `ChordOrnament` round-trips through MSCX, is drawn and played, and no command writes it. |
-| Manual stem direction | the model has the fields (`Chord.stemDirection`, `Chord.beamStemDirection`, 2026-10-26) — read from MSCX `<StemDirection>` and MusicXML `<stem>`, saved, and drawn — but no edit command writes them yet (MuseScore's Flip, `Score::cmdFlip`). |
+| Stem direction of a cross-staff beam or a grace chord | `SetStemDirection` refuses a beam across two staves (`.crossStaffBeam`): MuseScore's Flip moves such a beam's split instead (`BEAM_CROSS_STAFF_MOVE`, `Score::cmdFlip`), a field the model does not carry. A grace chord keeps its `<StemDirection>` only as preserved markup, so nothing can write it. |
 | Slash notation | no dedicated voice element represents it — a slash is neither a `Chord` nor a `Rest` in the model. |
 | Figured bass | no dedicated annotation type carries it — the model has nothing analogous to `Harmony` for a figured-bass numeral. |
 | Pedal line style | `Spanner` has no pedal-style payload — `SetPedal` (#64) writes `rawType = "Pedal"` only. |

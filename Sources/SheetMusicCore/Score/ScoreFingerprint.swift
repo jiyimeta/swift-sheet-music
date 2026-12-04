@@ -60,14 +60,28 @@ import SheetMusicFoundation
 /// - Not covered on a tuplet: `Tuplet.appearance` (4.20). No edit writes it, and a client before 4.20 dropped it.
 ///   Its ratio IS covered, and the 4.20 decoder reads it differently: a client before 4.20 reduced a 6:4 sextuplet
 ///   to 3:2, so a file holding one hashes differently across that boundary.
+/// - The Style IS covered where an edit writes it (4.48): the text positions `SetTextPlacementStyle` (intent 99)
+///   writes, `style.textPlacement[role].positionAbove` / `positionBelow`, by occupants — tag 141 above and 142 below,
+///   each followed by the role's raw value and the two coordinates, in `TextPlacementRole` order — and fed after the
+///   system lane, so a Style holding no position feeds the bytes it always did. A position with a non-finite
+///   coordinate feeds nothing, since no save writes it. A score read from a MuseScore 4 `.mscz` holds a position for
+///   most roles and sides (MuseScore writes every style value into `score_style.mss`, defaults included), so such a
+///   score hashes differently across that boundary. Not covered: the role's `placement` (no edit writes it, and the
+///   decoder does not read MuseScore's integer form of it yet, so a version that fixed that would disagree with one
+///   that could not) and every other `ScoreStyle` field — spatium, page layout and chrome, swing, aligns — none of
+///   which an edit writes.
+/// - Not covered on a text: the `offset` and `autoplace` `SetTextOffset` / `SetTextAutoplace` (intents 82 / 83)
+///   write, deliberately (`ElementPropertyFingerprintTests` pins it): most MuseScore files author an `<offset>`, and
+///   hashing it would move them all. So a host's "set as score default", a Style write plus clearing the text's own
+///   offset, is seen only by its Style half: a mirror that missed the offset half still agrees.
 /// - The walk's own shape: it emits a flat sequence of staff blocks with no part/staff-count delimiter, so two
 ///   scores whose staves are grouped into parts differently — but which total the same number of staves — hash
 ///   identically.
 ///
-/// None of the above is reachable by any `EditIntent` this package accepts today, so the walk's contract still
-/// holds: a difference it cannot see is a missed detection, never a false alarm. But that contract is only as good
-/// as this list — the next edit command that touches one of these fields must add it here, not assume it already
-/// is.
+/// Apart from a text's offset and auto-place, nothing this list leaves out is reachable by any `EditIntent` this
+/// package accepts today; either way the walk's contract still holds: a difference it cannot see is a missed
+/// detection, never a false alarm. But that contract is only as good as this list — the next edit command that
+/// touches one of these fields must add it here, not assume it already is.
 extension Score {
     public var stableFingerprint: Int64 {
         var hash = FNV1a()
@@ -97,6 +111,8 @@ extension Score {
             }
         }
         hash.combineSystemLane(systemMeasures.values)
+        // Last, and by occupants: a score whose Style holds no text position feeds exactly the bytes it did before.
+        hash.combineOccupied(style.textPlacement)
         return Int64(bitPattern: hash.value)
     }
 }

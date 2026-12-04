@@ -27,11 +27,33 @@ extension TextPlacementStyles {
         for (role, prefix, side) in Self.fields {
             var style = self[role]
             if let side, let node = node.first(side) {
-                style.placement = Placement(rawValue: node.text)
+                style.placement = Self.placement(node.text)
             }
             if let node = node.first(prefix + "PosAbove") { style.positionAbove = Self.position(node) }
             if let node = node.first(prefix + "PosBelow") { style.positionBelow = Self.position(node) }
             self[role] = style
+        }
+    }
+
+    /// A Style's default side is a `PlacementV`, which MuseScore writes as its integer value — `MStyle::save` turns an
+    /// enum into an `int`, and `MStyle::read` reads it back with `toInt()` — so `0` is above and `1` below. The words
+    /// "above" / "below", which this package wrote before 4.48.0, still read; anything else is no value. An element's
+    /// own `<placement>` is not this: MuseScore writes it as the word (`TConv::toXml(PlacementV)`), and
+    /// `ElementProperties` reads it.
+    private static func placement(_ text: String) -> Placement? {
+        switch text {
+        case "0", Placement.above.rawValue: .above
+        case "1", Placement.below.rawValue: .below
+        default: nil
+        }
+    }
+
+    /// The value MuseScore writes for `placement` in a Style (`int(PlacementV)`): `0` above, `1` below. MuseScore reads
+    /// the word "below" as `0`, above.
+    private static func mscxValue(_ placement: Placement) -> String {
+        switch placement {
+        case .above: "0"
+        case .below: "1"
         }
     }
 
@@ -46,7 +68,7 @@ extension TextPlacementStyles {
         for (role, prefix, side) in Self.fields {
             let style = self[role]
             if let side, let placement = style.placement {
-                children.append(XMLTreeNode(name: side, text: placement.rawValue))
+                children.append(XMLTreeNode(name: side, text: Self.mscxValue(placement)))
             }
             for (name, point) in [
                 (prefix + "PosAbove", style.positionAbove),
