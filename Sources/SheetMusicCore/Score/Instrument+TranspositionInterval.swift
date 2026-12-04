@@ -1,14 +1,15 @@
 extension Instrument {
-    /// The semitone span a part's transposition may take, four octaves each way. Wider than any real instrument
-    /// (a contrabass sounds an octave below its page), and narrow enough that a relayed value is bounded data.
+    /// The semitone span a part's transposition may take, four octaves each way. Wider than any real instrument (the
+    /// lowest, subcontrabass ones, sound about 38 semitones below their page), and narrow enough that a relayed value
+    /// is bounded data.
     public static let transposeChromaticRange: ClosedRange<Int> = -48 ... 48
 
     /// The diatonic steps that pair with a chromatic transposition, so `transposeDiatonic` and `transposeChromatic`
     /// stay one interval: a clarinet in B♭ is (−1, −2), never (−1, −3). It is MuseScore's
     /// `Interval::chromatic2diatonic` (`src/engraving/dom/interval.cpp`) for the case where a user names only the
     /// semitones: seven steps per octave, and within an octave the semitone count maps to
-    /// `0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6`. The sign applies to the whole, so −3 is −2 steps (a minor third down),
-    /// not the mirror of the upward table.
+    /// `0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6`. The sign applies to the whole, so a downward interval mirrors the upward
+    /// one: −3 is −2 steps, a minor third down.
     public static func diatonicSteps(forChromatic chromatic: Int) -> Int {
         let withinOctave = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6]
         let magnitude = abs(chromatic)
