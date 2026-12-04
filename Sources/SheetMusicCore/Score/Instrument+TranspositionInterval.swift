@@ -9,6 +9,12 @@ extension Instrument {
     /// enough that no platform's `Int` overflows on it.
     public static let transposeDiatonicRange: ClosedRange<Int> = -29 ... 29
 
+    /// Whether a (diatonic, chromatic) pair is inside both ranges. The one place a pair entering the model from outside
+    /// (a file, a relayed intent, an added part) is judged, so every caller refuses or defaults the same pairs.
+    package static func transpositionIsInRange(diatonic: Int, chromatic: Int) -> Bool {
+        transposeDiatonicRange.contains(diatonic) && transposeChromaticRange.contains(chromatic)
+    }
+
     /// The diatonic steps that pair with a chromatic transposition, so `transposeDiatonic` and `transposeChromatic`
     /// stay one interval: a clarinet in B♭ is (−1, −2), never (−1, −3). It is MuseScore's
     /// `Interval::chromatic2diatonic` (`src/engraving/dom/interval.cpp`) for the case where a user names only the

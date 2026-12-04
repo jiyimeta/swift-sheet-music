@@ -124,6 +124,28 @@ struct ScoreEditSessionPartTests {
         }
     }
 
+    // MARK: - .addPart transposition bounds
+
+    @Test("an added part whose pair is outside a range is refused and leaves the score alone")
+    func addPartOutOfRangePairIsRefused() {
+        let original = duet()
+        let session = ScoreEditSession(score: original)
+        var plan = Self.clarinet
+        plan.transposeDiatonic = 30
+        plan.transposeChromatic = 0
+        #expect(!session.apply(.addPart(plan: plan, at: 0)))
+        #expect(session.lastRefusal?.reason == .partTranspositionOutOfRange(diatonic: 30, chromatic: 0))
+        #expect(session.score == original)
+    }
+
+    @Test("an added part with an in-range pair is applied")
+    func addPartInRangePairIsApplied() {
+        let session = ScoreEditSession(score: duet())
+        #expect(session.apply(.addPart(plan: Self.clarinet, at: 0)))
+        #expect(session.score.parts[0].instrument.transposeDiatonic == -1)
+        #expect(session.score.parts[0].instrument.transposeChromatic == -2)
+    }
+
     // MARK: - partIndexMapping
 
     @Test("a fresh session maps every part onto itself")

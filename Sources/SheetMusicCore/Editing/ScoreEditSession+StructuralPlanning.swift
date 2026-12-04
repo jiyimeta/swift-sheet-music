@@ -18,6 +18,11 @@ extension ScoreEditSession {
             return DeleteMeasure(measureIndex: index)
         }
         if case let .addPart(plan, index) = intent {
+            // The instrument's pair is data from the caller, bounded here as `setPartTransposition` bounds its own.
+            let (diatonic, chromatic) = (plan.transposeDiatonic, plan.transposeChromatic)
+            guard Instrument.transpositionIsInRange(diatonic: diatonic, chromatic: chromatic) else {
+                throw AddPart.refused(.partTranspositionOutOfRange(diatonic: diatonic, chromatic: chromatic))
+            }
             return AddPart(plan: plan, at: index)
         }
         if case let .removePart(index) = intent {
@@ -48,9 +53,7 @@ extension ScoreEditSession {
             guard part.isTransposable else {
                 throw SetPartTransposition.refused(.partNotTransposable(partIndex: index))
             }
-            guard Instrument.transposeDiatonicRange.contains(diatonic),
-                  Instrument.transposeChromaticRange.contains(chromatic)
-            else {
+            guard Instrument.transpositionIsInRange(diatonic: diatonic, chromatic: chromatic) else {
                 throw SetPartTransposition.refused(
                     .partTranspositionOutOfRange(diatonic: diatonic, chromatic: chromatic),
                 )

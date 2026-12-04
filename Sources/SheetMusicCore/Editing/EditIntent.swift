@@ -610,8 +610,7 @@ public enum EditIntent: Sendable, Equatable {
     /// `SetStemDirection`.
     case setStemDirection(at: VoiceElementID, direction: StemDirectionOverride?)
 
-    // Appended for folino's score-wide text position (spec 2026-12-02) — index 99. The wire encoding is added
-    // separately.
+    // Appended for folino's score-wide text position (spec 2026-12-02) — index 99. Relays as wire index 99.
 
     /// Set the score Style's default position for texts of `role` on `side`, in spatium units — what every text of
     /// the role without an offset of its own is placed at — or `nil` to clear it back to the role's built-in default.
@@ -629,8 +628,8 @@ public enum EditIntent: Sendable, Equatable {
     /// drum kit, an all-percussion part), and as `.partTranspositionOutOfRange` when `chromatic` is outside
     /// `Instrument.transposeChromaticRange` or `diatonic` outside `Instrument.transposeDiatonicRange`.
     ///
-    /// Those bounds apply to relayed intents only: a pair read from a file outside the ranges is kept as read, and
-    /// undo restores it through the command's inverse, which does not go through the planner. See
-    /// `SetPartTransposition`.
+    /// The planner bounds the relayed intents (this one and `.addPart`); the MSCX decoder reads an out-of-range file
+    /// pair as (0, 0). `SetPartTransposition.apply` does not re-check, and undo restores through the command's inverse,
+    /// which does not go through the planner. See `SetPartTransposition`.
     case setPartTransposition(at: Int, diatonic: Int, chromatic: Int)
 }

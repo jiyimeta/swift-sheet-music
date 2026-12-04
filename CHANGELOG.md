@@ -19,8 +19,9 @@ and this project adheres to
   (`Instrument.transposeChromaticRange`) or ±29 steps (`Instrument.transposeDiatonicRange`), planned to nothing when
   the part already holds the pair. It adds two `EditRefusal.Reason` cases a host's exhaustive switch must handle:
   `partNotTransposable(partIndex:)`, code `edit.partNotTransposable`, and
-  `partTranspositionOutOfRange(diatonic:chromatic:)`, code `edit.partTranspositionOutOfRange`. The bounds apply to
-  relayed intents only; a pair read from a file is kept as read. Wire index 100,
+  `partTranspositionOutOfRange(diatonic:chromatic:)`, code `edit.partTranspositionOutOfRange`. The planner bounds
+  the relayed intents (`setPartTransposition`, `addPart`) and the MSCX decoder reads an out-of-range file pair as
+  (0, 0); `SetPartTransposition.apply` does not re-check, and undo restores through the inverse command. Wire index 100,
   provisional until released: three zig-zag `i32` fields, the part index, the diatonic steps and the semitones, in tags
   1 to 3. `ReplayChain.partTransposition` replays it through the JNI bridge, the web facade and the Kotlin codec.
 - **The stable fingerprint covers each part's transposition.** `Score.stableFingerprint` walks `transposeDiatonic` and
@@ -37,6 +38,10 @@ and this project adheres to
   G♯ and accidentals where the score draws A♭. `<tpc2>` now moves by the respelled written key minus the concert key
   of each measure, as `Score.writtenPitchView()` does, per staff and per key change. Files whose written key is not
   respelled are byte-identical.
+- **A transposition read from a file stays in range.** A part whose `<transposeDiatonic>` or `<transposeChromatic>`
+  falls outside ±29 steps or ±48 semitones now reads as no transposition (0, 0), both fields together.
+- **An added part cannot carry a transposition out of range.** `EditIntent.addPart` is refused as
+  `partTranspositionOutOfRange` when its plan's pair is outside the same ranges.
 
 ## [4.48.0] - 2026-12-02
 

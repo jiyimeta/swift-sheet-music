@@ -40,6 +40,21 @@ extension Instrument {
         "head", "line", "name", "noteheads", "shortcut", "stem", "voice",
     ]
 
+    /// The `<transposeDiatonic>` / `<transposeChromatic>` pair, both defaulting to 0 when omitted. A pair with either
+    /// value outside `Instrument`'s ranges, or text that is not an `Int` (non-numeric, or too long to fit), reads as
+    /// (0, 0) — both fields, never one — so a file cannot put an unbounded value into arithmetic such as
+    /// `writtenFifthsOffset`. An off-table in-range pair such as (−2, −2) reads as written.
+    private static func transposition(of node: XMLTreeNode) -> (diatonic: Int, chromatic: Int) {
+        func value(_ name: String) -> Int? {
+            guard let text = node.first(name)?.text else { return 0 }
+            return Int(text)
+        }
+        guard let diatonic = value("transposeDiatonic"), let chromatic = value("transposeChromatic"),
+              transpositionIsInRange(diatonic: diatonic, chromatic: chromatic)
+        else { return (0, 0) }
+        return (diatonic, chromatic)
+    }
+
     static func decode(_ node: XMLTreeNode) throws -> Instrument {
         // Both `<Instrument id="...">` and `<Instrument><instrumentId>...` forms exist;
         // some scores omit both — fall back to "" rather than failing.
@@ -88,6 +103,7 @@ extension Instrument {
                 preservedMarkup: drum.preservedMarkup(consuming: consumedDrumChildren),
             )
         }
+        let pair = transposition(of: node)
         return Instrument(
             id: id,
             longName: longName,
@@ -104,8 +120,8 @@ extension Instrument {
             stringData: StringData.decode(inInstrument: node),
             // `<transposeDiatonic>` / `<transposeChromatic>` are omitted for a concert-pitch
             // instrument; both default to 0, which `Instrument` reads as non-transposing.
-            transposeDiatonic: node.first("transposeDiatonic").flatMap { Int($0.text) } ?? 0,
-            transposeChromatic: node.first("transposeChromatic").flatMap { Int($0.text) } ?? 0,
+            transposeDiatonic: pair.diatonic,
+            transposeChromatic: pair.chromatic,
             preservedMarkup: preservedMarkup,
         )
     }
