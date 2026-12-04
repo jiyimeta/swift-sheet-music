@@ -203,12 +203,8 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
     /// Intent 100's chain, `setPartTransposition`: a chain of its own, as `textPlacementStyle` is.
     /// `Score.stableFingerprint` walks a part's transposition (tag 143), so each transposition write moves a
     /// fingerprint; the script keeps one chord-visibility write after the first, which proves later steps apply on top
-    /// of a changed score (see the script's doc comment).
-    ///
-    /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 100 be renumbered before a release, every
-    /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
-    /// expects; its fingerprints do not move with it. They moved once already, 2026-12-05, when the fingerprint began
-    /// walking a part's transposition: an engine change, not a wire one, so no `step-N.bin` changed.
+    /// of a changed score (see the script's doc comment). Its fingerprints moved once before 4.49.0 shipped, when the
+    /// fingerprint began walking a part's transposition: an engine change, not a wire one, so no `step-N.bin` changed.
     static let partTransposition = ReplayChain(
         name: "partTransposition",
         androidAssetDir: "editReplay-partTransposition",

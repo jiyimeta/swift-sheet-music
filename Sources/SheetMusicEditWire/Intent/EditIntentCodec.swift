@@ -146,7 +146,7 @@ import Wirelet
 /// 97 = setOrnament(SetOrnamentIntentWire), see EditIntentPayloads+Notation.swift
 /// 98 = setStemDirection(SetStemDirectionIntentWire), see EditIntentPayloads+Notation.swift
 /// 99 = setTextPlacementStyle(SetTextPlacementStyleIntentWire), see EditIntentPayloads+Properties.swift
-/// 100 = setPartTransposition(SetPartTranspositionIntentWire) — new in the next release, not yet final
+/// 100 = setPartTransposition(SetPartTranspositionIntentWire)
 /// ```
 ///
 /// Cases 5…11 were appended in SP1, 12…13 in SP2, 14…15 for M1 solo scratch creation, 16…18 for M2 ensemble
@@ -167,8 +167,7 @@ import Wirelet
 /// was appended for removing a selected slur, 94 for saving the mix to the score, 95 for drum voice conversion, 96 for
 /// a gradual tempo change (rit. / accel.), 97 for entering ornaments, 98 for a stem
 /// direction, 99 for the score's text placement style, and 100 for changing a part's transposition — the catalogue's
-/// last. 97, 98 and 99 are final; 100 is new in the next release and not yet final, so until that release ships it
-/// is the one number that may still move. The next intent appends at 101.
+/// last. 97…100 are final (100 since 4.49.0). The next intent appends at 101.
 ///
 /// `InputNoteIntentWire` fields, in tag order:
 /// ```
@@ -1222,7 +1221,7 @@ public enum EditIntentWire {
     case setStemDirection(SetStemDirectionIntentWire)
     /// Appended for a score's text placement style — index 99. Never renumber anything above it.
     case setTextPlacementStyle(SetTextPlacementStyleIntentWire)
-    /// Appended for changing a part's transposition — index 100, new in the next release and not yet final.
+    /// Appended for changing a part's transposition — index 100 (4.49.0). Never renumber anything above it.
     case setPartTransposition(SetPartTranspositionIntentWire)
 
     /// One `switch` over every intent, past the length rule and for the same reason `decoded(depth:)` states: the

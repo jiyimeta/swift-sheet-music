@@ -39,7 +39,6 @@
     /// overwrite the committed assets first, and the same comparison then trivially passes. Re-run without the
     /// environment variable afterward to confirm the newly recorded assets are what's about to be committed, and
     /// `git diff` the chain's asset directory to review exactly what changed before committing it.
-    ///
     @Suite("Edit replay goldens")
     struct EditReplayGoldenTests {
         private static let staff = StaffAddress(partIndex: 0, staffIndexInPart: 0)

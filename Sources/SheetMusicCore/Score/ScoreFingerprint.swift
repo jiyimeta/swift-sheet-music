@@ -70,7 +70,7 @@ import SheetMusicFoundation
 ///   decoder does not read MuseScore's integer form of it yet, so a version that fixed that would disagree with one
 ///   that could not) and every other `ScoreStyle` field — spatium, page layout and chrome, swing, aligns — none of
 ///   which an edit writes.
-/// - A part's transposition IS covered where an edit writes it (next release): `Instrument.transposeDiatonic` and
+/// - A part's transposition IS covered where an edit writes it (since 4.49.0): `Instrument.transposeDiatonic` and
 ///   `transposeChromatic`, which `SetPartTransposition` (intent 100) writes, by occupants — tag 143 for a part whose
 ///   pair is not (0, 0), followed by the part's index, the diatonic steps and the semitones — fed after the Style, so a
 ///   score with no transposing part feeds the bytes it always did. A score holding a transposing part (a B♭ clarinet

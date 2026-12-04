@@ -7,6 +7,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.49.0] - 2026-12-05
+
 ### Added
 
 - **A part's transposition can be changed.** `SetPartTransposition(partIndex:diatonic:chromatic:)` writes the pair of
@@ -21,9 +23,9 @@ and this project adheres to
   `partNotTransposable(partIndex:)`, code `edit.partNotTransposable`, and
   `partTranspositionOutOfRange(diatonic:chromatic:)`, code `edit.partTranspositionOutOfRange`. The planner bounds
   the relayed intents (`setPartTransposition`, `addPart`) and the MSCX decoder reads an out-of-range file pair as
-  (0, 0); `SetPartTransposition.apply` does not re-check, and undo restores through the inverse command. Wire index 100,
-  provisional until released: three zig-zag `i32` fields, the part index, the diatonic steps and the semitones, in tags
-  1 to 3. `ReplayChain.partTransposition` replays it through the JNI bridge, the web facade and the Kotlin codec.
+  (0, 0); `SetPartTransposition.apply` does not re-check, and undo restores through the inverse command. Wire index 100:
+  three zig-zag `i32` fields, the part index, the diatonic steps and the semitones, in tags 1 to 3.
+  `ReplayChain.partTransposition` replays it through the JNI bridge, the web facade and the Kotlin codec.
 - **The stable fingerprint covers each part's transposition.** `Score.stableFingerprint` walks `transposeDiatonic` and
   `transposeChromatic` by occupants — tag 143, the part's index and the two fields for a part whose pair is not
   (0, 0) — so a transposition write moves it and its undo restores it. A score with no transposing part hashes as
@@ -53,7 +55,8 @@ and this project adheres to
   of each measure, as `Score.writtenPitchView()` does, per staff and per key change. Files whose written key is not
   respelled are byte-identical.
 - **A transposition read from a file stays in range.** A part whose `<transposeDiatonic>` or `<transposeChromatic>`
-  falls outside ±29 steps or ±48 semitones now reads as no transposition (0, 0), both fields together.
+  falls outside ±29 steps or ±48 semitones, or is not a number, now reads as no transposition (0, 0), both fields
+  together. An element the file omits still reads as 0.
 - **An added part cannot carry a transposition out of range.** `EditIntent.addPart` is refused as
   `partTranspositionOutOfRange` when its plan's pair is outside the same ranges.
 
