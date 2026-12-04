@@ -55,6 +55,13 @@ struct SetPartTranspositionTests {
         for (before, after) in zip(original.parts[0].staves, session.score.parts[0].staves) {
             #expect(before.measures == after.measures)
         }
+
+        var expectedScore = original
+        expectedScore.parts.updateValue(at: 0) { partValue in
+            partValue.instrument.transposeDiatonic = -1
+            partValue.instrument.transposeChromatic = -2
+        }
+        #expect(session.score == expectedScore)
     }
 
     @Test(
