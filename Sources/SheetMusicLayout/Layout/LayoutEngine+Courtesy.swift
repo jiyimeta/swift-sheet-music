@@ -125,7 +125,7 @@ extension LayoutEngine {
         let measureCount = staves.map(\.measures.count).max() ?? 0
         var table = [TrailingCourtesy?](repeating: nil, count: measureCount)
         guard measureCount > 1 else { return table }
-        var keys = [Int](repeating: 0, count: staves.count)
+        var keys = openingKeys(of: staves)
         var time: CourtesyTimeSignature?
         for measureIdx in 0 ..< measureCount {
             if measureIdx > 0 {

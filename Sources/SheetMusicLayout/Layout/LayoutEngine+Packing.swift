@@ -204,14 +204,10 @@ extension LayoutEngine {
             addresses: allStaves,
         ).map { NotatedClef(rawType: $0) }
 
-        // Key signatures follow the same engraving rule: redraw the
-        // currently active key at the start of every system.  Core
-        // storage is `concertKey` — positive = sharps, negative =
-        // flats, 0 = C major (drawn as nothing).
-        var activeKeys: [Int] = Array(
-            repeating: 0,
-            count: stavesCount,
-        )
+        // Key signatures follow the same engraving rule: redraw the currently active key at the start of every system,
+        // the first included — a staff can open in a key no element declares (`openingKeys(of:)`). Core storage is
+        // `concertKey` — positive = sharps, negative = flats, 0 = C major (drawn as nothing).
+        var activeKeys = openingKeys(of: staves)
 
         var systems: [LayoutSystem] = []
         var currentY: CGFloat = 0

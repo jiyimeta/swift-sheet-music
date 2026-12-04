@@ -1,11 +1,10 @@
 import SheetMusicFoundation
 
 extension Score {
-    /// Concert-key value (`-7…+7`; flats negative) in effect at the
-    /// given staff / measure location. Walks the staff's measures up
-    /// to and including `measureIndex`, returning the most recent
-    /// `<KeySig>` element on voice 0; falls back to 0 (C major /
-    /// A minor) when the staff has no key declarations.
+    /// Concert-key value (`-7…+7`; flats negative) in effect at the given staff / measure location. Walks the staff's
+    /// measures up to and including `measureIndex`, returning the most recent `<KeySig>` element on voice 0; before
+    /// the first one it is the staff's `openingKey` — 0 (C major / A minor) on every stored score, the shifted key on a
+    /// display view of a staff that declares none. 0 for a staff the score does not have.
     ///
     /// MuseScore's read path attaches key signatures to specific
     /// ticks; this helper coarsens to per-measure resolution because
@@ -16,7 +15,7 @@ extension Score {
         guard let s = self[staff] else { return 0 }
         let measures = s.measures
         let upperBound = min(measureIndex + 1, measures.count)
-        var current = 0
+        var current = s.openingKey
         for idx in 0 ..< upperBound {
             guard let leadingVoice = measures[idx].voices.first else {
                 continue
@@ -34,7 +33,7 @@ extension Score {
     /// staff instead of one per measure asked about. Empty for a staff the score does not have.
     package func activeKeys(staff: StaffAddress) -> [Int] {
         guard let s = self[staff] else { return [] }
-        var current = 0
+        var current = s.openingKey
         return s.measures.map { measure in
             for el in measure.voices.first?.elements ?? [] {
                 if case let .keySignature(k) = el {

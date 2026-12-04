@@ -49,6 +49,16 @@ public struct Staff: Sendable, Equatable {
     /// staff comes back (`SystemLayout::hideEmptyStaves`, `rendering/score/systemlayout.cpp:722-741`); without any such
     /// staff the system keeps its first one. C++: `Staff::showIfEntireSystemEmpty()`.
     public var showIfSystemEmpty = false
+    /// The concert key (sharps positive, `KeySignature.concertKey`'s scale) in force before the staff's first
+    /// key-signature element: what `Score.activeKey(staff:measureIndex:)` and the layout's key carry start from.
+    ///
+    /// Display state, set only by the display transforms (`Score.writtenPitchView()`, `Score.transposed(bySemitones:)`)
+    /// on the staves they shift, so it is 0 on every stored score. It exists because a C-major staff often has no key
+    /// element at all — MuseScore saves none for a key of 0, and the MSCX encoder mirrors it — and a view that moves
+    /// such a staff into D major has no element to rewrite: without it the notes are spelled in D while the page draws
+    /// and reports C. Like `defaultClefType` it stands in for a declaration the first bar lacks; unlike it, no encoder,
+    /// decoder, wire projection or fingerprint reads or writes it.
+    public var openingKey: Int
     /// The staff's bars. Any change to them drops the remembered measure durations
     /// (`Staff+MeasureDurationCache.swift`).
     ///
@@ -89,6 +99,7 @@ public struct Staff: Sendable, Equatable {
         defaultClefType: String? = nil,
         brackets: [BracketItem] = [],
         isVisibleInScore: Bool = true,
+        openingKey: Int = 0,
         measures: [Measure] = [],
         staffTypePreservedMarkup: [PreservedXML] = [],
         preservedMarkup: [PreservedXML] = [],
@@ -99,6 +110,7 @@ public struct Staff: Sendable, Equatable {
         self.defaultClefType = defaultClefType
         self.brackets = brackets
         self.isVisibleInScore = isVisibleInScore
+        self.openingKey = openingKey
         storedMeasures = measures
         self.staffTypePreservedMarkup = staffTypePreservedMarkup
         self.preservedMarkup = preservedMarkup

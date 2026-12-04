@@ -173,3 +173,122 @@ struct KeySignatureClefPlacementTests {
         #expect(trebleClef == .treble)
     }
 }
+
+/// A staff with no key element — a C-major file as it reloads, since a head key of 0 is not saved — shown at written
+/// pitch for a B♭ part opens in D (`Staff.openingKey`). The layout draws that key at the head of every system, the
+/// first included, as it redraws a carried key, until a real element takes over.
+@Suite("Opening key at system heads")
+struct OpeningKeySystemHeadTests {
+    /// `LayoutEngine.layout` asserts a real FontMetrics provider.
+    private let _installFontMetrics = TestSupport.installFontMetrics
+
+    /// Four bars of one whole concert E5, a line break after bar 1 so bar 2 opens the second system. `transposing`
+    /// makes the part a B♭ instrument; `headKey` declares a concert key at the head of bar 0, `laterKey` at the head of
+    /// bar `laterKey.measure`. With neither, no bar declares a key.
+    private func score(transposing: Bool, headKey: Int? = nil, laterKey: (measure: Int, key: Int)? = nil) -> Score {
+        func bar(_ index: Int) -> Measure {
+            var elements: [VoiceElement] = []
+            if index == 0, let headKey {
+                elements.append(.keySignature(KeySignature(concertKey: headKey)))
+            }
+            if index == 0 {
+                elements.append(.timeSignature(TimeSignature(numerator: 4, denominator: 4)))
+            }
+            if let laterKey, laterKey.measure == index {
+                elements.append(.keySignature(KeySignature(concertKey: laterKey.key)))
+            }
+            elements.append(.chord(Chord(duration: .whole, notes: ChordNotes([Note(pitch: 76, tpc: 18)]))))
+            return Measure(voices: [Voice(elements: elements)], lineBreak: index == 1)
+        }
+        let instrument = transposing
+            ? Instrument(id: "clarinet", transposeDiatonic: -1, transposeChromatic: -2)
+            : Instrument(id: "voice")
+        let staff = Staff(defaultClefType: "G", measures: (0 ..< 4).map(bar))
+        return Score(division: 480, parts: [Part(id: "P1", instrument: instrument, staves: [staff])])
+    }
+
+    /// `score` laid out at written pitch, as a host showing a transposing part draws it.
+    private func layout(_ score: Score) -> LayoutDocument {
+        LayoutEngine.layout(score: score.writtenPitchView(), options: ScoreViewOptions(), availableWidth: 900)
+    }
+
+    /// Every key signature `measure` draws: its accidentals, its cancelling naturals and its first glyph's x.
+    private func keySignatures(_ measure: LayoutMeasure) -> [(sharps: Int, flats: Int, naturals: [Int], x: CGFloat)] {
+        measure.elements.compactMap { element in
+            guard case let .keySignature(sharps, flats, _, naturals, origin, _) = element else { return nil }
+            return (sharps, flats, naturals, origin.x)
+        }
+    }
+
+    private func firstNoteheadX(_ measure: LayoutMeasure) -> CGFloat? {
+        for element in measure.elements {
+            if case let .chord(notes, _, _, _, _, _, _, _, _, _, _) = element, let first = notes.first {
+                return first.origin.x
+            }
+        }
+        return nil
+    }
+
+    private func measure(_ index: Int, in doc: LayoutDocument) throws -> LayoutMeasure {
+        try #require(doc.systems.flatMap(\.measures).first { $0.measureIndex == index })
+    }
+
+    /// Both systems open with D major's two sharps, and their first note clears the second one.
+    @Test func everySystemHeadDrawsTheOpeningKey() throws {
+        let doc = layout(score(transposing: true))
+        try #require(doc.systems.count >= 2)
+        let advance = KeySignatureSteps.advance(sp: doc.metrics.sp)
+        for system in doc.systems.prefix(2) {
+            let head = try #require(system.measures.first)
+            let keys = keySignatures(head)
+            #expect(keys.count == 1)
+            let key = try #require(keys.first)
+            #expect(key.sharps == 2)
+            #expect(key.flats == 0)
+            #expect(key.naturals.isEmpty)
+            let noteX = try #require(firstNoteheadX(head))
+            #expect(noteX >= key.x + advance * 2)
+        }
+    }
+
+    /// The same keyless staff on a concert-pitch part opens in C and draws no signature anywhere.
+    @Test func aConcertKeylessStaffDrawsNoKey() {
+        let doc = layout(score(transposing: false))
+        #expect(doc.systems.flatMap(\.measures).flatMap(keySignatures).isEmpty)
+    }
+
+    /// A later change to concert B♭ reads C for the part, so its signature cancels the opening D major's two sharps.
+    @Test func aLaterChangeToCCancelsTheOpeningKey() throws {
+        let doc = layout(score(transposing: true, laterKey: (measure: 3, key: -2)))
+        let bar = try measure(3, in: doc)
+        let key = try #require(keySignatures(bar).first)
+        #expect(key.sharps == 0)
+        #expect(key.flats == 0)
+        #expect(key.naturals.count == 2)
+        let noteX = try #require(firstNoteheadX(bar))
+        #expect(noteX >= key.x + KeySignatureSteps.advance(sp: doc.metrics.sp) * 2)
+    }
+
+    /// A key declared at the head of bar 0 is the key the staff opens in, not a change from `Staff.openingKey`, which
+    /// the view moved along with it: concert B♭ written C draws no naturals, and no room for the sharps of the D the
+    /// opening key reads — the time signature stands off the empty key exactly as on a concert staff declaring C.
+    @Test func aHeadKeyIsNotAChangeFromTheOpeningKey() throws {
+        let head = try measure(0, in: layout(score(transposing: true, headKey: -2)))
+        let key = try #require(keySignatures(head).first)
+        #expect(key.sharps == 0)
+        #expect(key.flats == 0)
+        #expect(key.naturals.isEmpty)
+        let concert = try measure(0, in: layout(score(transposing: false, headKey: 0)))
+        let concertKey = try #require(keySignatures(concert).first)
+        let timeOffset = try #require(timeSignatureX(head)) - key.x
+        let concertTimeOffset = try #require(timeSignatureX(concert)) - concertKey.x
+        #expect(abs(timeOffset - concertTimeOffset) < 0.001)
+    }
+
+    private func timeSignatureX(_ measure: LayoutMeasure) -> CGFloat? {
+        measure.elements.lazy.compactMap { element -> CGFloat? in
+            guard case let .timeSignature(_, _, _, origin, _) = element else { return nil }
+            return origin.x
+        }.first
+    }
+}

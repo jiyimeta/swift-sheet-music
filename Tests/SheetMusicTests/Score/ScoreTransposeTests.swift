@@ -348,4 +348,49 @@ struct ScoreTransposeTests {
         #expect(firstHarmony(out)?.rootTpc == nil)
         #expect(firstHarmony(out)?.name == "N.C.")
     }
+
+    // MARK: - A staff with no opening key signature
+
+    /// One bar holding a whole concert E5 (pitch 76, tpc 18), on a staff that declares `headKey` at its head — or,
+    /// for `nil`, no key at all, as a reloaded C-major file has it. `transposing` makes the part a B♭ instrument.
+    private func eFive(headKey: Int?, transposing: Bool = false) -> Score {
+        let head: [VoiceElement] = headKey.map { [.keySignature(KeySignature(concertKey: $0))] } ?? []
+        let elements = head + [.chord(Chord(duration: .whole, notes: ChordNotes([Note(pitch: 76, tpc: 18)])))]
+        let inst = Instrument(
+            id: "i", longName: "i", transposeDiatonic: transposing ? -1 : 0, transposeChromatic: transposing ? -2 : 0,
+        )
+        let staff = Staff(measures: [Measure(voices: [Voice(elements: elements)])])
+        return Score(division: 480, parts: [Part(id: "p0", instrument: inst, staves: [staff])])
+    }
+
+    private func lastNote(_ score: Score) -> Note? {
+        guard case let .chord(c) = score.parts[0].staves[0].measures[0].voices[0].elements.last else { return nil }
+        return c.notes.first
+    }
+
+    /// With no key element to rewrite, the staff's opening key carries the transposition: +2 opens in D major, so
+    /// concert E5 reads F♯5 with no glyph of its own under a signature that now exists.
+    @Test func transposeMovesAKeylessStaffsOpeningKey() {
+        let out = eFive(headKey: nil).transposed(bySemitones: 2)
+        #expect(out.parts[0].staves[0].openingKey == 2)
+        #expect(out.activeKey(staff: StaffAddress(partIndex: 0, staffIndexInPart: 0), measureIndex: 0) == 2)
+        #expect(lastNote(out)?.pitch == 78)
+        #expect(lastNote(out)?.tpc == 20) // F♯
+        #expect(lastNote(out)?.accidental == nil)
+    }
+
+    /// The reader's transpose over a B♭ part's written view. A keyless staff must come out as the same staff with an
+    /// explicit C-major head does — opening key, key in force, note. +6 is the tritone, whose two candidate offsets
+    /// meet at A♭ only by respelling one of them (D + 6 fifths is 8 sharps); at −1 the key histogram decides the
+    /// offset, and reading the keyless staff as C there would give C♯ where the declared one gives D♭.
+    @Test(arguments: [6, -1])
+    func transposingAWrittenViewOfAKeylessStaff(delta: Int) {
+        let keyless = eFive(headKey: nil, transposing: true).writtenPitchView().transposed(bySemitones: delta)
+        let declared = eFive(headKey: 0, transposing: true).writtenPitchView().transposed(bySemitones: delta)
+        let staff = StaffAddress(partIndex: 0, staffIndexInPart: 0)
+        let declaredKey = declared.activeKey(staff: staff, measureIndex: 0)
+        #expect(keyless.parts[0].staves[0].openingKey == declaredKey)
+        #expect(keyless.activeKey(staff: staff, measureIndex: 0) == declaredKey)
+        #expect(lastNote(keyless) == lastNote(declared))
+    }
 }

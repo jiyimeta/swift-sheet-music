@@ -193,6 +193,112 @@ struct WrittenPitchViewTests {
         #expect(note?.tpc == 18)
     }
 
+    // MARK: - A staff with no opening key signature
+
+    private static let firstStaff = StaffAddress(partIndex: 0, staffIndexInPart: 0)
+
+    /// A B♭ clarinet plan: sounds a major second below written, `writtenFifthsOffset` +2.
+    private static func clarinet(diatonic: Int = -1, chromatic: Int = -2) -> BlankScoreTemplate.PartPlan {
+        .init(
+            instrumentID: "clarinet", staves: [.init(clefType: "G")],
+            transposeDiatonic: diatonic, transposeChromatic: chromatic,
+        )
+    }
+
+    /// A concert C-major score as it comes back from a file: no key-signature element on any staff, because the MSCX
+    /// encoder drops a head key of 0 (`shouldDropInitialZeroKeySig`, as MuseScore does). Bar 0 of every staff holds the
+    /// time signature and a whole concert E5 (pitch 76, tpc 18) at element 1. `laterKey` declares a concert key at the
+    /// head of one later bar of every staff.
+    private func keylessScore(
+        _ parts: [BlankScoreTemplate.PartPlan], measureCount: Int = 1,
+        laterKey: (measure: Int, key: Int)? = nil,
+    ) throws -> Score {
+        var score = Score.blank(BlankScoreTemplate(title: "T", parts: parts, measureCount: measureCount))
+        for partIndex in score.parts.indices {
+            score.parts.updateValue(at: partIndex) { partValue in
+                partValue.staves.updateValue(at: 0) { staffValue in
+                    staffValue.measures[0].voices[0].elements.removeAll { element in
+                        if case .keySignature = element { return true }
+                        return false
+                    }
+                    staffValue.measures[0].voices[0].elements.updateValue(at: 1) {
+                        $0 = .chord(Chord(duration: .whole, notes: [Note(pitch: 76, tpc: 18)]))
+                    }
+                }
+            }
+            if let laterKey {
+                let staff = StaffAddress(partIndex: partIndex, staffIndexInPart: 0)
+                let voice = score.parts[partIndex].staves[0].measures[laterKey.measure].voices[0]
+                var slots = voice.elements.voiceSlots()
+                slots.insert(
+                    VoiceSlot(identity: .fresh, element: .keySignature(KeySignature(concertKey: laterKey.key))), at: 0,
+                )
+                try ReplaceVoiceElements(
+                    staff: staff, measureIndex: laterKey.measure, voiceIndex: 0, slots: slots, tuplets: voice.tuplets,
+                ).apply(to: &score)
+            }
+        }
+        var ids = EIDAllocator(actor: 9)
+        score.assignMissingIDs(using: &ids)
+        return score
+    }
+
+    /// The identifier of every element slot of `staff`, bar by bar and voice by voice.
+    private func elementIDs(_ staff: Staff) -> [[[EID]]] {
+        staff.measures.map { measure in
+            measure.voices.map { voice in voice.elements.indices.map { voice.elements.eid(at: $0) } }
+        }
+    }
+
+    /// A reloaded C-major score has no key element for a B♭ part's view to move into D major, so the staff's opening
+    /// key carries D instead: the view reports it and spells against it — concert E5 reads F♯5 with no glyph of its
+    /// own, which only reads right because the two-sharp signature is now drawn. The view stays display-only: every
+    /// bar keeps its elements, in order, under the same identifiers.
+    @Test func keylessStaffOpensInTheWrittenKey() throws {
+        let score = try keylessScore([Self.clarinet()])
+        let written = score.writtenPitchView()
+
+        #expect(written.parts[0].staves[0].openingKey == 2)
+        #expect(written.activeKey(staff: Self.firstStaff, measureIndex: 0) == 2)
+        #expect(score.parts[0].staves[0].openingKey == 0)
+        let note = chord(written, part: 0, measure: 0, element: 1)?.notes.first
+        #expect(note?.pitch == 78)
+        #expect(note?.tpc == 20) // F♯
+        #expect(note?.accidental == nil)
+        #expect(elementIDs(written.parts[0].staves[0]) == elementIDs(score.parts[0].staves[0]))
+        #expect(elementIDs(score.parts[0].staves[0]).allSatisfy { $0.allSatisfy { $0.allSatisfy(\.isValid) } })
+    }
+
+    /// A real key element takes over from the opening key: concert G declared at bar 3 reads A major (3 sharps) from
+    /// there, while the bars before it keep the opening D major.
+    @Test func aLaterKeyElementTakesOverFromTheOpeningKey() throws {
+        let score = try keylessScore([Self.clarinet()], measureCount: 4, laterKey: (measure: 2, key: 1))
+        let written = score.writtenPitchView()
+
+        #expect(written.parts[0].staves[0].openingKey == 2)
+        #expect((0 ..< 4).map { written.activeKey(staff: Self.firstStaff, measureIndex: $0) } == [2, 2, 3, 3])
+        #expect(key(written, part: 0, measure: 2, element: 0) == 3)
+    }
+
+    /// Only a staff the view shifts gets an opening key. A (0, 0) part and a drum kit that carries a transposition keep
+    /// C major beside a B♭ part that moves, and a score of only such parts still comes back as itself.
+    @Test func onlyShiftedStavesGetAnOpeningKey() throws {
+        let flute = BlankScoreTemplate.PartPlan(instrumentID: "flute", staves: [.init(clefType: "G")])
+        var score = try keylessScore([flute, Self.clarinet(), Self.clarinet()])
+        score.parts.updateValue(at: 1) { $0.instrument.useDrumset = true }
+        let written = score.writtenPitchView()
+
+        #expect(written.parts.map { $0.staves[0].openingKey } == [0, 0, 2])
+        #expect(written.parts[0] == score.parts[0])
+        #expect(written.parts[1] == score.parts[1])
+
+        let concert = try keylessScore([Self.clarinet(diatonic: 0, chromatic: 0)])
+        #expect(concert.writtenPitchView() == concert)
+        var drums = try keylessScore([Self.clarinet()])
+        drums.parts.updateValue(at: 0) { $0.instrument.useDrumset = true }
+        #expect(drums.writtenPitchView() == drums)
+    }
+
     // MARK: - Clefs and accidentals a player reads
 
     /// One electric-bass measure (sounds an octave below written, `writtenFifthsOffset` 0) under concert E♭ major:

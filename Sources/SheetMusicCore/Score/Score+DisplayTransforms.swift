@@ -32,9 +32,12 @@ extension Score {
     /// Chord symbols move with the notes: `Harmony.rootTpc` / `bassTpc` shift by the same fifths, so a lead sheet's
     /// symbols keep naming the harmony written under them.
     ///
+    /// A staff with no key element before its first bar's notes — a C-major file, which saves no key of 0 — opens in
+    /// `Staff.openingKey`, which moves by the same offset, so its signature is drawn and reported like a declared one.
+    ///
     /// Tick structure, note IDs, and element ordering are unchanged — only `pitch` / `tpc` / `accidental`,
-    /// `Harmony.rootTpc` / `bassTpc` and `KeySignature.concertKey` move — so playback cursors and seek positions stay
-    /// valid against the transposed score.
+    /// `Harmony.rootTpc` / `bassTpc`, `KeySignature.concertKey` and `Staff.openingKey` move — so playback cursors and
+    /// seek positions stay valid against the transposed score.
     public func transposed(bySemitones delta: Int) -> Score {
         guard delta != 0 else { return self }
         let phi = globalFifthsOffset(bySemitones: delta)
@@ -48,6 +51,10 @@ extension Score {
                 let address = StaffAddress(
                     partIndex: partIndex, staffIndexInPart: staffIndex,
                 )
+                let openingKey = Self.respelledKey(parts[partIndex].staves[staffIndex].openingKey + phi)
+                copy.parts.updateValue(at: partIndex) { partValue in
+                    partValue.staves.updateValue(at: staffIndex) { $0.openingKey = openingKey }
+                }
                 let measures = copy.parts[partIndex].staves[staffIndex].measures
                 for measureIndex in measures.indices {
                     // Resolved against `self`, the ORIGINAL score: `copy`'s keys are rewritten as this loop
@@ -71,7 +78,8 @@ extension Score {
     }
 
     /// Returns a copy of the score with every transposing part's notation shifted to WRITTEN pitch: notes, key
-    /// signatures and chord symbols move by the part's own interval, exactly — the (diatonic, chromatic) pair
+    /// signatures, the staff's `openingKey` (the key in force before any key element — what a keyless C-major staff
+    /// has instead of one) and chord symbols move by the part's own interval, exactly — the (diatonic, chromatic) pair
     /// fixes the fifths shift, no histogram, unlike `transposed(bySemitones:)` which picks one offset for the
     /// whole score. Concert-pitch parts, `useDrumset` parts and `"percussion"` staves pass through untouched.
     ///
@@ -103,6 +111,10 @@ extension Score {
                 where copy.parts[partIndex].staves[staffIndex].group != "percussion"
             {
                 let address = StaffAddress(partIndex: partIndex, staffIndexInPart: staffIndex)
+                let openingKey = Self.respelledKey(parts[partIndex].staves[staffIndex].openingKey + fifths)
+                copy.parts.updateValue(at: partIndex) { partValue in
+                    partValue.staves.updateValue(at: staffIndex) { $0.openingKey = openingKey }
+                }
                 let measures = copy.parts[partIndex].staves[staffIndex].measures
                 for measureIndex in measures.indices {
                     // Same rule as `transposed(bySemitones:)`: `activeKey` reads `self`, never `copy`.
@@ -196,7 +208,7 @@ extension Score {
         for part in parts where !part.instrument.useDrumset {
             for staff in part.staves where staff.group != "percussion" {
                 var hist: [Int: Int] = [:]
-                var runningKey = 0
+                var runningKey = staff.openingKey
                 for measure in staff.measures {
                     if let leading = measure.voices.first {
                         for element in leading.elements {

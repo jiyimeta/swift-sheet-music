@@ -79,7 +79,7 @@ extension LayoutEngine {
     ) -> [LayoutMeasureContext] {
         let allStaves = score.allStaves
         var clefs = defaultClefRawTypes(addresses: allStaves)
-        var keys = Array(repeating: 0, count: allStaves.count)
+        var keys = openingKeys(of: allStaves.map(\.staff))
         var timeSig: LayoutMeasureContext.TimeSignaturePair?
         // Fix: resolve part labels via address.partIndex so multi-staff
         // parts (e.g. Piano grand staff) map both staves to the same part

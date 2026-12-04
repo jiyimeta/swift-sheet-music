@@ -163,10 +163,9 @@ extension LayoutEngine {
     /// staff that carries that element, so staves lacking an element
     /// simply skip its slot (empty visual space).
     ///
-    /// `synthesizeKeySigForAllStaves` + `activeKeys` reserve header
-    /// width for a key signature even when the measure has no literal
-    /// `<KeySig>` — used at the start of continuation systems to
-    /// redraw the currently active key.
+    /// `synthesizeKeySigForAllStaves` + `activeKeys` reserve header width for a key signature even when the measure has
+    /// no literal `<KeySig>` — used at the start of every system to redraw the currently active key: a continuation
+    /// system's carried key, or the first system's opening key (`openingKeys(of:)`).
     ///
     /// `leadingClefDrawnBefore`: the clef this measure opens with is drawn
     /// at the end of the measure before it (`LayoutEngine+BarlineClef`),
@@ -1214,9 +1213,9 @@ extension LayoutEngine {
     ) -> [CGFloat] {
         let measureCount = staves.map(\.measures.count).max() ?? 0
         guard measureCount > 0 else { return [] }
-        // Key in force per staff, carried forward measure by measure —
+        // Key in force per staff, carried forward measure by measure from the key each staff opens in —
         // mirroring `placeMeasureElements`' `activeKey`.
-        var keys = [Int](repeating: 0, count: staves.count)
+        var keys = openingKeys(of: staves)
         var widths = [CGFloat](repeating: 0, count: measureCount)
         for measureIdx in 0 ..< measureCount {
             var widest: CGFloat = 0

@@ -55,6 +55,17 @@ struct ScoreActiveKeyTests {
         #expect(score.activeKey(staff: addr, measureIndex: 3) == 2)
     }
 
+    /// A display view's staff can open in a key no element declares (`Staff.openingKey`): it is in force until the
+    /// first key element, for the single-bar reader and the whole-staff one alike.
+    @Test("No key declared before a change → the staff's opening key")
+    func openingKeyBeforeTheFirstDeclaration() {
+        var score = Self.scoreWith(keys: [(2, -1)])
+        score.parts.updateValue(at: 0) { $0.staves.updateValue(at: 0) { $0.openingKey = 3 } }
+        let addr = StaffAddress(partIndex: 0, staffIndexInPart: 0)
+        #expect((0 ..< 4).map { score.activeKey(staff: addr, measureIndex: $0) } == [3, 3, -1, -1])
+        #expect(score.activeKeys(staff: addr) == [3, 3, -1, -1])
+    }
+
     @Test("Out-of-range staff falls back to 0")
     func outOfRangeStaff() {
         let score = Self.scoreWith(keys: [(0, -4)])

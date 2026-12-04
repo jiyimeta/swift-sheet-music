@@ -173,12 +173,11 @@ extension LayoutEngine {
         }
         // --- Should we synthesize a leading key signature? ---
         //
-        // At the start of a continuation system, engraving convention
-        // redraws the currently active key signature even if the
-        // measure itself has no explicit `<KeySig>`.  `activeKey`
-        // carries the current concert key (positive = sharps, etc.);
-        // `initialKeyForSynth` is non-nil when the caller asks for the
-        // synthesis.  We skip when the key is 0 (C major — no glyph).
+        // At the start of a continuation system, engraving convention redraws the currently active key signature even
+        // if the measure itself has no explicit `<KeySig>` — and so does the first system, for a staff that opens in a
+        // key no element declares (`LayoutEngine.openingKeys(of:)`). `activeKey` carries the current concert key
+        // (positive = sharps, etc.); `initialKeyForSynth` is non-nil when the caller asks for the synthesis. We skip
+        // when the key is 0 (C major — no glyph).
         let synthesizeLeadingKeySig: Bool
         if let keyForSynth = initialKeyForSynth,
            keyForSynth != 0,

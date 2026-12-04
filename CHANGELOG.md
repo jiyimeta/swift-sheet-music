@@ -7,6 +7,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- **A C-major staff with no key signature shows its written or transposed key.** MuseScore saves no key signature for
+  C major, and the MSCX encoder does the same, so a reloaded C-major score had no key element for
+  `Score.writtenPitchView()` or `Score.transposed(bySemitones:)` to move. A B♭ part's view spelled its notes in D
+  major (concert E5 read F♯5 with no sharp) but drew no key signature, and `activeKey(staff:measureIndex:)` said C.
+  The new public `Staff.openingKey` holds the concert key in force before a staff's first key element. It is 0 on every
+  stored score, and the two views move it on the staves they shift, the same way they move key elements.
+  `activeKey(staff:measureIndex:)`, the transpose's key histogram and accidental suppression start from it. Layout draws
+  it at the head of every system, the first included, until a real key element replaces it. A key element at the
+  head of bar 0 is still the key the staff opens in, so the layout draws no naturals for it. Display state only: no
+  encoder, decoder, wire projection or fingerprint reads or writes the field, and no element, ID or tick changes.
+
 ## [4.49.0] - 2026-12-05
 
 ### Added

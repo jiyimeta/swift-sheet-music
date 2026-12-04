@@ -89,6 +89,21 @@ struct AccidentalVisibilityTests {
         #expect(Self.accidental(out, measure: 0, chord: 1) == nil)
     }
 
+    /// A display view's staff can open in a key no element declares — a B♭ part's written view of a keyless C-major
+    /// file opens in D (`Staff.openingKey`). The state is seeded from it: an F♮ cancels the opening F♯ and keeps its
+    /// glyph, and an F♯ in the next bar is covered and loses its own.
+    @Test("A staff's opening key seeds the state")
+    func openingKeySeedsTheState() {
+        var s = Self.score(measures: [
+            [(Note(pitch: 65, tpc: 13, accidental: .natural), .quarter)],
+            [(Self.fSharp4(), .quarter)],
+        ])
+        s.parts.updateValue(at: 0) { $0.staves.updateValue(at: 0) { $0.openingKey = 2 } }
+        let out = s.suppressingRedundantAccidentals()
+        #expect(Self.accidental(out, measure: 0, chord: 0) == .natural)
+        #expect(Self.accidental(out, measure: 1, chord: 0) == nil)
+    }
+
     @Test("F# in G major (auto) → removed")
     func keySharpSuppressed() {
         let s = Self.score(key: 1, measures: [[(Self.fSharp4(), .quarter)]])

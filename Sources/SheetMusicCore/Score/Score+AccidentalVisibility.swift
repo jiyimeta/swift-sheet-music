@@ -120,10 +120,9 @@ extension Score {
 
     private static func suppressInStaff(_ staff: inout Staff, division: Int, detached: DetachedTies.StaffEnds) {
         let durations = staff.measures.effectiveMeasureDurations()
-        // Active concert-key value carried across measures. Updated from
-        // each measure's voice-0 key signatures (last one wins), mirroring
-        // `Score.activeKey`'s per-measure coarsening.
-        var currentKey = 0
+        // Active concert-key value carried across measures, from the staff's opening key. Updated from each measure's
+        // voice-0 key signatures (last one wins), mirroring `Score.activeKey`'s per-measure coarsening.
+        var currentKey = staff.openingKey
         // Ties are paired against the measures as given; suppression only ever takes glyphs off, never a tpc.
         let measures = staff.measures
         let crossVoice = CrossVoiceTies.links(in: measures)
@@ -167,8 +166,9 @@ extension Score {
         for staffIndex in part.staves.indices where !pitched[staffIndex] {
             part.staves.updateValue(at: staffIndex) { Self.dropAccidentals(in: &$0) }
         }
-        // Each staff's concert key, carried across measures from its voice-0 signatures (`suppressInStaff`).
-        var keys = Array(repeating: 0, count: staves.count)
+        // Each staff's concert key, carried across measures from its opening key and voice-0 signatures
+        // (`suppressInStaff`).
+        var keys = given.staves.map(\.openingKey)
         for measureIndex in 0 ..< (staves.map(\.count).max() ?? 0) {
             let measures: [Measure?] = staves.map { $0.indices.contains(measureIndex) ? $0[measureIndex] : nil }
             for (staffIndex, measure) in measures.enumerated() {
