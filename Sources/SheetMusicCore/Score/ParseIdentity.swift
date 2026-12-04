@@ -24,8 +24,8 @@ public enum ParseIdentity: Sendable, Equatable {
     /// not mixed in: every release would then change every identifier.
     public static let epoch: UInt64 = 1
 
-    /// Runs `body` as one load. Under `.derivedFromSource` every parse inside it mints from ONE allocator whose actor is
-    /// derived from `source`: a second minting site in the same load (the loader's post-pass after the parser's, a
+    /// Runs `body` as one load. Under `.derivedFromSource` every parse inside it mints from ONE allocator whose actor
+    /// is derived from `source`: a second minting site in the same load (the loader's post-pass after the parser's, a
     /// container's fallback parse) continues the counter instead of restarting it, which would mint an identifier
     /// twice.
     public static func load<R>(_ identity: ParseIdentity, source: Data, _ body: () throws -> R) rethrows -> R {

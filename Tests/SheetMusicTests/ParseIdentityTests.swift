@@ -31,8 +31,10 @@ struct ParseIdentityTests {
 
     @Test func derivedActorIsStableForTheSameBytes() {
         let data = bytes()
-        #expect(ParseIdentity.derivedActor(source: data) == ParseIdentity.derivedActor(source: data))
-        #expect(ParseIdentity.derivedActor(source: data) != ParseIdentity.derivedActor(source: bytes(title: "y")))
+        let first = ParseIdentity.derivedActor(source: data)
+        let second = ParseIdentity.derivedActor(source: data)
+        #expect(first == second)
+        #expect(first != ParseIdentity.derivedActor(source: bytes(title: "y")))
     }
 
     @Test func derivedActorAvoidsTheReservedActors() {

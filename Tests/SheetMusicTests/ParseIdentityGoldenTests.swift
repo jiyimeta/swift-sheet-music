@@ -25,7 +25,9 @@ struct ParseIdentityGoldenTests {
         func bytes() throws -> Data {
             switch self {
             case .musicXML:
-                try Data(contentsOf: #require(TestResources.url(forResource: "slide-portamento", withExtension: "musicxml")))
+                try Data(contentsOf: #require(
+                    TestResources.url(forResource: "slide-portamento", withExtension: "musicxml"),
+                ))
             case .midi:
                 try Data(contentsOf: #require(TestResources.url(forResource: "midi01-ref", withExtension: "mid")))
             case .museScore3:
@@ -86,7 +88,9 @@ struct ParseIdentityGoldenTests {
     @Test(arguments: Fixture.allCases)
     private func twoDerivedLoadsAgree(_ fixture: Fixture) throws {
         let data = try fixture.bytes()
-        #expect(digest(try load(data, .derivedFromSource)) == digest(try load(data, .derivedFromSource)))
+        let first = try load(data, .derivedFromSource)
+        let second = try load(data, .derivedFromSource)
+        #expect(digest(first) == digest(second))
     }
 
     @Test func theDefaultLoadStaysRandom() throws {
