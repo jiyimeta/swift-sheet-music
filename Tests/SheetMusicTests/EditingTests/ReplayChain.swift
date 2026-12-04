@@ -200,7 +200,26 @@ struct ReplayChain: Sendable, CustomTestStringConvertible {
         minimumDistinctFingerprints: 5,
     )
 
+    /// Intent 100's chain, `setPartTransposition`: a chain of its own, as `textPlacementStyle` is.
+    /// `Score.stableFingerprint` does not walk a part's transposition, so the script interleaves visibility writes that
+    /// it does see (see the script's doc comment); the transposition intents are checked by acceptance and by their
+    /// recorded bytes.
+    ///
+    /// **Its index is provisional** (`EditIntentCodec`'s doc comment): should 100 be renumbered before a release, every
+    /// `step-N.bin` and the web fixture's payloads are re-recorded for it. That is the one re-recording this chain
+    /// expects; its fingerprints do not move with it.
+    static let partTransposition = ReplayChain(
+        name: "partTransposition",
+        androidAssetDir: "editReplay-partTransposition",
+        androidTestFileName: "EditSessionReplayPartTranspositionTest.kt",
+        webFixtureStem: "edit-replay-part-transposition",
+        fixture: { EditingFixtures.twoConsecutiveC4Chords() },
+        steps: { EditReplayScript.partTransposition(staff: $0) },
+        // The initial state and the one the script introduces, derived before recording: see the script's doc comment.
+        minimumDistinctFingerprints: 2,
+    )
+
     static let all: [ReplayChain] = [
-        .standard, .parity, .lyrics, .properties, .ornaments, .stemDirection, .textPlacementStyle,
+        .standard, .parity, .lyrics, .properties, .ornaments, .stemDirection, .textPlacementStyle, .partTransposition,
     ]
 }

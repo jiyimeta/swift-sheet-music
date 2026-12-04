@@ -1,0 +1,36 @@
+{
+  "fingerprints" : [
+    "-4059957878035358318",
+    "-4059957878035358318",
+    "-1570940452040690289",
+    "-1570940452040690289",
+    "-1570940452040690289",
+    "-1570940452040690289",
+    "-1570940452040690289"
+  ],
+  "steps" : [
+    {
+      "base64" : "CWQKBggAEAEYAw==",
+      "op" : "intentBytes"
+    },
+    {
+      "base64" : "EzoKEAoMCgQIABAAEAAYACACEAA=",
+      "op" : "intentBytes"
+    },
+    {
+      "base64" : "CWQKBggAEAMYBQ==",
+      "op" : "intentBytes"
+    },
+    {
+      "op" : "undo"
+    },
+    {
+      "base64" : "CWQKBggAEAMYBQ==",
+      "op" : "intentBytes"
+    },
+    {
+      "base64" : "CWQKBggAEA0YFw==",
+      "op" : "intentBytes"
+    }
+  ]
+}

@@ -7,6 +7,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **A part's transposition can be changed.** `SetPartTransposition(partIndex:diatonic:chromatic:)` writes the pair of
+  `Instrument.transposeDiatonic` and `Instrument.transposeChromatic` and nothing else: the score stores concert pitch,
+  so the sound stays where it was and only what the part's player reads (notes, key signature, clef) moves.
+  `Instrument.diatonicSteps(forChromatic:)` gives the diatonic steps that pair with a chromatic count, so a host that
+  names only semitones keeps one interval (B♭ is (−1, −2)), and `Part.isTransposable` says which parts have a
+  transposition to change. `EditIntent.setPartTransposition(at:diatonic:chromatic:)` relays it, refused for a part with
+  no pitch to transpose (a drum kit, an all-percussion part) or a chromatic count outside ±48
+  (`Instrument.transposeChromaticRange`), planned to nothing when the part already holds the pair. Wire index 100,
+  provisional until released: three zig-zag `i32` fields, the part index, the diatonic steps and the semitones, in tags
+  1 to 3. `ReplayChain.partTransposition` replays it through the JNI bridge, the web facade and the Kotlin codec;
+  `Score.stableFingerprint` does not yet walk a part's transposition, so the chain interleaves a chord's hide to give
+  its fingerprints a spread.
+
 ## [4.48.0] - 2026-12-02
 
 ### Added
