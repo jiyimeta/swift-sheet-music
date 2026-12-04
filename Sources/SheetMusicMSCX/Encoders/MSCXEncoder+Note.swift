@@ -98,10 +98,12 @@ extension Note {
         // MuseScore writes only when the two differ — i.e. on a transposing part. The decoder
         // recomputes it from the instrument, so this is write-only; it exists so MuseScore Studio
         // shows the part at written pitch instead of respelling it from scratch.
+        // The shift is the measure's own, not the instrument's: where the written key is respelled into −7…+7 the
+        // notes follow the key the file carries, as `writtenPitchView()` draws them.
         // C++: `TWrite::write(const Note*, …)`, `Pid::TPC2`.
         if options.writtenFifthsOffset != 0 {
             children.append(XMLTreeNode(
-                name: "tpc2", text: String(tpc + options.writtenFifthsOffset),
+                name: "tpc2", text: String(tpc + options.writtenNoteFifthsShift),
             ))
         }
         appendSmallAndHead(

@@ -292,4 +292,127 @@ struct TransposingInstrumentRoundTripTests {
 
         #expect(!xml.contains("<tpc2>"))
     }
+
+    // MARK: - The saved written spelling follows the written key
+
+    /// A one-staff part whose bars each hold one whole-note chord of the given concert tonal pitch class, in the
+    /// part's `(diatonic, chromatic)` pair and the concert key of the first bar. `keyChanges` puts a key signature
+    /// at the head of the bar it names.
+    private static func melodyScore(
+        diatonic: Int, chromatic: Int, concertKey: Int, tpcs: [Int], keyChanges: [Int: Int] = [:],
+    ) -> Score {
+        var ids = EIDAllocator()
+        var score = Score.blank(BlankScoreTemplate(
+            title: "T",
+            parts: [.init(
+                instrumentID: "clarinet",
+                staves: [.init(clefType: "G")],
+                transposeDiatonic: diatonic,
+                transposeChromatic: chromatic,
+            )],
+            concertKey: concertKey, measureCount: tpcs.count,
+        ))
+        score.parts.updateValue(at: 0) { partValue in
+            partValue.staves.updateValue(at: 0) { staffValue in
+                for (bar, tpc) in tpcs.enumerated() {
+                    // The pitch only has to agree with the spelling modulo an octave.
+                    let pitch = 60 + ((7 * (tpc - 14)) % 12 + 12) % 12
+                    let chord = VoiceElement.chord(Chord(duration: .whole, notes: [Note(pitch: pitch, tpc: tpc)]))
+                    staffValue.measures[bar].voices[0].elements.updateValue(
+                        at: staffValue.measures[bar].voices[0].elements.count - 1,
+                    ) { $0 = chord }
+                    if let key = keyChanges[bar] {
+                        staffValue.measures[bar].voices[0].elements.insert(
+                            .keySignature(KeySignature(concertKey: key)), at: 0, id: ids.next(),
+                        )
+                    }
+                }
+            }
+        }
+        return score
+    }
+
+    /// Every `<tpc2>` of the saved file, in document order.
+    private static func writtenTPCs(in xml: String) -> [Int] {
+        xml.components(separatedBy: "<tpc2>").dropFirst().compactMap { piece in
+            piece.components(separatedBy: "</tpc2>").first.flatMap { Int($0) }
+        }
+    }
+
+    /// The tonal pitch class of every note of the one staff, in bar order — what `writtenPitchView()` draws.
+    private static func drawnTPCs(of score: Score) -> [Int] {
+        score.writtenPitchView().parts[0].staves[0].measures.flatMap { measure in
+            measure.voices.flatMap(\.elements).flatMap { element -> [Int] in
+                guard case let .chord(chord) = element else { return [] }
+                return chord.notes.map(\.tpc)
+            }
+        }
+    }
+
+    /// Whether the saved file reads back as the score it was saved from: every part's transposition pair and every
+    /// chord (the notes, with their concert spelling). Key signatures are left out on purpose: a written key that
+    /// had to be respelled reads back as its enharmonic twin, which `writtenKeyIsRespelledInBothDirections` pins.
+    private static func roundTrips(_ score: Score) throws -> Bool {
+        let decoded = try MSCXParser.parse(MSCXEncoder.encode(score))
+        func chords(_ score: Score) -> [Chord] {
+            score.parts.flatMap(\.staves).flatMap(\.measures).flatMap(\.voices).flatMap(\.elements)
+                .compactMap { element in
+                    guard case let .chord(chord) = element else { return nil }
+                    return chord
+                }
+        }
+        func pairs(_ score: Score) -> [[Int]] {
+            score.parts.map { [$0.instrument.transposeDiatonic, $0.instrument.transposeChromatic] }
+        }
+        return chords(decoded) == chords(score) && pairs(decoded) == pairs(score)
+    }
+
+    @Test("a B♭ part in concert F♯ major saves the spelling folino draws")
+    func bFlatPartInSharpKeySavesDrawnSpelling() throws {
+        // Concert F♯ major: written +8, respelled to A♭ major (−4), so the notes move −10 fifths, not +2.
+        // Concert G♯ (tpc 22) is the note a B♭ player reads as B♭ (tpc 12), not as A♯ (tpc 24).
+        let score = Self.melodyScore(diatonic: -1, chromatic: -2, concertKey: 6, tpcs: [20, 22, 25])
+        let xml = try Self.encodedXML(score)
+        let saved = Self.writtenTPCs(in: xml)
+        #expect(saved == Self.drawnTPCs(of: score), "saved \(saved)")
+        #expect(saved == [10, 12, 15])
+        #expect(try Self.roundTrips(score))
+    }
+
+    @Test("a +6 part in a flat key")
+    func sixSemitonePartInFlatKeySavesDrawnSpelling() throws {
+        // Offset −6; concert B♭ major (−2) is written −8, respelled to E major (+4), so the notes move +6.
+        let score = Self.melodyScore(diatonic: 3, chromatic: 6, concertKey: -2, tpcs: [12, 15, 10])
+        let xml = try Self.encodedXML(score)
+        let saved = Self.writtenTPCs(in: xml)
+        #expect(saved == Self.drawnTPCs(of: score), "saved \(saved)")
+        #expect(saved == [18, 21, 16])
+        #expect(try Self.roundTrips(score))
+    }
+
+    @Test("a key change across the boundary changes the shift at the bar")
+    func keyChangeAcrossRespellingBoundaryChangesShift() throws {
+        // A B♭ part: concert C major in bars 1–2 (written D, shift +2), concert F♯ major from bar 3 (written A♭,
+        // shift −10).
+        let score = Self.melodyScore(
+            diatonic: -1, chromatic: -2, concertKey: 0, tpcs: [14, 15, 22, 20], keyChanges: [2: 6],
+        )
+        let xml = try Self.encodedXML(score)
+        let saved = Self.writtenTPCs(in: xml)
+        #expect(saved == Self.drawnTPCs(of: score), "saved \(saved)")
+        #expect(saved == [16, 17, 12, 10])
+        #expect(try Self.roundTrips(score))
+    }
+
+    @Test("a changed part saves its new pair")
+    func changedPartSavesItsNewPair() throws {
+        var score = Score.blank(BlankScoreTemplate(
+            title: "T", parts: [.init(instrumentID: "flute", staves: [.init(clefType: "G")])], measureCount: 1,
+        ))
+        try SetPartTransposition(partIndex: 0, diatonic: -1, chromatic: -2).apply(to: &score)
+        let xml = try Self.encodedXML(score)
+        #expect(xml.contains("<transposeDiatonic>-1</transposeDiatonic>"))
+        #expect(xml.contains("<transposeChromatic>-2</transposeChromatic>"))
+        #expect(try Self.roundTrips(score))
+    }
 }

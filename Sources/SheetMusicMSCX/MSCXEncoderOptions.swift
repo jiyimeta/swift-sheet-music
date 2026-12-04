@@ -44,6 +44,15 @@ public struct MSCXEncoderOptions: Sendable {
     /// external caller set would be discarded before it reached an element encoder.
     package var writtenFifthsOffset = 0
 
+    /// The line-of-fifths shift from a note's concert tpc to its written `<tpc2>` in the measure being encoded.
+    ///
+    /// Equals `writtenFifthsOffset` wherever the written key is not respelled. Where it is (`Score.respelledKey`
+    /// folds the written key back into −7…+7), the file's `<KeySig>` carries the respelled key and the notes follow
+    /// it, as `Score.writtenPitchView()` draws them, so the shift is the respelled key minus the concert key and
+    /// differs from the instrument's offset by a multiple of 12. The Score encoder sets it per measure of each staff
+    /// (`MSCXEncoder+Score.swift`); `0` outside a Score encode, where `writtenFifthsOffset` is `0` too.
+    package var writtenNoteFifthsShift = 0
+
     /// The score's `<Division>` — ticks per quarter note — for the element encoders that turn a tick count of the
     /// model into the fraction of a whole note MuseScore 4 writes (a lyric's melisma, `<ticks_f>`). MuseScore's own
     /// 480 outside a Score encode. `package` for the same reason as `writtenFifthsOffset`: the Score encoder

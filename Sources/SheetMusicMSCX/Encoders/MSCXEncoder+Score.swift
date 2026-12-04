@@ -145,6 +145,15 @@ extension Score {
                     staffIndexInPart: staffIndexInPart,
                 )
                 let perMeasure = perMeasureSystemElements(for: address)
+                // Each measure's written spelling follows the written key that measure carries: where
+                // `respelledKey` folds it back into −7…+7 the notes move by the respelled key minus the concert
+                // key, as `writtenPitchView()` draws them, not by the instrument's offset. Where the key is not
+                // respelled the two are the same number. Per staff, because staves of one part may sit in
+                // different keys.
+                let offset = partOptions.writtenFifthsOffset
+                let noteShifts = offset == 0
+                    ? []
+                    : activeKeys(staff: address).map { Self.respelledKey($0 + offset) - $0 }
                 // MuseScore's MeasureBase list is walked for every staff, but
                 // non-measures are written only for staff 0
                 // (`rw/write/staffwrite.cpp:42`). They are score-level, so in
@@ -170,6 +179,7 @@ extension Score {
                             measures: staff.measures, staff: staffIndexInPart, part: partMeasures,
                             detached: detachedTies,
                         ),
+                        writtenNoteFifthsShifts: noteShifts,
                     ),
                 )
             }

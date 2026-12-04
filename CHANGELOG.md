@@ -25,6 +25,15 @@ and this project adheres to
   before; one holding a transposing part (a B♭ clarinet read from an `.mscz`, say) hashes differently across this
   version boundary.
 
+### Fixed
+
+- **A note's saved written spelling follows the respelled written key.** The MSCX encoder wrote `<tpc2>` as the
+  concert spelling plus the instrument's fifths offset while it wrote the written key respelled into −7…+7, so where
+  the two differ (a B♭ part in concert F♯ major is saved in A♭ major) MuseScore opened the part with notes spelled
+  G♯ and accidentals where the score draws A♭. `<tpc2>` now moves by the respelled written key minus the concert key
+  of each measure, as `Score.writtenPitchView()` does, per staff and per key change. Files whose written key is not
+  respelled are byte-identical.
+
 ## [4.48.0] - 2026-12-02
 
 ### Added

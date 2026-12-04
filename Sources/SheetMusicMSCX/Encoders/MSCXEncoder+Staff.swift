@@ -107,6 +107,9 @@ extension Staff {
     /// for the score's first staff (address (0, 0)); every other
     /// staff's call must leave it empty, matching MuseScore's own
     /// writer, which emits `<Measure><eid>` for that one staff only.
+    ///
+    /// `writtenNoteFifthsShifts[i]` is the line-of-fifths shift from a note's concert tpc to its `<tpc2>` in measure
+    /// `i` (`MSCXEncoderOptions.writtenNoteFifthsShift`); a measure past the end keeps `options`' own shift.
     func encodeTopLevel(
         staffID: String,
         blocks: [PositionedScoreBlock] = [],
@@ -115,6 +118,7 @@ extension Staff {
         columnEIDs: [EID],
         options: MSCXEncoderOptions = .init(),
         tieEndpoints: MSCXCrossVoiceTieEndpoints? = nil,
+        writtenNoteFifthsShifts: [Int] = [],
     ) throws -> XMLTreeNode {
         var children: [XMLTreeNode] = []
         // Thread per-voice tie-carry data across measures so a tie
@@ -151,11 +155,15 @@ extension Staff {
             let measureEID = measureIndex < columnEIDs.count
                 ? columnEIDs[measureIndex]
                 : .invalid
+            var measureOptions = options
+            if measureIndex < writtenNoteFifthsShifts.count {
+                measureOptions.writtenNoteFifthsShift = writtenNoteFifthsShifts[measureIndex]
+            }
             let result = try measure.encode(
                 eid: measureEID,
                 carryInVoiceTieCarries: carry,
                 isFirstMeasureOfStaff: measureIndex == 0,
-                options: options,
+                options: measureOptions,
                 staffGroup: group,
                 voice0SystemElements: injection,
                 effectiveDuration: measureDuration,
