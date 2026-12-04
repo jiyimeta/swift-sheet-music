@@ -86,7 +86,7 @@
                 try record(chain: chain, fixtureData: liveFixtureData, replay: replay)
             }
 
-            try verify(chain: chain, fixtureData: liveFixtureData, replay: replay)
+            try verify(chain: chain, fixtureData: liveFixtureData, replay: replay, crossCheckAndroid: !isRecording)
         }
 
         private func makeReplayFixture(steps: [EditReplayStep], fixtureData: Data) throws -> ReplayFixture {
@@ -130,7 +130,13 @@
             try encoder.encode(replay).write(to: fixtureURL(for: chain, extension: "json"))
         }
 
-        private func verify(chain: ReplayChain, fixtureData: Data, replay: ReplayFixture) throws {
+        /// `crossCheckAndroid` is false only while recording: `EditReplayGoldenTests` rewrites Android's `goldens.txt`
+        /// in parallel with this suite, so reading it here would race that write (and miss it for a new chain). The
+        /// fingerprints it records come from the same replay script, and the next run without recording makes the
+        /// comparison against the committed file.
+        private func verify(
+            chain: ReplayChain, fixtureData: Data, replay: ReplayFixture, crossCheckAndroid: Bool = true,
+        ) throws {
             let committedFixture = try Data(contentsOf: fixtureURL(for: chain, extension: "mscx"))
             #expect(
                 committedFixture == fixtureData,
@@ -144,6 +150,7 @@
             )
             #expect(committedReplay == replay, "\(chain.webFixtureStem).json drifted from the live replay script")
 
+            guard crossCheckAndroid else { return }
             let androidFingerprints = try String(contentsOf: androidGoldensPath(for: chain), encoding: .utf8)
                 .split(separator: "\n", omittingEmptySubsequences: true)
                 .map(String.init)

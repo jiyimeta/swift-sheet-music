@@ -40,13 +40,6 @@
     /// environment variable afterward to confirm the newly recorded assets are what's about to be committed, and
     /// `git diff` the chain's asset directory to review exactly what changed before committing it.
     ///
-    /// **Recording a brand-new chain: run this suite before `EditReplayWebGoldenTests`, or run the whole
-    /// `SM_EDIT_REPLAY_RECORD=1` pass twice.** `EditReplayWebGoldenTests.verify(chain:...)` reads this suite's
-    /// `goldens.txt` (`androidGoldensPath(for:)`) to cross-check the web fixture, and Swift Testing runs suites in
-    /// parallel — for a chain recorded for the first time, that file does not exist until `record(chain:...)` below
-    /// has written it once. Harmless for an already-recorded chain (the file is already there, and `record` writes
-    /// it `atomically`), and the failure mode is a false FAILURE on that one run, never a false pass — but it costs
-    /// a re-run, which running this suite's record first, or recording twice, avoids.
     @Suite("Edit replay goldens")
     struct EditReplayGoldenTests {
         private static let staff = StaffAddress(partIndex: 0, staffIndexInPart: 0)
