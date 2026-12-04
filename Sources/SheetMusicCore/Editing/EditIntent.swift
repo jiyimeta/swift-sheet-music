@@ -617,4 +617,16 @@ public enum EditIntent: Sendable, Equatable {
     /// the role without an offset of its own is placed at — or `nil` to clear it back to the role's built-in default.
     /// Resolves to nothing to apply when the Style already holds the value. See `SetTextPlacementStyle`.
     case setTextPlacementStyle(role: TextPlacementRole, side: Placement, position: ScoreOffset?)
+
+    // Appended for folino's part transposition (spec 2026-12-04) — index 100. The wire encoding is added separately.
+
+    /// Change the transposition of the part at `index` to `diatonic` steps and `chromatic` semitones, from written to
+    /// sounding pitch (B♭ clarinet: -1, -2). The score keeps its concert pitch, so the sound does not move: only the
+    /// page the part is read from does, because it is drawn through that pair (`Score.writtenPitchView()`).
+    ///
+    /// Writes the pair and nothing else. Resolves to nothing to apply when the part already holds it. Refused as
+    /// `.targetNotFound` for an `index` naming no part, as `.partNotTransposable` for a part with no pitch to move (a
+    /// drum kit, an all-percussion part), and as `.partTranspositionOutOfRange` when `chromatic` is outside
+    /// `Instrument.transposeChromaticRange`. See `SetPartTransposition`.
+    case setPartTransposition(at: Int, diatonic: Int, chromatic: Int)
 }

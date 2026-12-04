@@ -1435,6 +1435,10 @@ public enum EditIntentWire {
             self = .setStemDirection(SetStemDirectionIntentWire(location: location, direction: direction))
         case let .setTextPlacementStyle(role, side, position):
             self = .setTextPlacementStyle(SetTextPlacementStyleIntentWire(role: role, side: side, position: position))
+        case .setPartTransposition:
+            // Compile-only placeholder: the next commit gives this intent its own wire index (100) and payload, and
+            // replaces this line. Until then the intent has no wire form, so it encodes as nothing to apply.
+            self = .composite(CompositeIntentWire(from: []))
         case let .setTextVisible(text, visible):
             self = .setTextVisible(SetTextVisibleIntentWire(text: text, visible: visible))
         case let .setElementColor(target, color):

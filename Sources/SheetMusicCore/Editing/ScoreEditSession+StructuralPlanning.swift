@@ -37,6 +37,25 @@ extension ScoreEditSession {
             let unchanged = instrument.map { $0.longName == longName && $0.shortName == shortName } ?? false
             return unchanged ? nil : SetPartNames(partIndex: index, longName: longName, shortName: shortName)
         }
+        if case let .setPartTransposition(index, diatonic, chromatic) = intent {
+            // An index naming no part falls through to `SetPartTransposition.apply`, which states it once. A part with
+            // no pitch to move and a semitone span outside the range are refused here, before the same-pair check, so
+            // a drum kit asked for its own (0, 0) is still told it has no transposition rather than "nothing to do".
+            guard score.parts.indices.contains(index) else {
+                return SetPartTransposition(partIndex: index, diatonic: diatonic, chromatic: chromatic)
+            }
+            let part = score.parts[index]
+            guard part.isTransposable else {
+                throw SetPartTransposition.refused(.partNotTransposable(partIndex: index))
+            }
+            guard Instrument.transposeChromaticRange.contains(chromatic) else {
+                throw SetPartTransposition.refused(.partTranspositionOutOfRange(chromatic: chromatic))
+            }
+            // The pair the part already holds restores the score to itself — nothing to apply, as for a rename.
+            let held = part.instrument
+            let unchanged = held.transposeDiatonic == diatonic && held.transposeChromatic == chromatic
+            return unchanged ? nil : SetPartTransposition(partIndex: index, diatonic: diatonic, chromatic: chromatic)
+        }
         if case let .setStripMix(mixes) = intent {
             // A save that changes no channel restores the score to itself — nothing to apply, as for a rename.
             let command = SetStripMix(mixes)

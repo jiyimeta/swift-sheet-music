@@ -246,8 +246,8 @@
                 self.init(op: "removeTuplet")
                 self.at = ElementPath(at)
             case .composite, .insertMeasure, .deleteMeasure, .addPart, .removePart, .movePart, .setPartNames,
-                 .setStripMix, .setKeySignature, .removeKeySignature, .setTimeSignature, .removeTimeSignature,
-                 .setRehearsalMark, .removeRehearsalMark,
+                 .setPartTransposition, .setStripMix, .setKeySignature, .removeKeySignature, .setTimeSignature,
+                 .removeTimeSignature, .setRehearsalMark, .removeRehearsalMark,
                  .createVoice, .splitRest, .setNoteHead, .setDrumsetEntry,
                  .setLayoutBreak, .setBarLine, .setRepeatBarLines, .setMeasureRepeat, .moveToVoice,
                  .transposeRange, .addIntervalToSelection, .deleteRange, .setAccidentalsInRange,

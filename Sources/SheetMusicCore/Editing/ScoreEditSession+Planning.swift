@@ -107,7 +107,7 @@ extension ScoreEditSession {
         case let .writeRest(location, duration):
             return writeRestCommand(at: location, duration: duration, in: score)
         case .insertMeasure, .deleteMeasure, .addPart, .removePart, .movePart, .setPartNames, .setStripMix,
-             .setKeySignature, .removeKeySignature, .setRehearsalMark, .removeRehearsalMark:
+             .setPartTransposition, .setKeySignature, .removeKeySignature, .setRehearsalMark, .removeRehearsalMark:
             // The intents that change the score's SHAPE rather than its notes — measure columns, parts, what a bar
             // declares, and the rehearsal mark it carries. Factored into `structuralCommand` for the same reason the
             // six note edits below are factored into `directNoteEditCommand`: to keep this switch under SwiftLint's
