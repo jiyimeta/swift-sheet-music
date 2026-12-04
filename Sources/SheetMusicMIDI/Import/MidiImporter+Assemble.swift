@@ -79,8 +79,7 @@ extension MidiImporter {
         // SMF carries no identifiers, so every slot assembled above is unassigned. This is the importer's
         // chokepoint: a host that dispatches on the file extension reaches `MidiImporter.parse` directly and
         // never passes `ScoreLoader`'s.
-        var ids = EIDAllocator()
-        score.assignMissingIDs(using: &ids)
+        score.assignMissingIDsForParse()
         return score
     }
 

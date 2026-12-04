@@ -119,8 +119,7 @@ extension PDFImporter {
             titleFrame: titleFrame,
             source: .pdf,
         )
-        var ids = EIDAllocator()
-        score.assignMissingIDs(using: &ids)
+        score.assignMissingIDsForParse()
         return score
     }
 

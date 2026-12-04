@@ -28,8 +28,7 @@ public enum MSCXParser {
         var score = try Score.decode(
             root, styleFileStyle: styleFileStyle(styleFileData),
         )
-        var ids = EIDAllocator()
-        score.assignMissingIDs(using: &ids)
+        score.assignMissingIDsForParse()
         return score
     }
 

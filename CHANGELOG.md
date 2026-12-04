@@ -29,6 +29,20 @@ and this project adheres to
   (0, 0) — so a transposition write moves it and its undo restores it. A score with no transposing part hashes as
   before; one holding a transposing part (a B♭ clarinet read from an `.mscz`, say) hashes differently across this
   version boundary.
+- **A load can mint the identifiers a file does not carry from its bytes.** `ParseIdentity.derivedFromSource`, passed
+  as `identity:` to `ScoreLoader.loadScore(bytes:sourceFilename:identity:)`, `loadScoreWithDiagnostics` and
+  `loadScore(contentsOf:identity:)`, derives the minting actor from the source bytes. Two devices that parse the same
+  MusicXML, MIDI or pre-4.4 MuseScore file then mint the same staff, part and lane-element identifiers (columns were
+  already positional), so independently imported copies of one file share a three-way merge base.
+  - The default, `.random`, is unchanged. So are parses outside a load, the encoder and the editor, which keep minting
+    at random.
+  - Every minting site within one load advances one shared allocator, so the loader's post-pass and a container's
+    fallback parse cannot mint an identifier twice. `ParseIdentity.load(_:source:_:)` scopes the identity to a
+    host's own parse.
+  - `ParseIdentity.epoch` is mixed into every derived actor. Bump it when a parser's output shape for
+    identifier-less input changes; `ParseIdentityGoldenTests` pins the identifiers it mints for real fixtures and fails
+    when that happens.
+  - The PDF importer still mints at random: OMR output is not the same across devices, so nothing can rely on it.
 
 ### Fixed
 
