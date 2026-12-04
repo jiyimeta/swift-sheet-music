@@ -81,6 +81,16 @@ struct OrnamentPlaybackTests {
         #expect(above == [[65], [66], [66]])
     }
 
+    /// A keyless C staff transposed up a tone opens in D with no element saying so (`Staff.openingKey`), and
+    /// `transposed(bySemitones:)` is valid for playback: a trill on concert A5, B5 once transposed, goes up to the
+    /// key's C♯6, not C6.
+    @Test("a transposed keyless staff's note above is its opening key's")
+    func openingKeyOfATransposedKeylessStaff() throws {
+        let concert = score([[.chord(chord(.quarter, [note(81, 17)], [.trill]))]])
+        #expect(try Set(pitches(concert)) == [81, 83])
+        #expect(try Set(pitches(concert.transposed(bySemitones: 2))) == [83, 85])
+    }
+
     @Test("an accidental earlier in the bar reaches the note above; one in another bar, or later, does not")
     func accidentalInTheBar() throws {
         let sharp = chord(.quarter, [note(66, 20)])

@@ -285,6 +285,28 @@ struct OpeningKeySystemHeadTests {
         #expect(abs(timeOffset - concertTimeOffset) < 0.001)
     }
 
+    /// A horizontal host lays the score out at exactly `naturalContentWidth` (`LayoutBridge+Document`), so the line
+    /// must not end past it — on the concert score, the control, nor on the written view, whose synthesized two sharps
+    /// ran 2.6 pt past it when the estimate left them out. That only fails because the column (23.8 pt) outgrew the
+    /// estimate's slack here (21.2 pt: its fixed part-label reservation, less the natural stretch and the synthesized
+    /// clef it has never counted), so the written line is also held to end exactly as far from its estimate as the
+    /// concert line: its bars are the concert ones with their E5s at F♯5, which D major spells with no accidental.
+    @Test func theHorizontalEstimateReservesTheOpeningKey() {
+        let options = ScoreViewOptions(wrapToViewWidth: false)
+        /// How far past the estimate the line laid out at it ends.
+        func overrun(_ score: Score) -> CGFloat {
+            let estimate = LayoutEngine.naturalContentWidth(score: score, options: options)
+            let doc = LayoutEngine.layout(score: score, options: options, availableWidth: estimate)
+            let lineEnd = doc.systems.map { $0.origin.x + $0.size.width }.max() ?? 0
+            return lineEnd - estimate
+        }
+        let concert = overrun(score(transposing: false))
+        let written = overrun(score(transposing: true).writtenPitchView())
+        #expect(concert <= 0.5)
+        #expect(written <= 0.5)
+        #expect(abs(written - concert) < 0.5, "written \(written), concert \(concert)")
+    }
+
     private func timeSignatureX(_ measure: LayoutMeasure) -> CGFloat? {
         measure.elements.lazy.compactMap { element -> CGFloat? in
             guard case let .timeSignature(_, _, _, origin, _) = element else { return nil }

@@ -83,4 +83,24 @@ struct MidiRendererTests {
         #expect(first.map(\.micros) == [500_000, 333_333])
         #expect(tempos(file.tracks[1]).isEmpty)
     }
+
+    /// A staff with no key element starts in its `Staff.openingKey`: C on a stored score, D's two sharps once
+    /// `transposed(bySemitones:)` moved a keyless C score up a tone.
+    @Test func headerKeyOfAKeylessStaffIsItsOpeningKey() throws {
+        let bar = Measure(voices: [Voice(elements: [
+            .chord(Chord(duration: .whole, notes: [Note(pitch: 72, tpc: 14)])),
+        ])])
+        let score = Score(
+            division: 480,
+            parts: [Part(id: "P1", instrument: Instrument(id: "piano"), staves: [Staff(measures: [bar])])],
+        )
+        func headerKeys(_ score: Score) throws -> [Int] {
+            try MidiRenderer.render(score: score).tracks[0].events.compactMap { timed in
+                guard case let .meta(.keySignature(sharpsFlats, _)) = timed.event else { return nil }
+                return sharpsFlats
+            }
+        }
+        #expect(try headerKeys(score) == [0])
+        #expect(try headerKeys(score.transposed(bySemitones: 2)) == [2])
+    }
 }

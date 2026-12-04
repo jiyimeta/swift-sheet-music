@@ -1,4 +1,4 @@
-import SheetMusicCore
+@testable import SheetMusicCore
 import Testing
 
 @Suite("Score.activeKey")

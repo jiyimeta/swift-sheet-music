@@ -2,7 +2,8 @@ import SheetMusicCore
 import SheetMusicFoundation
 
 /// The key in force along one staff, in concert pitch. A signature belongs to the staff: written in any of its voices
-/// it reaches all of them, from where it stands until the next one.
+/// it reaches all of them, from where it stands until the next one. Before the first, the staff's `openingKey` is in
+/// force: 0 on a stored score, the shifted key on a `Score.transposed(bySemitones:)` copy of a staff declaring none.
 struct KeyTimeline: Equatable {
     private struct Change: Equatable {
         var tickInMeasure: Int
@@ -15,7 +16,7 @@ struct KeyTimeline: Equatable {
 
     init(staff: Staff, division: Int) {
         let durations = staff.measures.effectiveMeasureDurations()
-        var key = 0
+        var key = staff.openingKey
         var carried: [Int] = []
         var changes: [[Change]] = []
         for (index, measure) in staff.measures.enumerated() {

@@ -26,7 +26,8 @@ extension MidiRenderer {
             ))))
         }
 
-        let initialKey = firstKeySignature(in: staff) ?? KeySignature(concertKey: 0)
+        // A staff with no key element in its first bar opens in its `openingKey`: C on a stored score.
+        let initialKey = firstKeySignature(in: staff) ?? KeySignature(concertKey: staff.openingKey)
         events.append(TimedMidiEvent(tick: 0, event: .meta(.keySignature(
             sharpsFlats: initialKey.concertKey, isMinor: false,
         ))))

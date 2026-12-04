@@ -7,18 +7,34 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **`Staff.openingKey`, the concert key in force before a staff's first key element.** Public and read-only, and not
+  an initializer parameter: it is 0 on every stored score, and only `Score.writtenPitchView()` and
+  `Score.transposed(bySemitones:)` set it, moving it on the staves they shift the same way they move key elements.
+  `activeKey(staff:measureIndex:)`, the transpose's key histogram, accidental suppression, the layout's key carry and
+  MIDI's key timeline and opening key signature start from it. Display state only: no encoder, decoder, wire projection
+  or fingerprint reads or writes it.
+
+### Changed
+
+- **Note entry and playback on a keyless transposed staff follow the key that is drawn.** Entry on a transposing
+  staff (`MeasureAccidentals.plannedConcertPitch`) plans in `writtenPitchView()`, which now opens a keyless staff in
+  its written key: on a B♭ part in a keyless C score, typing C gives written C♯, concert B, where it used to give
+  concert B♭. MIDI rendered from a `transposed(bySemitones:)` copy of a keyless score takes its ornaments' and
+  glissandi's notes from the transposed key: moved up a tone, a trill on concert A5 alternates B5 with C♯6, not C6,
+  and the track opens with D major's key signature event.
+
 ### Fixed
 
 - **A C-major staff with no key signature shows its written or transposed key.** MuseScore saves no key signature for
   C major, and the MSCX encoder does the same, so a reloaded C-major score had no key element for
   `Score.writtenPitchView()` or `Score.transposed(bySemitones:)` to move. A B♭ part's view spelled its notes in D
   major (concert E5 read F♯5 with no sharp) but drew no key signature, and `activeKey(staff:measureIndex:)` said C.
-  The new public `Staff.openingKey` holds the concert key in force before a staff's first key element. It is 0 on every
-  stored score, and the two views move it on the staves they shift, the same way they move key elements.
-  `activeKey(staff:measureIndex:)`, the transpose's key histogram and accidental suppression start from it. Layout draws
-  it at the head of every system, the first included, until a real key element replaces it. A key element at the
-  head of bar 0 is still the key the staff opens in, so the layout draws no naturals for it. Display state only: no
-  encoder, decoder, wire projection or fingerprint reads or writes the field, and no element, ID or tick changes.
+  The two views now move the staff's `openingKey`, and the layout draws it at the head of every system, the first
+  included, until a real key element replaces it; `LayoutEngine.naturalContentWidth` reserves its column on the
+  first bar, so a horizontal layout at that width keeps its room. A key element at the head of bar 0 is still the key
+  the staff opens in, so the layout draws no naturals for it. No element, ID or tick changes.
 
 ## [4.49.0] - 2026-12-05
 

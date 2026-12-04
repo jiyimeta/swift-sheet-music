@@ -334,9 +334,9 @@ extension LayoutEngine {
         )
     }
 
-    /// Width a single-system layout of `score` would occupy at its
-    /// uncompressed minimum. Sum of per-measure minimum widths + the
-    /// first-system part-label reservation.
+    /// Width a single-system layout of `score` would occupy at its uncompressed minimum. Sum of per-measure minimum
+    /// widths + the first-system part-label reservation + the key column the first bar's head draws for a staff that
+    /// opens in a key no element declares (`Staff.openingKey`).
     ///
     /// Used by `ScoreView` as the `minWidth` floor so the view doesn't
     /// collapse when a parent proposes nil/tiny width (e.g. inside
@@ -401,6 +401,14 @@ extension LayoutEngine {
             aggregates.append(entry.tickAggregate)
             total += entry.minWidth + (i < cancellations.count ? cancellations[i] : 0)
         }
+        // The line opens with bar 0, whose head `packSystems` widens for the key a staff opens in when no signature in
+        // the bar's leading run declares it (`openingKeys(of:)`): only on a display view of a keyless staff, since
+        // `openingKey` is 0 on a stored score and a declared key takes its own room, so a stored score gains exactly 0.
+        // The key column alone — that head also redraws a clef on a staff whose first bar states none, which this
+        // estimate has never counted, and counting it now would widen every horizontal layout.
+        total += synthHeaderColumns(
+            staves: staves, measureIdx: 0, activeKeys: openingKeys(of: staves), metrics: metrics,
+        ).key
         // One line, so every measure but the last has the next after it (`packSystems`' join growth).
         let joined = lyricJoinedAggregates(aggregates, staves: staves, metrics: metrics)
         for (alone, joined) in zip(aggregates, joined) {
@@ -1143,6 +1151,23 @@ extension LayoutEngine {
         metrics: StaffMetrics,
         leadingClefDrawnBefore: Bool = false,
     ) -> CGFloat {
+        let columns = synthHeaderColumns(
+            staves: staves, measureIdx: measureIdx, activeKeys: activeKeys, metrics: metrics,
+            leadingClefDrawnBefore: leadingClefDrawnBefore,
+        )
+        return columns.clef + columns.key
+    }
+
+    /// `synthHeaderOverhead` in its two parts: the clef column a staff whose measure states no clef (or whose clef the
+    /// bar before drew) gets back, and the key column the carried key needs past the measure's own leading signature,
+    /// each the widest across staves. `naturalContentWidth` reserves the key part alone.
+    static func synthHeaderColumns(
+        staves: [Staff],
+        measureIdx: Int,
+        activeKeys: [Int],
+        metrics: StaffMetrics,
+        leadingClefDrawnBefore: Bool = false,
+    ) -> (clef: CGFloat, key: CGFloat) {
         var clefBoost: CGFloat = 0
         var keyBoost: CGFloat = 0
         for (staffIdx, staff) in staves.enumerated() {
@@ -1188,7 +1213,7 @@ extension LayoutEngine {
                 )
             }
         }
-        return clefBoost + keyBoost
+        return (clefBoost, keyBoost)
     }
 
     /// Extra width each measure needs for the cancellation naturals a
