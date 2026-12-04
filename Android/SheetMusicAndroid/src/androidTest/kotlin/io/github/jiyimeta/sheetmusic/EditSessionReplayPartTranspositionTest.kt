@@ -13,9 +13,9 @@ import org.junit.runner.RunWith
  * and compares every fingerprint with the host goldens. Kotlin does not construct the intents here.
  *
  * The script writes B-flat for the part, hides a chord, writes a free minus three semitones, undoes it and writes it
- * again, and writes the octave down, the chord staying hidden. `Score.stableFingerprint` does not walk a part's
- * transposition, so only the chord's visibility moves the fingerprints; the transposition intents are checked by being
- * accepted on this side, and by the bytes `EditIntentCodecTest` round-trips.
+ * again, and writes the octave down, the chord staying hidden. `Score.stableFingerprint` walks a part's transposition,
+ * so every write of a new pair moves the fingerprints, and this side must reach the host's value for each; the bytes
+ * of the intents themselves are the ones `EditIntentCodecTest` round-trips.
  *
  * Assets are recorded by `EditReplayGoldenTests` under `editReplay-partTransposition/`: `fixture.mscx`, `goldens.txt`,
  * and five `step-N.bin` files. Zero-based index 3 has no binary because it is an undo.

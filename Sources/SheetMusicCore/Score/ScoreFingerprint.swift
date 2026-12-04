@@ -70,6 +70,12 @@ import SheetMusicFoundation
 ///   decoder does not read MuseScore's integer form of it yet, so a version that fixed that would disagree with one
 ///   that could not) and every other `ScoreStyle` field — spatium, page layout and chrome, swing, aligns — none of
 ///   which an edit writes.
+/// - A part's transposition IS covered where an edit writes it (next release): `Instrument.transposeDiatonic` and
+///   `transposeChromatic`, which `SetPartTransposition` (intent 100) writes, by occupants — tag 143 for a part whose
+///   pair is not (0, 0), followed by the part's index, the diatonic steps and the semitones — fed after the Style, so a
+///   score with no transposing part feeds the bytes it always did. A score holding a transposing part (a B♭ clarinet
+///   read from an `.mscz`, say) therefore hashes differently across that boundary. Not covered: the rest of the
+///   `Instrument` — no edit writes it.
 /// - Not covered on a text: the `offset` and `autoplace` `SetTextOffset` / `SetTextAutoplace` (intents 82 / 83)
 ///   write, deliberately (`ElementPropertyFingerprintTests` pins it): most MuseScore files author an `<offset>`, and
 ///   hashing it would move them all. So a host's "set as score default", a Style write plus clearing the text's own
@@ -113,6 +119,8 @@ extension Score {
         hash.combineSystemLane(systemMeasures.values)
         // Last, and by occupants: a score whose Style holds no text position feeds exactly the bytes it did before.
         hash.combineOccupied(style.textPlacement)
+        // After the Style, and by occupants: a score with no transposing part feeds exactly the bytes it did before.
+        hash.combineOccupiedTranspositions(parts)
         return Int64(bitPattern: hash.value)
     }
 }

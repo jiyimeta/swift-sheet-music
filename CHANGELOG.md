@@ -18,9 +18,12 @@ and this project adheres to
   no pitch to transpose (a drum kit, an all-percussion part) or a chromatic count outside ±48
   (`Instrument.transposeChromaticRange`), planned to nothing when the part already holds the pair. Wire index 100,
   provisional until released: three zig-zag `i32` fields, the part index, the diatonic steps and the semitones, in tags
-  1 to 3. `ReplayChain.partTransposition` replays it through the JNI bridge, the web facade and the Kotlin codec;
-  `Score.stableFingerprint` does not yet walk a part's transposition, so the chain interleaves a chord's hide to give
-  its fingerprints a spread.
+  1 to 3. `ReplayChain.partTransposition` replays it through the JNI bridge, the web facade and the Kotlin codec.
+- **The stable fingerprint covers each part's transposition.** `Score.stableFingerprint` walks `transposeDiatonic` and
+  `transposeChromatic` by occupants — tag 143, the part's index and the two fields for a part whose pair is not
+  (0, 0) — so a transposition write moves it and its undo restores it. A score with no transposing part hashes as
+  before; one holding a transposing part (a B♭ clarinet read from an `.mscz`, say) hashes differently across this
+  version boundary.
 
 ## [4.48.0] - 2026-12-02
 
