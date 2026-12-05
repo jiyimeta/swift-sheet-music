@@ -25,7 +25,7 @@ struct EmptyStaffHidingTests {
         case slurredNote
         /// A rest under a hairpin reaching `bars` barlines on (`<next><location><measures>`).
         case hairpin(bars: Int, visible: Bool = true)
-        /// A rest under a trill to the next barline — a spanner the post-pass draws.
+        /// A rest under a trill to the next barline.
         case trill
         /// A rest under a volta, a system spanner.
         case volta
@@ -383,7 +383,7 @@ struct EmptyStaffHidingTests {
         #expect(ties(hidden) > 0)
     }
 
-    @Test("a post-pass spanner is drawn on its own staff's row when a staff above it is hidden")
+    @Test("a trill is drawn on its own staff's row when a staff above it is hidden")
     func spannerRowFollowsTheAddress() throws {
         let score = Self.score([
             Self.part("Flute", [Self.staff([.note, .note], breaks: true)]),
@@ -401,7 +401,11 @@ struct EmptyStaffHidingTests {
             }
             return from.y
         }
-        #expect(trillY == [last.staffOrigins[row].y - last.sp * 4])
+        // Over a rest it sits just over its own staff's top line: within a space of it, where the next row is several
+        // spaces away.
+        let top = last.staffOrigins[row].y
+        #expect(trillY.count == 1)
+        #expect(trillY.allSatisfy { $0 < top && $0 > top - last.sp })
     }
 
     @Test("a sticky header over a system that hides a staff gives each row its own staff's clef")

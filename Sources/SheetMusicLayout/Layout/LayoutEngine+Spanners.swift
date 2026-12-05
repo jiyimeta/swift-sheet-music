@@ -233,7 +233,7 @@ extension LayoutEngine {
             // instead, so `SkylineAutoplacePass` can place them and
             // everything later in the category order can clear them.
             // What is left here is the set with no skyline shape
-            // (slur, vibrato, trill) plus voltas.
+            // (slur, vibrato) plus voltas.
             if isPassPlacedSpanner(kind: kind) { continue }
             let label = layoutLabel(anchor: anchor)
 
@@ -607,6 +607,11 @@ extension LayoutEngine {
         // `rasgueado.cpp:57`).
         if anchor.kind == .chordTextLine, anchor.chordTextLine == .pickScrape || anchor.chordTextLine == .whammyBar {
             return true
+        }
+        // A trill takes its side from its ornament, whose anchor is AUTO unless flipped: below in voices 2 and 4, above
+        // in 1 and 3 (`TLayout::layoutTrillSegment`, `tlayout.cpp:6303-6305`) — `trillPlacement` is never read.
+        if anchor.kind == .trill {
+            return anchor.voiceIndex % 2 == 1
         }
         return isBelowStaff(kind: anchor.kind)
     }

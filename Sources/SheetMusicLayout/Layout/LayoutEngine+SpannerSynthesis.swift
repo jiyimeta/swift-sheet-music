@@ -45,22 +45,21 @@ extension LayoutElement {
 }
 
 extension LayoutEngine {
-    /// Line spanners laid out in pass 1 so `SkylineAutoplacePass` can
-    /// place them, rather than in the `attachSpanners` post-pass.
+    /// Line spanners laid out in pass 1 so `SkylineAutoplacePass` can place them, rather than in the `attachSpanners`
+    /// post-pass.
     ///
-    /// This is the set MuseScore runs through `processLines` inside
-    /// `SystemLayout::layoutSystemElements` and then adds to the staff
-    /// skyline (`systemlayout.cpp:1902`). Slurs, vibrato and trills map
-    /// to no `ShapeItemKind` at all, and voltas are top-staff /
-    /// system-scoped — all four keep the post-pass.
+    /// This is the set MuseScore runs through `processLines` inside `SystemLayout::layoutSystemElements` and then adds
+    /// to the staff skyline (`systemlayout.cpp:1902`) — trills included, which MuseScore places first of all
+    /// (`systemlayout.cpp:1261`). Slurs and vibrato map to no `ShapeItemKind` at all, and voltas are top-staff /
+    /// system-scoped — all three keep the post-pass.
     static func isPassPlacedSpanner(
         kind: LayoutElement.SpannerKind,
     ) -> Bool {
         switch kind {
         case .hairpinOpen, .hairpinClose, .hairpinLine,
-             .pedal, .ottava, .textLine, .palmMute, .letRing, .gradualTempoChange, .chordTextLine:
+             .pedal, .ottava, .textLine, .palmMute, .letRing, .gradualTempoChange, .chordTextLine, .trill:
             true
-        case .slur, .vibrato, .trill, .volta:
+        case .slur, .vibrato, .volta:
             false
         }
     }
@@ -102,6 +101,8 @@ extension LayoutEngine {
         xOffsets: [CGFloat],
         systemWidth: CGFloat,
         ottavaNumbersOnly: Bool,
+        // The staves this system draws; a trill carried over from the last system resumes after their header alone.
+        isStaffShown: (Int) -> Bool = { _ in true },
         metrics: StaffMetrics,
     ) {
         guard !anchors.isEmpty, !untranslated.isEmpty,
@@ -112,9 +113,6 @@ extension LayoutEngine {
         // `collectDynamicExtents` is not free and a hairpin queries the
         // same (measure, staff) twice; memoize per system.
         var extentCache: [ExtentKey: [LayoutMeasure.DynamicExtent]] = [:]
-        // Mirrors `attachSpanners`: a continued edge uses the system
-        // margin rather than a measure column.
-        let continuationInset = metrics.sp * 2
 
         for anchor in anchors {
             let kind = layoutKind(
@@ -131,24 +129,19 @@ extension LayoutEngine {
                   endLocal < untranslated.count
             else { continue }
 
-            let edges = systemEdges(
-                anchor: anchor, clip: clip,
-                start: geometry(
-                    untranslated[startLocal],
-                    originX: xOffsets[startLocal],
-                    staffIndex: anchor.startStaff, metrics: metrics,
-                    cache: &extentCache,
-                ),
-                end: geometry(
-                    untranslated[endLocal],
-                    originX: xOffsets[endLocal],
-                    staffIndex: anchor.endStaff, metrics: metrics,
-                    cache: &extentCache,
-                ),
-                systemWidth: systemWidth,
-                continuationInset: continuationInset,
-                metrics: metrics,
-            )
+            let edges = if case .trill = kind {
+                trillEdges(
+                    anchor: anchor, clip: clip, untranslated: untranslated,
+                    startLocal: startLocal, endLocal: endLocal, xOffsets: xOffsets,
+                    isStaffShown: isStaffShown, metrics: metrics,
+                )
+            } else {
+                systemEdges(
+                    anchor: anchor, clip: clip, untranslated: untranslated,
+                    startLocal: startLocal, endLocal: endLocal, xOffsets: xOffsets,
+                    systemWidth: systemWidth, metrics: metrics, cache: &extentCache,
+                )
+            }
             let y = staffTopLocal + bandOffsetY(
                 kind: kind, belowStaff: isBelowStaff(anchor: anchor),
                 lineGeometry: geometry(staffGeometries, anchor.startStaff), metrics: metrics,
@@ -179,10 +172,13 @@ extension LayoutEngine {
     /// (0, 3 sp) (`styledef.cpp:1177-1178`) — the offset of its label's BASELINE — so above the staff it sits 2 sp over
     /// the top line, not at the 4 sp the band-centered kinds use; every other kind keeps `defaultBandOffsetY`. The
     /// clearance from what it must clear is `tempoChangeMinDistance` = 0.5 sp (`styledef.cpp:1179`), the skyline pass's
-    /// default `AutoplaceRules.minDistance`.
+    /// default `AutoplaceRules.minDistance`. A trill has its own (`trillBandOffsetY`).
     static func bandOffsetY(
         kind: LayoutElement.SpannerKind, belowStaff: Bool, lineGeometry: StaffLineGeometry, metrics: StaffMetrics,
     ) -> CGFloat {
+        if case .trill = kind {
+            return trillBandOffsetY(belowStaff: belowStaff, lineGeometry: lineGeometry, metrics: metrics)
+        }
         if kind == .gradualTempoChange, !belowStaff { return -metrics.sp * 2 }
         return defaultBandOffsetY(belowStaff: belowStaff, lineGeometry: lineGeometry, metrics: metrics)
     }
@@ -207,12 +203,24 @@ extension LayoutEngine {
     private static func systemEdges( // swiftlint:disable:this function_parameter_count
         anchor: SpannerAnchor,
         clip: SystemClip,
-        start: SpannerMeasureGeometry,
-        end: SpannerMeasureGeometry,
+        untranslated: [UntranslatedMeasure],
+        startLocal: Int,
+        endLocal: Int,
+        xOffsets: [CGFloat],
         systemWidth: CGFloat,
-        continuationInset: CGFloat,
         metrics: StaffMetrics,
+        cache: inout [ExtentKey: [LayoutMeasure.DynamicExtent]],
     ) -> (from: CGFloat, to: CGFloat) {
+        // Mirrors `attachSpanners`: a continued edge uses the system margin rather than a measure column.
+        let continuationInset = metrics.sp * 2
+        let start = geometry(
+            untranslated[startLocal], originX: xOffsets[startLocal],
+            staffIndex: anchor.startStaff, metrics: metrics, cache: &cache,
+        )
+        let end = geometry(
+            untranslated[endLocal], originX: xOffsets[endLocal],
+            staffIndex: anchor.endStaff, metrics: metrics, cache: &cache,
+        )
         let from = clip.continuesLeft
             ? continuationInset
             : snappedHairpinStartX(
