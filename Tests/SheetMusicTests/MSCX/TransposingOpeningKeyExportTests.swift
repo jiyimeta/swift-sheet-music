@@ -79,6 +79,49 @@ struct TransposingOpeningKeyExportTests {
         #expect(try Self.offset(of: "<KeySig>", in: xml) < Self.offset(of: "<TimeSig>", in: xml))
     }
 
+    @Test("a tuplet that opens on the opening clef stays after the key")
+    func keyStaysOutsideTupletOpeningOnClef() throws {
+        var score = Self.keylessClarinet()
+        score.parts.updateValue(at: 0) { partValue in
+            partValue.staves.updateValue(at: 0) { staffValue in
+                let triplet = Chord(duration: .quarter, notes: [Note(pitch: 70, tpc: 12)])
+                staffValue.measures[0].voices[0] = Voice(
+                    elements: [.clef(Clef(concertClefType: "G"))] + Array(repeating: .chord(triplet), count: 3)
+                        + [.chord(Chord(duration: .half, notes: [Note(pitch: 70, tpc: 12)]))],
+                    tuplets: [Tuplet(normalNotes: 2, actualNotes: 3, startIndex: 0, endIndex: 3)],
+                )
+            }
+        }
+        let xml = try Self.xml(score, opening: true)
+        #expect(try Self.offset(of: "<KeySig>", in: xml) < Self.offset(of: "<Tuplet>", in: xml))
+    }
+
+    @Test("a key after the meter in the bar's leading run is the staff's opening key")
+    func keyAfterMeterInLeadingRunIsNotDoubled() throws {
+        var score = Self.keylessClarinet()
+        score.parts.updateValue(at: 0) { partValue in
+            partValue.staves.updateValue(at: 0) { staffValue in
+                staffValue.measures[0].voices[0].elements = IdentifiedArray([
+                    .timeSignature(TimeSignature(numerator: 4, denominator: 4)),
+                    .keySignature(KeySignature(concertKey: 3)),
+                    .chord(Chord(duration: .whole, notes: [Note(pitch: 70, tpc: 12)])),
+                ])
+            }
+        }
+        let xml = try Self.xml(score, opening: true)
+        #expect(Self.count("<KeySig>", in: xml) == 1)
+        #expect(xml.contains("<concertKey>3</concertKey>"))
+    }
+
+    @Test("a percussion staff of a transposing part takes no key")
+    func percussionStaffTakesNoKey() throws {
+        var score = Self.keylessClarinet()
+        score.parts.updateValue(at: 0) { partValue in
+            partValue.staves.updateValue(at: 0) { $0.group = "percussion" }
+        }
+        #expect(try !Self.xml(score, opening: true).contains("<KeySig>"))
+    }
+
     @Test("a staff that declares its opening key keeps exactly that one")
     func declaredOpeningKeyIsNotDoubled() throws {
         let score = Self.keylessClarinet(head: [.keySignature(KeySignature(concertKey: -1))])

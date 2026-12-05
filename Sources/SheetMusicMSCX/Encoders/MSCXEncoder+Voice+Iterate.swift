@@ -89,22 +89,27 @@ extension Voice {
     /// clefs the bar opens with, before the first other element — or `nil` when it adds none: the part is not
     /// transposing (its written C is concert C), or the bar's leading run, everything before the first element that
     /// moves the cursor, already declares a key, which is then the one the staff opens in. The element count when the
-    /// voice holds only clefs.
-    static func openingKeyInsertionIndex(in elements: [VoiceElement], writtenFifthsOffset: Int) -> Int? {
+    /// voice holds only clefs. A tuplet that opens on one of those clefs moves it ahead of them: written there, the key
+    /// would sit inside the tuplet (`tupletStarts` are the voice's `TupletSpan.startIndex`es).
+    static func openingKeyInsertionIndex(
+        in elements: [VoiceElement], writtenFifthsOffset: Int, tupletStarts: [Int] = [],
+    ) -> Int? {
         guard Score.respelledKey(writtenFifthsOffset) != 0 else { return nil }
         var insertion: Int?
-        for (index, element) in elements.enumerated() {
+        leadingRun: for (index, element) in elements.enumerated() {
             switch element {
             case .keySignature:
                 return nil
             case .chord, .measureRepeat, .locationShift:
-                return insertion ?? index
+                if insertion == nil { insertion = index }
+                break leadingRun
             case .clef:
                 continue
             default:
                 if insertion == nil { insertion = index }
             }
         }
-        return insertion ?? elements.count
+        let index = insertion ?? elements.count
+        return tupletStarts.filter { $0 >= 0 && $0 < index }.min() ?? index
     }
 }

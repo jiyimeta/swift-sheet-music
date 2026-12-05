@@ -118,6 +118,7 @@ extension Voice {
             writtenFifthsOffset: options.writtenFifthsOffset,
             tagsHeaderClef: options.targetVersion == .v4,
             writesOpeningKey: options.writesTransposingOpeningKey,
+            staffGroup: staffGroup,
         )
         plan.crossVoiceTieEndpoints = crossVoiceTieEndpoints
         var state = EncodeState(carryIn: carryIn)
@@ -172,6 +173,7 @@ extension Voice {
         writtenFifthsOffset: Int,
         tagsHeaderClef: Bool,
         writesOpeningKey: Bool,
+        staffGroup: String,
     ) -> IterationPlan {
         // At a given startIndex, push outer tuplets (longer range)
         // before inner ones so the close-side LIFO pops innermost first.
@@ -211,8 +213,12 @@ extension Voice {
                 isStaffHead: isStaffHead,
                 writtenFifthsOffset: writtenFifthsOffset,
             ),
-            openingKeyIndex: isStaffHead && writesOpeningKey
-                ? Self.openingKeyInsertionIndex(in: elements.values, writtenFifthsOffset: writtenFifthsOffset)
+            // A percussion staff takes no key, as `SetKeySignature` and `writtenPitchView()` leave it out.
+            openingKeyIndex: isStaffHead && writesOpeningKey && staffGroup != "percussion"
+                ? Self.openingKeyInsertionIndex(
+                    in: elements.values, writtenFifthsOffset: writtenFifthsOffset,
+                    tupletStarts: tupletSpans.map(\.startIndex),
+                )
                 : nil,
             headerClefIndex: isStaffHead && tagsHeaderClef ? Self.headerClefIndex(in: elements.values) : nil,
             forwardTiePartnerNotes: Self.forwardTiePartnerNotes(
