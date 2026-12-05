@@ -45,10 +45,11 @@ and this project adheres to
   the top line (`trillPosAbove`), or 2 sp under the staff in voices 2 and 4, and the skyline pass moves it first of
   every annotation, `trillMinDistance` 0.5 sp clear of the notes, stems and articulations under it, from the ink of
   its glyphs; dynamics, staff text, tempo and the rest are placed after it and clear it in turn. The line starts at its
-  note's left edge, not its center, and stops 1 sp before the note or barline that ends it, or before a clef or grace
-  notes standing there (`Trill::trillLinePos`). Across a system break it stops 0.25 sp before the barline and resumes
-  1 sp after the next system's clef, key and time signature, where it used to run to 2 sp from the system's edge and
-  start again under the clef. A trill now counts toward the room a staff keeps above and below it, as MuseScore's
+  notehead's left edge, not its center — a black notehead's, so under a whole note it starts about 0.25 sp inside the
+  wider head — and stops 1 sp before the note or barline that ends it, or before a clef or grace notes standing there
+  on its own staff (`Trill::trillLinePos`). Across a system break it stops 0.25 sp before the barline and resumes 1 sp
+  after the next system's clef, key and time signature, or at the first note if that comes sooner, where it used to
+  run to 2 sp from the system's edge and start again under the clef. A trill now counts toward the room a staff keeps above and below it, as MuseScore's
   skyline does, so a staff with a trill pushed up over high notes sits further from the staff above.
 
 ## [4.49.0] - 2026-12-05
