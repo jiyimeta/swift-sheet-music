@@ -117,6 +117,7 @@ extension Voice {
             nextMeasureFirstChordNotes: nextMeasureFirstChordNotes,
             writtenFifthsOffset: options.writtenFifthsOffset,
             tagsHeaderClef: options.targetVersion == .v4,
+            writesOpeningKey: options.writesTransposingOpeningKey,
         )
         plan.crossVoiceTieEndpoints = crossVoiceTieEndpoints
         var state = EncodeState(carryIn: carryIn)
@@ -140,6 +141,9 @@ extension Voice {
                 sortedSys, from: sysIdx,
                 cursor: state.voiceTotal, into: &state.children, options: options,
             )
+        }
+        if plan.openingKeyIndex == elements.count {
+            state.children.append(Self.encodeOpeningKey(options: options))
         }
         sysIdx = Self.flushRemainingSystemElements(
             sortedSys, from: sysIdx,
@@ -167,6 +171,7 @@ extension Voice {
         nextMeasureFirstChordNotes: ChordNotes?,
         writtenFifthsOffset: Int,
         tagsHeaderClef: Bool,
+        writesOpeningKey: Bool,
     ) -> IterationPlan {
         // At a given startIndex, push outer tuplets (longer range)
         // before inner ones so the close-side LIFO pops innermost first.
@@ -206,6 +211,9 @@ extension Voice {
                 isStaffHead: isStaffHead,
                 writtenFifthsOffset: writtenFifthsOffset,
             ),
+            openingKeyIndex: isStaffHead && writesOpeningKey
+                ? Self.openingKeyInsertionIndex(in: elements.values, writtenFifthsOffset: writtenFifthsOffset)
+                : nil,
             headerClefIndex: isStaffHead && tagsHeaderClef ? Self.headerClefIndex(in: elements.values) : nil,
             forwardTiePartnerNotes: Self.forwardTiePartnerNotes(
                 in: elements.values,

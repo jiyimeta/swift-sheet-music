@@ -13,6 +13,10 @@ extension Voice {
         let voiceBarLength: Fraction
         let effectiveDuration: Fraction
         let dropInitialZeroKeySig: Bool
+        /// The element index the key `MSCXEncoderOptions.writesTransposingOpeningKey` adds is written before — the
+        /// element count when it goes after them all — or `nil` when none is added. See
+        /// `Voice.openingKeyInsertionIndex(in:writtenFifthsOffset:)`.
+        let openingKeyIndex: Int?
         /// The element written with `<isHeader>1</isHeader>`, if any — see `Voice.headerClefIndex(in:)`.
         let headerClefIndex: Int?
         /// For each chord-bearing element index, the note list of the
@@ -43,6 +47,10 @@ extension Voice {
         staffGroup: String,
         voiceIndex: Int,
     ) throws {
+        // Ahead of any tuplet opening here: a key signature is never inside one.
+        if plan.openingKeyIndex == index {
+            state.children.append(Self.encodeOpeningKey(options: options))
+        }
         for opening in plan.startsByIndex[index] ?? [] {
             let activeWithOpening = state.stack + [opening]
             let base = tupletBaseDuration(
@@ -68,5 +76,35 @@ extension Voice {
             state.stack.removeLast()
             state.children.append(XMLTreeNode(name: "endTuplet"))
         }
+    }
+
+    /// The key `MSCXEncoderOptions.writesTransposingOpeningKey` adds: concert C, the key a stored staff opens in when
+    /// no element says otherwise (`Staff.openingKey`), written with the part's written key beside it. It has no
+    /// element behind it, so no `<eid>`.
+    static func encodeOpeningKey(options: MSCXEncoderOptions) -> XMLTreeNode {
+        KeySignature(concertKey: 0).encode(eid: .invalid, options: options)
+    }
+
+    /// Of a staff's first bar, voice 0: where `MSCXEncoderOptions.writesTransposingOpeningKey` puts the key — after the
+    /// clefs the bar opens with, before the first other element — or `nil` when it adds none: the part is not
+    /// transposing (its written C is concert C), or the bar's leading run, everything before the first element that
+    /// moves the cursor, already declares a key, which is then the one the staff opens in. The element count when the
+    /// voice holds only clefs.
+    static func openingKeyInsertionIndex(in elements: [VoiceElement], writtenFifthsOffset: Int) -> Int? {
+        guard Score.respelledKey(writtenFifthsOffset) != 0 else { return nil }
+        var insertion: Int?
+        for (index, element) in elements.enumerated() {
+            switch element {
+            case .keySignature:
+                return nil
+            case .chord, .measureRepeat, .locationShift:
+                return insertion ?? index
+            case .clef:
+                continue
+            default:
+                if insertion == nil { insertion = index }
+            }
+        }
+        return insertion ?? elements.count
     }
 }

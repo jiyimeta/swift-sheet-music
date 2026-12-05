@@ -17,6 +17,14 @@ and this project adheres to
   `activeKey(staff:measureIndex:)`, the transpose's key histogram, accidental suppression, the layout's key carry and
   MIDI's key timeline and opening key signature start from it. Display state only: no encoder, decoder, wire projection
   or fingerprint reads or writes it.
+- **`MSCXEncoderOptions.writesTransposingOpeningKey`, for a file handed to MuseScore.** A transposing staff whose
+  first bar declares no key signature gets one written at its head: concert C, with the written key beside it
+  (`<actualKey>`, or `<accidental>` for MuseScore 3), after the clefs the bar opens with. MuseScore draws a staff with
+  no `<KeySig>` in its written C, so a B♭ part in concert C opened with no signature and a sharp on every F♯; with the
+  option it opens in D major. Off by default, and meant for exports and shares, not for a file the host saves and
+  reads back: decoded, the added key is an element of the bar, so every element after it moves one place along, and
+  a host naming elements by their position would see them shift between a copy that read the export and one that did
+  not.
 
 ### Changed
 

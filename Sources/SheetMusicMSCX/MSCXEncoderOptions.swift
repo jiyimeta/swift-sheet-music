@@ -31,6 +31,18 @@ public struct MSCXEncoderOptions: Sendable {
     /// set this to `false` to omit all preserved markup.
     public var emitPreservedMarkup = true
 
+    /// Whether a transposing staff whose first bar declares no key signature gets one written at its head: concert
+    /// C, with its written key beside it (`<actualKey>`, or v3's `<accidental>`). MuseScore draws a staff with no
+    /// `<KeySig>` in its written C, so without it a B♭ clarinet in concert C opens with no signature and an accidental
+    /// on every F♯ rather than in D major. Off by default: it is for a file leaving the host for MuseScore (an export
+    /// or a share), not for one the host saves and reads back itself. Read back, the added key becomes an element
+    /// of the bar, and every element after it moves one place along — a host that names elements by their position,
+    /// and syncs edits by those names between copies that read the file at different versions, would have them miss.
+    ///
+    /// The key it writes is concert C because that is the key a stored score's staff opens in when no element says
+    /// otherwise (`Staff.openingKey`).
+    public var writesTransposingOpeningKey = false
+
     /// Line-of-fifths shift from the concert notation to the written one for the part currently
     /// being encoded — `Instrument.writtenFifthsOffset`. `0` for a non-transposing part, which is
     /// what every element encoder outside the per-part measure loop sees; the Score encoder makes a
