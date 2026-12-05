@@ -156,6 +156,57 @@ struct MediaFoundationAudioTests {
         }
     }
 
+    /// A user folder named outside ASCII (`C:\Users\楽譜\…`): Windows' narrow CRT reads a `char *` path in the ANSI
+    /// code page, not as the UTF-8 Swift passes, so the decodes must open, remove and move their files through the wide
+    /// calls. Japanese is outside both an English Windows' code page and the UTF-8 bytes a Japanese Windows would
+    /// misread as CP932.
+    @Test
+    func `decodes write into a folder named outside ASCII`() throws {
+        let wav = Self.temporaryPath(".wav")
+        let directory = Self.temporaryPath("-楽譜の音源")
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(atPath: wav)
+            try? FileManager.default.removeItem(atPath: directory)
+        }
+        try Self.writeWAV(at: wav, frames: 4410)
+
+        let pcm = directory + "/波形.pcm16"
+        let decoded = try MediaFoundationAudio.decodePCM16(sourcePath: wav, outputPath: pcm)
+        #expect(decoded.frames == 4410)
+        #expect(try Self.readInt16(pcm).count == 4410 * 2)
+
+        let (path, cached) = try MediaFoundationAudio.decodeRecordingCache(
+            sourcePath: wav, directory: directory, cacheKey: "トラック",
+        )
+        #expect(cached.frames == 4410)
+        #expect(try MappedRecording(path: path).frames.frameCount == 4410)
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: directory).filter { $0.hasSuffix(".tmp") }
+        #expect(leftovers.isEmpty, "temporary files left: \(leftovers)")
+    }
+
+    /// A second decode of the same key replaces the cache file, as `RecordingPCMCacheWriter.finish()` says it does —
+    /// Windows' `rename` refuses an existing destination.
+    @Test
+    func `a second cache decode of the same key replaces the file`() throws {
+        let wav = Self.temporaryPath(".wav")
+        let directory = Self.temporaryPath("")
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(atPath: wav)
+            try? FileManager.default.removeItem(atPath: directory)
+        }
+        try Self.writeWAV(at: wav, frames: 4410)
+        _ = try MediaFoundationAudio.decodeRecordingCache(sourcePath: wav, directory: directory, cacheKey: "track")
+        try Self.writeWAV(at: wav, frames: 8820)
+
+        let (path, decoded) = try MediaFoundationAudio.decodeRecordingCache(
+            sourcePath: wav, directory: directory, cacheKey: "track",
+        )
+        #expect(decoded.frames == 8820)
+        #expect(try MappedRecording(path: path).frames.frameCount == 8820)
+    }
+
     @Test
     func `a file that is not media probes as unreadable and does not decode`() throws {
         let junk = Self.temporaryPath(".m4a")

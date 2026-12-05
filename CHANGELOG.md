@@ -45,6 +45,14 @@ and this project adheres to
   included, until a real key element replaces it; `LayoutEngine.naturalContentWidth` reserves its column on the
   first bar, so a horizontal layout at that width keeps its room. A key element at the head of bar 0 is still the key
   the staff opens in, so the layout draws no naturals for it. No element, ID or tick changes.
+- **Recordings decode on Windows into a folder named outside ASCII.** The PCM cache writer
+  (`RecordingPCMCacheWriter`) and Media Foundation's decodes (`MediaFoundationAudio.decodePCM16`,
+  `decodeRecordingCache`) opened, removed and renamed their files through the narrow C calls, which Windows reads in
+  the system's ANSI code page rather than as the UTF-8 Swift passes: under a user folder named in Japanese, say, the
+  output could not be created (`EILSEQ`). They now take the path as UTF-16 through the wide calls there. A second
+  decode of the same cache key now replaces the file on Windows as the writer said it did, where `rename` had refused
+  the existing destination (`EEXIST`); on other platforms nothing changes. `MappedRecording` already opened its file
+  with `CreateFileW`.
 
 ## [4.49.0] - 2026-12-05
 

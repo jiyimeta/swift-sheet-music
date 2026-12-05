@@ -151,7 +151,7 @@ public enum MediaFoundationAudio {
     /// own rate and channel count: what a host's waveform reads. A failed decode removes the output.
     public static func decodePCM16(sourcePath: String, outputPath: String) throws(Failure) -> Decoded {
         let reader = try Reader(path: sourcePath)
-        guard let file = fopen(outputPath, "wb") else { throw .writeFailed(code: _errno().pointee) }
+        guard let file = CStdioPath.openFile(outputPath, mode: "wb") else { throw .writeFailed(code: _errno().pointee) }
         let channels = reader.channels
         let decoded: Decoded
         do throws(Failure) {
@@ -161,12 +161,12 @@ public enum MediaFoundationAudio {
             }
         } catch {
             fclose(file)
-            remove(outputPath)
+            CStdioPath.removeFile(outputPath)
             throw error
         }
         guard fclose(file) == 0 else {
             let code = _errno().pointee
-            remove(outputPath)
+            CStdioPath.removeFile(outputPath)
             throw .writeFailed(code: code)
         }
         return decoded
@@ -213,7 +213,7 @@ public enum MediaFoundationAudio {
         }
         guard result == 0, let writer = opened else {
             cmf_aac_close(opened)
-            remove(outputPath)
+            CStdioPath.removeFile(outputPath)
             throw .mediaFoundation(step: "encoder open", hresult: result)
         }
         var frames: Int64 = 0
@@ -239,7 +239,7 @@ public enum MediaFoundationAudio {
             guard finished == 0 else { throw .mediaFoundation(step: "encoder finish", hresult: finished) }
         } catch {
             cmf_aac_close(writer)
-            remove(outputPath)
+            CStdioPath.removeFile(outputPath)
             throw error
         }
         cmf_aac_close(writer)

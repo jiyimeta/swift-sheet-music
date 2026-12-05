@@ -3,9 +3,9 @@ import SheetMusicFoundation
 // A C `FILE *` as the platform's overlay imports it: a typed pointer where `FILE` is a complete struct (Darwin, Glibc,
 // Windows), an opaque one where the C library leaves it incomplete (Bionic, Musl, WASI).
 #if canImport(Darwin) || canImport(Glibc) || os(Windows)
-    typealias CFile = UnsafeMutablePointer<FILE>
+    package typealias CFile = UnsafeMutablePointer<FILE>
 #else
-    typealias CFile = OpaquePointer
+    package typealias CFile = OpaquePointer
 #endif
 
 // The calling thread's C `errno`. Windows' CRT defines it as the macro `(*_errno())`, which Swift does not import, so
@@ -65,7 +65,7 @@ public final class RecordingPCMCacheWriter {
         let suffix = String(UInt64.random(in: 0 ... UInt64.max), radix: 16)
         temporaryPath = directory + "/.\(cacheKey)-\(suffix).tmp"
         self.sampleRate = sampleRate
-        guard let file = fopen(temporaryPath, "wb") else { throw .writeFailed(code: cErrno) }
+        guard let file = CStdioPath.openFile(temporaryPath, mode: "wb") else { throw .writeFailed(code: cErrno) }
         self.file = file
         let header = [UInt8](repeating: 0, count: RecordingPCMCacheFormat.headerSize)
         guard fwrite(header, 1, header.count, file) == header.count else {
@@ -124,13 +124,13 @@ public final class RecordingPCMCacheWriter {
         self.file = nil
         guard fclose(file) == 0 else {
             let code = cErrno
-            remove(temporaryPath)
+            CStdioPath.removeFile(temporaryPath)
             throw .writeFailed(code: code)
         }
-        guard rename(temporaryPath, destinationPath) == 0 else {
-            let code = cErrno
-            remove(temporaryPath)
-            throw .writeFailed(code: code)
+        let moveCode = CStdioPath.moveReplacing(temporaryPath, to: destinationPath)
+        guard moveCode == 0 else {
+            CStdioPath.removeFile(temporaryPath)
+            throw .writeFailed(code: moveCode)
         }
         return destinationPath
     }
@@ -140,7 +140,7 @@ public final class RecordingPCMCacheWriter {
         guard let file else { return }
         self.file = nil
         fclose(file)
-        remove(temporaryPath)
+        CStdioPath.removeFile(temporaryPath)
     }
 
     private func write(
