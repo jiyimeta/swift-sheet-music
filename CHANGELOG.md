@@ -7,6 +7,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.50.0] - 2026-12-06
+
 ### Added
 
 - **`Staff.openingKey`, the concert key in force before a staff's first key element.** Public and read-only, and not
