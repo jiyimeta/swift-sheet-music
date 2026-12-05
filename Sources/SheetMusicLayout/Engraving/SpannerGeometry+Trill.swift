@@ -98,7 +98,7 @@ extension SpannerGeometry {
     /// (`TLayout::fillTrillSegmentShape`, `tlayout.cpp:6364-6374`), and that is what `autoplaceSpannerSegment` places
     /// it by and what later annotations clear. `nil` when the font provider has no outline for a glyph.
     ///
-    /// Renderers anchor each glyph's vertical centre at `from.y`, which puts the baseline `(ascent − descent) / 2`
+    /// Renderers anchor each glyph's vertical center at `from.y`, which puts the baseline `(ascent − descent) / 2`
     /// below it — zero for Bravura, whose ascent and descent are equal, so `from.y` is the `tr`'s baseline.
     static func trillInk(
         type: TrillType, continuesLeft: Bool, from: CGPoint, to: CGPoint, sp: CGFloat,

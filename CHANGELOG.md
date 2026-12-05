@@ -26,6 +26,9 @@ and this project adheres to
   concert B♭. MIDI rendered from a `transposed(bySemitones:)` copy of a keyless score takes its ornaments' and
   glissandi's notes from the transposed key: moved up a tone, a trill on concert A5 alternates B5 with C♯6, not C6,
   and the track opens with D major's key signature event.
+- **`ShapeItemKind` has a `.trill` case**, the skyline kind of a trill line's segment, which
+  `LayoutElementShape.kind(of:)` now returns for it instead of `nil`. A host switching over the enum exhaustively
+  needs a case for it.
 
 ### Fixed
 
@@ -37,6 +40,16 @@ and this project adheres to
   included, until a real key element replaces it; `LayoutEngine.naturalContentWidth` reserves its column on the
   first bar, so a horizontal layout at that width keeps its room. A key element at the head of bar 0 is still the key
   the staff opens in, so the layout draws no naturals for it. No element, ID or tick changes.
+- **A trill line (`tr~~~~`) is placed where MuseScore 4 places it.** It sat 4 sp over the staff whatever was there,
+  drew through high notes and their articulations, and pushed nothing out of its way. Its `tr` now sits 0.5 sp over
+  the top line (`trillPosAbove`), or 2 sp under the staff in voices 2 and 4, and the skyline pass moves it first of
+  every annotation, `trillMinDistance` 0.5 sp clear of the notes, stems and articulations under it, from the ink of
+  its glyphs; dynamics, staff text, tempo and the rest are placed after it and clear it in turn. The line starts at its
+  note's left edge, not its center, and stops 1 sp before the note or barline that ends it, or before a clef or grace
+  notes standing there (`Trill::trillLinePos`). Across a system break it stops 0.25 sp before the barline and resumes
+  1 sp after the next system's clef, key and time signature, where it used to run to 2 sp from the system's edge and
+  start again under the clef. A trill now counts toward the room a staff keeps above and below it, as MuseScore's
+  skyline does, so a staff with a trill pushed up over high notes sits further from the staff above.
 
 ## [4.49.0] - 2026-12-05
 
