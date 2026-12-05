@@ -53,6 +53,7 @@ enum SkylineAutoplacePass {
     /// MuseScore's order, read off `SystemLayout::layoutSystemElements`
     /// (`systemlayout.cpp`):
     ///
+    ///     trills               :1261   (after slurs, which have no shape here)
     ///     dynamics + hairpins  :1276   (layoutDynamicExpressionAndHairpins)
     ///     all other spanners   :1278   → .textLine / palmMute / letRing
     ///     measure numbers      :1280
@@ -80,6 +81,7 @@ enum SkylineAutoplacePass {
     /// single `dy` would let one ledger-line note under a hairpin drag
     /// every dynamic on the staff down with it.
     private static let categories: [Category] = [
+        Category(kinds: [.trill], grouping: .individual),
         Category(kinds: [.dynamics], grouping: .wholeStaff),
         Category(kinds: [.hairpin], grouping: .individual),
         Category(kinds: [.textLine], grouping: .individual),

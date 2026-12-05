@@ -237,6 +237,12 @@ extension LayoutEngine {
             )
             return [ink.minY, ink.maxY]
         }
+        if case let .trill(type) = kind,
+           let ink = SpannerGeometry.trillInk(type: type, continuesLeft: continuesLeft, from: from, to: to, sp: sp),
+           let top = ink.map(\.minY).min(), let bottom = ink.map(\.maxY).max()
+        {
+            return [top, bottom]
+        }
         if let ink = SpannerGeometry.textLineSegmentInk(
             kind: kind, from: from, to: to, label: richText, detail: detail, sp: sp,
         ) {

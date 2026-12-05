@@ -28,20 +28,22 @@ public enum AutoplaceRules {
         default:
             // Sid::minVerticalDistance = 0.5 sp is the shared default,
             // and dynamics / tempo / measureNumber / systemText /
-            // staffText / rehearsalMark / minHarmonyDistance all
-            // happen to equal it.
+            // staffText / rehearsalMark / minHarmonyDistance /
+            // trillMinDistance all happen to equal it.
             sp * 0.5
         }
     }
 
     /// `Sid::skylineMinHorizontalClearance` = 0.25 sp. Articulations
     /// and fermatas opt out (MuseScore passes 0 for them so they can
-    /// nest tightly against a notehead column).
+    /// nest tightly against a notehead column), and so does a trill line:
+    /// `autoplaceSpannerSegment` measures it with `SkylineLine::minDistance`'s
+    /// default clearance of 0 (`autoplace.cpp:250`).
     public static func horizontalClearance(
         for kind: ShapeItemKind, sp: CGFloat,
     ) -> CGFloat {
         switch kind {
-        case .articulation, .fermata: 0
+        case .articulation, .fermata, .trill: 0
         default: sp * 0.25
         }
     }
@@ -84,7 +86,7 @@ public enum AutoplaceRules {
     /// kind would push a hairpin flipped above the staff back down
     /// through it.
     private static let sideFollowsPosition: Set<ShapeItemKind> = [
-        .hairpin, .pedal, .ottava, .textLine, .tempo,
+        .hairpin, .pedal, .ottava, .textLine, .tempo, .trill,
     ]
 
     /// Side of the staff `kind` is pushed toward, or `nil` when the

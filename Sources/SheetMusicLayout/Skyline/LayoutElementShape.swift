@@ -15,7 +15,8 @@ public enum LayoutElementShape {
     /// Category of `element`, or `nil` when it must not participate in
     /// the skyline at all: `.staffName` lives in the gutter, and slurs
     /// / vibrato already have dedicated placement passes that consult
-    /// chord extents directly.
+    /// chord extents directly. A trill line is autoplaced like MuseScore's
+    /// (`.trill`), from the ink of the glyphs it is drawn with.
     public static func kind(of element: LayoutElement) -> ShapeItemKind? {
         switch element {
         case .staffName: nil
@@ -69,7 +70,8 @@ public enum LayoutElementShape {
             }
         case let .spannerSegment(spannerKind, _, _, _, _, _, _, _, _):
             switch spannerKind {
-            case .slur, .vibrato, .trill: nil
+            case .slur, .vibrato: nil
+            case .trill: .trill
             case .volta: .volta
             case .hairpinOpen, .hairpinClose, .hairpinLine: .hairpin
             case .pedal: .pedal

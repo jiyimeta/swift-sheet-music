@@ -54,6 +54,8 @@ public enum ShapeItemKind: Sendable, Equatable, CaseIterable {
     case volta
     case ottava
     case textLine
+    /// A trill line (`tr~~~~`), autoplaced before every other annotation category (`systemlayout.cpp:1261`).
+    case trill
 
     /// True for kinds MuseScore treats as `TextBase` descendants. Two
     /// items of the same TEXT kind still collide with each other;
