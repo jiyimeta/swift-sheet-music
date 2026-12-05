@@ -29,6 +29,8 @@ struct AutoplaceRulesTests {
         #expect(AutoplaceRules.minDistance(for: .staffText, sp: sp) == sp * 0.5)
         #expect(AutoplaceRules.minDistance(for: .rehearsalMark, sp: sp) == sp * 0.5)
         #expect(AutoplaceRules.minDistance(for: .harmony, sp: sp) == sp * 0.5)
+        // Sid::trillMinDistance = 0.5 sp (`styledef.cpp:1970`).
+        #expect(AutoplaceRules.minDistance(for: .trill, sp: sp) == sp * 0.5)
     }
 
     @Test func horizontalClearanceIsQuarterSpatiumExceptArticulations() {
@@ -40,6 +42,10 @@ struct AutoplaceRulesTests {
         ) == 0)
         #expect(AutoplaceRules.horizontalClearance(
             for: .fermata, sp: sp,
+        ) == 0)
+        // `autoplaceSpannerSegment` measures a trill line with `SkylineLine::minDistance`'s default 0 clearance.
+        #expect(AutoplaceRules.horizontalClearance(
+            for: .trill, sp: sp,
         ) == 0)
     }
 
@@ -143,7 +149,7 @@ struct AutoplaceRulesTests {
     /// a hairpin flipped above the staff back down through it.
     @Test func spannerSidesFollowTheElement() {
         for kind: ShapeItemKind in [
-            .hairpin, .pedal, .ottava, .textLine, .tempo,
+            .hairpin, .pedal, .ottava, .textLine, .tempo, .trill,
         ] {
             #expect(AutoplaceRules.defaultSide(for: kind) == nil)
             #expect(AutoplaceRules.isAutoplaced(kind))
@@ -156,7 +162,7 @@ struct AutoplaceRulesTests {
     /// other would compile and silently mis-place.
     @Test func everyAutoplacedKindResolvesToASide() {
         let byPosition: Set<ShapeItemKind> = [
-            .hairpin, .pedal, .ottava, .textLine, .tempo,
+            .hairpin, .pedal, .ottava, .textLine, .tempo, .trill,
         ]
         for kind in ShapeItemKind.allCases
             where AutoplaceRules.isAutoplaced(kind)

@@ -348,6 +348,9 @@ extension LayoutElementShape {
                 from: from, to: to, continuesLeft: continues.left, continuesRight: continues.right, label: label,
                 sp: sp,
             )]
+        case let .trill(type):
+            return SpannerGeometry.trillInk(type: type, continuesLeft: continues.left, from: from, to: to, sp: sp)
+                ?? [spannerRect(kind: kind, from: from, to: to, sp: sp)]
         default:
             return SpannerGeometry.textLineSegmentInkParts(
                 kind: kind, from: from, to: to, label: label, detail: detail, sp: sp,

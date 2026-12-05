@@ -690,6 +690,7 @@ extension LayoutEngine {
             xOffsets: xOffsets,
             systemWidth: contentWidth,
             ottavaNumbersOnly: context.score.style.ottavaNumbersOnly,
+            isStaffShown: isShown,
             metrics: metrics,
         )
 
