@@ -6,7 +6,8 @@ import SheetMusicPDFSyntax
 /// For an encrypted original, `security` is its handler: each new stream's payload is encrypted under the stream's
 /// own object key, and the cross-reference stream is not (ISO 32000-2 §7.6.2). The bodies given to `object` and
 /// `rewrite` are written as they come, so their strings must already be encrypted — `PDFAnnotationObjects` writes
-/// none, and `PDFIncrementalAnnotator` encrypts a rewritten page's before serializing it.
+/// each of its through `string(_:in:)`, and `PDFIncrementalAnnotator` encrypts a rewritten page's before serializing
+/// it.
 final class PDFIncrementalWriter: PDFObjectSink {
     private var bytes: [UInt8]
     private var next: Int
@@ -51,6 +52,14 @@ final class PDFIncrementalWriter: PDFObjectSink {
         begin(number, generation: 0)
         bytes += body
         append("endobj\n")
+    }
+
+    /// `bytes` as a string in the body of new object `number`: encrypted under that object's key when the original is
+    /// encrypted, so a reader decrypts it back (ISO 32000-2 §7.6.2).
+    func string(_ bytes: [UInt8], in number: Int) throws -> String {
+        guard let security else { return PDFString.literal(bytes) }
+        let encrypted = try security.encrypt(bytes, number: number, generation: 0, method: security.stringMethod)
+        return PDFObject.string(encrypted).serialized
     }
 
     func rewrite(_ number: Int, generation: Int, _ body: String) {
