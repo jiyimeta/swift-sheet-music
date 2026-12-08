@@ -27,10 +27,12 @@ import Synchronization
 /// Changes that happen on their own — the end of the score, the output device going and coming back — are reported
 /// through `onEvent`, on the output thread.
 ///
-/// **Output.** The stream runs from the first `prepare` to `teardown`: a pause or stop happens in the players (all
-/// sounds off), so previews sound while paused with nothing to restart, and releases ring out. The stream follows the
-/// default output device (`AudioDeviceStream`), and an engine made with no device at all works and stays silent
-/// until one appears. An engine made `.offline` opens no device at all: it is for `exportAudioFile`.
+/// **Output.** The stream opens with the first `prepare` and closes with `teardown`. A pause or stop happens in the
+/// players (all sounds off), and releases ring out; once nothing holds sound and nothing audible comes out, the stream
+/// parks — stops, as the Apple engine pauses its graph — after `idleParkPolicy`'s grace (`OutputIdlePark`), and the
+/// next play or preview starts it again. The stream follows the default output device (`AudioDeviceStream`), and an
+/// engine made with no device at all works and stays silent until one appears. An engine made `.offline` opens no
+/// device at all: it is for `exportAudioFile`.
 public final class WindowsPlaybackEngine: @unchecked Sendable {
     /// Where the engine's sound goes.
     public enum Output: Sendable, Equatable {
@@ -78,6 +80,10 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
         /// Whether the score synth has a SoundFont. A missing or unreadable one is not an error — the engine plays
         /// silence, as the Apple and Android engines do — so this is where it shows.
         public let soundFontLoaded: Bool
+        /// The stream is stopped for want of anything to play (`idleParkPolicy`).
+        public let isOutputParked: Bool
+        /// Times the stream parked since it opened.
+        public let outputParks: Int
     }
 
     /// The score last prepared, and everything derived from it once.
@@ -93,6 +99,8 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
     private var clickResolver: MetronomeClickResolver
     let core = PlaybackCore()
     let output: Output
+    /// How long the stream keeps running once nothing sounds; see `PlaybackIdleParkPolicy`.
+    public let idleParkPolicy: PlaybackIdleParkPolicy
     private(set) var deviceStream: AudioDeviceStream?
     private(set) var loaded: LoadedScore?
     /// The host's recording strips and their mapped files (`setRecordingTracks`). The host's, not the score's: they
@@ -110,13 +118,15 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
 
     /// Nothing is opened here: the output device and the synths come with the first `prepare(score:)`, so an engine
     /// can be made, and survives, with no audio device at all. With `output` `.offline` no device is ever opened.
+    /// `idleParkPolicy` is the Apple engine's: how long the output stays warm after the last sound.
     public init(
         soundfontResolver: SoundfontResolver, metronomeClickProvider: MetronomeClickProvider? = nil,
-        output: Output = .defaultDevice,
+        output: Output = .defaultDevice, idleParkPolicy: PlaybackIdleParkPolicy = .immediate,
     ) {
         resolver = soundfontResolver
         self.metronomeClickProvider = metronomeClickProvider
         self.output = output
+        self.idleParkPolicy = idleParkPolicy
         clickResolver = MetronomeClickResolver(
             provider: metronomeClickProvider, soundfontResolver: soundfontResolver,
             cacheDirectory: Self.clickCacheDirectory,
@@ -208,7 +218,8 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
             sampleRate: stats.sampleRate, bufferFrames: stats.bufferFrames, latencySeconds: stats.latencySeconds,
             underruns: stats.underruns, hasOutputDevice: stats.hasDevice, deviceRebuilds: stats.rebuilds,
             lastDeviceRebuildSeconds: stats.lastRebuildSeconds, loopWraps: wraps,
-            lastCountInHandoverLateTicks: handover, soundFontLoaded: soundFont,
+            lastCountInHandoverLateTicks: handover, soundFontLoaded: soundFont, isOutputParked: stats.isParked,
+            outputParks: stats.parks,
         )
     }
 
@@ -449,6 +460,12 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
         }
     }
 
+    /// Starts a parked stream again (`AudioDeviceStream.resume()`). Called by every control call that schedules sound
+    /// — a play, a preview — after the shared state says so.
+    func wakeOutput() {
+        deviceStream?.resume()
+    }
+
     /// Starts the output on first use and answers the rate the synths have to render at — for an offline engine, its
     /// own rate, with nothing started.
     private func startOutputIfNeeded() -> Double {
@@ -462,6 +479,7 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
         let stream = AudioDeviceStream(
             render: { buffer, frames in core.render(into: buffer, frames: frames) },
             notify: { notice in core.deliver(notice) },
+            idleParkPolicy: idleParkPolicy,
         )
         stream.start()
         deviceStream = stream

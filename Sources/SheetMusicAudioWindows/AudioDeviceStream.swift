@@ -1,5 +1,6 @@
 import CWASAPI
 import Foundation
+import SheetMusicAudioCore
 import Synchronization
 
 /// The WASAPI output, the thread that feeds it, and the supervision that keeps it on the current default device.
@@ -19,8 +20,13 @@ import Synchronization
 /// Whether the closed stream's device went away or only stopped being the default is reported too (`Notice.removed`,
 /// from `IMMDevice::GetState`): a host pauses on the first and plays on through the second. With no endpoint at all
 /// (`E_NOTFOUND`) the thread renders nothing and tries again on the next notification, or every two seconds.
+///
+/// **Parking.** Once `OutputIdlePark` finds the output quiet long enough, the thread stops the stream and sleeps until
+/// `resume()` or `stop()` (`AudioDeviceStream+Parking.swift`).
 final class AudioDeviceStream: @unchecked Sendable {
-    typealias Render = @Sendable (UnsafeMutablePointer<Float>, Int) -> Void
+    /// Fills an interleaved stereo buffer of the given frame count and answers whether the block was quiet
+    /// (`OutputIdlePark.isQuiet`).
+    typealias Render = @Sendable (UnsafeMutablePointer<Float>, Int) -> Bool
 
     enum Notice: Sendable {
         /// The stream was closed: the device went away or the default changed.
@@ -49,6 +55,10 @@ final class AudioDeviceStream: @unchecked Sendable {
         var lastRebuildSeconds: Double?
         /// The HRESULT of the last failed open, 0 when the last open succeeded.
         var lastOpenFailure: Int32 = 0
+        /// The stream is stopped for want of anything to play (see **Parking**).
+        var isParked = false
+        /// Times the stream parked.
+        var parks = 0
     }
 
     /// The rate the synths are made at when the stream starts with no device to ask.
@@ -61,24 +71,34 @@ final class AudioDeviceStream: @unchecked Sendable {
     /// too.
     static let retryInterval = Duration.seconds(2)
 
-    private struct Control {
+    struct Control {
         var exitRequested = false
         var faultRequested = false
         var faultRemovesDevice = false
         var started = false
         var finished = false
+        /// The thread is asleep with the stream stopped, until `resume()` or `stop()` clears this and signals `wake`.
+        var parked = false
+        /// `resume()` was called since the thread last rendered: a park it had just decided on is called off, since
+        /// the caller scheduled sound the rendered block did not see.
+        var wakeRequested = false
     }
 
     private let render: Render
     private let notify: Notify
-    private let stats = Mutex(Stats())
-    private let control = Mutex(Control())
+    let stats = Mutex(Stats())
+    let control = Mutex(Control())
     private let firstAttempt = DispatchSemaphore(value: 0)
     private let exited = DispatchSemaphore(value: 0)
+    /// Signaled to wake a parked thread.
+    let wake = DispatchSemaphore(value: 0)
+    /// The output thread's: when to park.
+    var idlePark: OutputIdlePark
 
-    init(render: @escaping Render, notify: @escaping Notify) {
+    init(render: @escaping Render, notify: @escaping Notify, idleParkPolicy: PlaybackIdleParkPolicy = .immediate) {
         self.render = render
         self.notify = notify
+        idlePark = OutputIdlePark(policy: idleParkPolicy)
     }
 
     /// Starts the output thread and waits until it has tried the default device once, so `sampleRate` is settled when
@@ -100,11 +120,15 @@ final class AudioDeviceStream: @unchecked Sendable {
     /// Stops the thread, closes the stream, and returns once the thread has left. Idempotent. Called on the output
     /// thread itself — an engine released by a host's `onEvent` handler — it only asks the thread to leave.
     func stop() {
-        let wait = control.withLock { control -> Bool in
-            guard control.started, !control.finished else { return false }
+        let (wait, wasParked) = control.withLock { control -> (Bool, Bool) in
+            guard control.started, !control.finished else { return (false, false) }
             control.exitRequested = true
             control.finished = true
-            return true
+            defer { control.parked = false }
+            return (true, control.parked)
+        }
+        if wasParked {
+            wake.signal()
         }
         if wait, Thread.current.name != Self.threadName {
             exited.wait()
@@ -131,19 +155,19 @@ final class AudioDeviceStream: @unchecked Sendable {
         }
     }
 
-    private var exitRequested: Bool {
+    var exitRequested: Bool {
         control.withLock { $0.exitRequested }
     }
 
     // MARK: The output thread
 
-    private struct OpenStream {
+    struct OpenStream {
         let stream: OpaquePointer
         let bufferFrames: Int
     }
 
     /// What the output thread keeps between wakes.
-    private struct Supervision {
+    struct Supervision {
         let clock = ContinuousClock()
         /// The rate every reopen asks for: the one the stream first opened at.
         var rate: UInt32 = 0
@@ -219,7 +243,18 @@ final class AudioDeviceStream: @unchecked Sendable {
         {
             lost = true
         } else {
-            lost = cwasapi_is_device_lost(fill(stream, countingUnderrun: true)) == 1
+            // A resume from now on comes after this block, and calls off a park the block would call for.
+            control.withLock { $0.wakeRequested = false }
+            let filled = fill(stream, countingUnderrun: true)
+            lost = cwasapi_is_device_lost(filled.result) == 1
+            // The endpoint's transport is not read yet (`nil`): a Bluetooth-only grace is kept on every output.
+            if !lost, let quiet = filled.quiet,
+               idlePark.observe(
+                   frames: filled.frames, quiet: quiet, sampleRate: Double(supervision.rate), outputIsBluetooth: nil,
+               )
+            {
+                return park(stream, &supervision)
+            }
         }
         guard lost else { return stream }
 
@@ -297,7 +332,7 @@ final class AudioDeviceStream: @unchecked Sendable {
     }
 
     /// Opens the default device at `rate` (0: at its own mix rate, which then becomes the stream's rate for good).
-    private func open(rate: UInt32) -> OpenStream? {
+    func open(rate: UInt32) -> OpenStream? {
         var opened: OpaquePointer?
         var format = cwasapi_format()
         let result = cwasapi_open_at_rate(&opened, &format, rate)
@@ -325,50 +360,41 @@ final class AudioDeviceStream: @unchecked Sendable {
     }
 
     /// Primes the buffer, so the device starts on audio rather than on an empty buffer, and starts the stream.
-    private func begin(_ stream: OpenStream) -> Bool {
+    func begin(_ stream: OpenStream) -> Bool {
         let primed = fill(stream, countingUnderrun: false)
-        guard cwasapi_is_device_lost(primed) == 0 else { return false }
+        guard cwasapi_is_device_lost(primed.result) == 0 else { return false }
         return cwasapi_start(stream.stream) == 0
     }
 
-    private func close(_ stream: OpenStream) {
+    func close(_ stream: OpenStream) {
         cwasapi_close(stream.stream)
         stats.withLock { $0.hasDevice = false }
     }
 
-    /// Hands the device as many whole chunks as it can take. Returns the first failing HRESULT, or 0.
-    private func fill(_ stream: OpenStream, countingUnderrun: Bool) -> Int32 {
+    /// What one `fill` did: the first failing HRESULT (or 0), the frames it rendered, and whether they were quiet —
+    /// `nil` when it rendered none.
+    private struct Filled {
+        var result: Int32
+        var frames = 0
+        var quiet: Bool?
+    }
+
+    /// Hands the device as many whole chunks as it can take.
+    private func fill(_ stream: OpenStream, countingUnderrun: Bool) -> Filled {
         var writable: UInt32 = 0
         let asked = cwasapi_writable_frames(stream.stream, &writable)
-        guard asked == 0 else { return asked }
+        guard asked == 0 else { return Filled(result: asked) }
         let chunk = PlaybackCore.chunkFrames
         let frames = Int(writable) - Int(writable) % chunk
-        guard frames > 0 else { return 0 }
+        guard frames > 0 else { return Filled(result: 0) }
         if countingUnderrun, Int(writable) == stream.bufferFrames {
             // The device found nothing queued: an audible gap.
             stats.withLock { $0.underruns += 1 }
         }
         var data: UnsafeMutablePointer<Float>?
         let got = cwasapi_get_buffer(stream.stream, UInt32(frames), &data)
-        guard got == 0, let data else { return got }
-        render(data, frames)
-        return cwasapi_release_buffer(stream.stream, UInt32(frames), 0)
-    }
-}
-
-/// Why the Windows audio backend could not do what was asked.
-public enum WindowsAudioError: Error, CustomStringConvertible {
-    /// A WASAPI call failed; `hresult` is its HRESULT.
-    case device(call: String, hresult: Int32)
-    /// The synth refused: `what` names the step.
-    case synth(String)
-
-    public var description: String {
-        switch self {
-        case let .device(call, hresult):
-            "\(call) failed (HRESULT 0x\(String(UInt32(bitPattern: hresult), radix: 16, uppercase: true)))"
-        case let .synth(what):
-            "synth: \(what)"
-        }
+        guard got == 0, let data else { return Filled(result: got) }
+        let quiet = render(data, frames)
+        return Filled(result: cwasapi_release_buffer(stream.stream, UInt32(frames), 0), frames: frames, quiet: quiet)
     }
 }

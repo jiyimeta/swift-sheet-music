@@ -22,6 +22,9 @@ extension WindowsPlaybackEngine {
     /// A `score` other than the prepared one is adopted first, as `replaceScore(with:)` would.
     public func play(from cursor: ScoreCursor? = nil, in score: Score, countIn: Bool = false) {
         guard let current = loaded else { return }
+        // Once the transport is playing, so the restarted stream's first block carries the music. A play that ends up
+        // not playing only wakes a stream that parks again.
+        defer { wakeOutput() }
         if score != current.score {
             // The swap alone: this play positions the transport itself, and a replaceScore would first play on from
             // the old position (and, with countIn, play before counting again).
@@ -144,8 +147,9 @@ extension WindowsPlaybackEngine {
     }
 
     /// Pauses at the current position; `play(...)` resumes there. The players stop and everything sounding is cut
-    /// (the Apple engine's `silenceSoundingVoices`); the stream keeps running, so a preview sounds while paused. A
-    /// pause during a count-in keeps the start the count was counting into.
+    /// (the Apple engine's `silenceSoundingVoices`); the stream parks once the output is quiet and `idleParkPolicy`'s
+    /// grace has run, and a preview while paused starts it again. A pause during a count-in keeps the start the count
+    /// was counting into.
     public func pause() {
         core.shared.withLock { shared in
             if shared.state == .playing {

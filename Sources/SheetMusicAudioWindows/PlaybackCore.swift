@@ -34,9 +34,10 @@ final class PlaybackCore: @unchecked Sendable {
         metronomeScratch.deallocate()
     }
 
-    /// The device callback: fills `frames` (a multiple of `chunkFrames`) interleaved stereo frames into `buffer`.
-    /// Called on the output thread only.
-    func render(into buffer: UnsafeMutablePointer<Float>, frames: Int) {
+    /// The device callback: fills `frames` (a multiple of `chunkFrames`) interleaved stereo frames into `buffer`, and
+    /// answers whether they were quiet (`OutputIdlePark.isQuiet`) for the output's park. Called on the output thread
+    /// only.
+    func render(into buffer: UnsafeMutablePointer<Float>, frames: Int) -> Bool {
         let scratch = metronomeScratch
         let outcome = shared.withLock { shared in
             shared.render(into: buffer, frames: frames, scratch: scratch)
@@ -48,6 +49,7 @@ final class PlaybackCore: @unchecked Sendable {
         if outcome.reachedEnd {
             outcome.onEvent?(.reachedEnd)
         }
+        return outcome.quiet
     }
 
     /// An export's pull: `frames` (a multiple of `chunkFrames`) through the same `Shared.render` the device thread
@@ -96,6 +98,8 @@ struct RenderOutcome: Sendable {
     var levelHandler: (@Sendable (MixLevel) -> Void)?
     var reachedEnd = false
     var onEvent: (@Sendable (WindowsPlaybackEngine.Event) -> Void)?
+    /// Nothing held sound and nothing audible came out (`OutputIdlePark.isQuiet`).
+    var quiet = false
 }
 
 /// The synths and players a prepared score plays through. Replaced whole by a prepare or a SoundFont reload.

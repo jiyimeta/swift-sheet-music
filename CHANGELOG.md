@@ -7,6 +7,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **The Windows engine parks an idle output, as the Apple engine parks its graph.** `WindowsPlaybackEngine` kept its
+  WASAPI stream running from the first `prepare` to `teardown`, rendering silence on every device period while a score
+  was merely loaded — measured in folino's QA as 62–203 ms of CPU per 10 s with a score open, and a running stream keeps
+  the device and the system's idle sleep awake. The render thread now stops the stream (`IAudioClient::Stop`, `Reset`)
+  and sleeps once nothing holds sound and nothing audible comes out, and the next `play`, `playPreview` or
+  `previewNoteOn` starts it again, primed with the block that carries the sound (a default device that changed
+  meanwhile is opened instead). `WindowsPlaybackEngine(…, idleParkPolicy:)` takes the Apple engine's policy; the
+  Windows engine cannot read a Bluetooth transport yet, so `.deferredOnBluetoothOutput` keeps its grace on every
+  output. `Diagnostics.isOutputParked` and `outputParks` show it.
+- **`PlaybackIdleParkPolicy` in `SheetMusicAudioCore`.** `PlaybackEngine.IdleParkPolicy` is now a typealias of it, so
+  existing code compiles unchanged; the decision of when a render-thread output parks is `OutputIdlePark` (package),
+  which reads what came out rather than timers, so a release or reverb tail always rings out before a park.
+
 ## [4.50.0] - 2026-12-06
 
 ### Added

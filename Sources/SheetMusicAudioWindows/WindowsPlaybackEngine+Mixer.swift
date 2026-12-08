@@ -134,6 +134,7 @@ extension WindowsPlaybackEngine {
                 generation: plan.generation, frame: shared.renderedFrames + ringFrames,
             )
         }
+        wakeOutput()
     }
 
     /// Starts a held preview on `flatStaffIndex`'s channel at `tick` — sounding until `previewNoteOff(pitch:)` or the
@@ -155,6 +156,7 @@ extension WindowsPlaybackEngine {
             shared.sendPreviewNoteOn(channel: Int32(channel), pitch: Int32(pitch), velocity: Int32(velocity))
             shared.sustainedPreview = SustainedPreview(staff: flatStaffIndex, channel: channel, pitch: pitch)
         }
+        wakeOutput()
     }
 
     /// Ends the held preview of `pitch`; no-op unless it is the one held.

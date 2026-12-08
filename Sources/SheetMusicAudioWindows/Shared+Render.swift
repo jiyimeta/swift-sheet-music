@@ -12,6 +12,7 @@ extension Shared {
         var outcome = RenderOutcome()
         guard let session else {
             buffer.update(repeating: 0, count: frames * 2)
+            outcome.quiet = true
             return outcome
         }
         let chunk = PlaybackCore.chunkFrames
@@ -24,6 +25,7 @@ extension Shared {
             (buffer + offset * 2).update(repeating: 0, count: (frames - offset) * 2)
         }
         applyOutputStage(to: buffer, frames: frames, outcome: &outcome)
+        outcome.quiet = OutputIdlePark.isQuiet(holdsSound: holdsSound, peak: Self.peak(of: buffer, frames: frames))
         return outcome
     }
 
@@ -73,11 +75,26 @@ extension Shared {
             previewDeadline = nil
             for voice in previewPolicy.endVoices(generation: deadline.generation) {
                 // Note-offs, as Android ends its previews: the synth needs none of the CC 120 workarounds the
-                // AUMIDISynth path has, and the release rings out on a stream that never parks. Allocates nothing
-                // beyond the policy's own array (a handful of voices, one tap's).
+                // AUMIDISynth path has, and the release rings out, since the stream parks only once it is quiet.
+                // Allocates nothing beyond the policy's own array (a handful of voices, one tap's).
                 sendPreviewNoteOff(channel: Int32(voice.channel), pitch: Int32(voice.pitch))
             }
         }
+    }
+
+    /// Something is still meant to sound, whatever the block carried: the transport playing (a count-in included), a
+    /// tap preview waiting for its note-off, a held preview. The output does not park while it is true.
+    var holdsSound: Bool {
+        state == .playing || countIn != nil || previewDeadline != nil || sustainedPreview != nil
+    }
+
+    /// The loudest sample of `frames` interleaved stereo frames, as they leave for the device.
+    private static func peak(of buffer: UnsafeMutablePointer<Float>, frames: Int) -> Float {
+        var peak: Float = 0
+        for index in 0 ..< frames * 2 {
+            peak = max(peak, abs(buffer[index]))
+        }
+        return peak
     }
 
     /// The metronome's level in the mix: its strip's volume, or nothing while its strip is muted — except during a

@@ -1,38 +1,17 @@
 @preconcurrency import AVFoundation
+import Foundation
+import SheetMusicAudioCore
 #if os(macOS)
     import CoreAudio
 #endif
-import Foundation
 
 extension PlaybackEngine {
-    /// How long the audio graph keeps running once nothing is sounding.
-    ///
-    /// The engine *parks* an idle graph — `AVAudioEngine.pause()` — so that it stops holding the output device: on
-    /// iOS a running graph is "audio active" to Control Center, which then overrides the host's paused Now Playing
-    /// state, and on every platform a running graph keeps the device (and, on macOS, the system's idle sleep) awake.
-    ///
-    /// Parking costs a restart, and on a Bluetooth output that restart is expensive. `AVAudioEngine.start()` waits for
-    /// the device to resume streaming, which on AirPods blocks the calling (main) thread for 0.2–0.55 s against ~30 ms
-    /// on built-in speakers (measured on macOS 27, 2026-10-22) — a lag before every preview or play that follows a
-    /// pause, and the frame that draws whatever the user just entered waits behind it. Keeping the graph warm for a
-    /// while after the last sound means the next one needs no restart at all.
-    ///
-    /// The grace always counts from the last *sound* — a transport that played, a preview that rang. Pausing a
-    /// transport that was not playing (a host parking the graph right after `prepare(score:)`) is not a sound and
-    /// parks at once, so loading a score never holds the output device on its own.
-    public enum IdleParkPolicy: Sendable, Equatable {
-        /// Park as soon as nothing sounds (a software-synth preview still waits out its release tail first). The
-        /// default, and the only choice on iOS, where a warm graph flips Control Center to "playing".
-        case immediate
-
-        /// Keep the graph running for `grace` after the last sound, whatever the output device.
-        case deferred(grace: Duration)
-
-        /// `deferred(grace:)` while the output is a Bluetooth device, `immediate` otherwise — the restart is only
-        /// expensive over Bluetooth, so holding a wired or built-in output buys nothing. The output is read at each
-        /// idle moment, so connecting or disconnecting headphones takes effect at the next one.
-        case deferredOnBluetoothOutput(grace: Duration)
-    }
+    /// How long the audio graph keeps running once nothing is sounding — `PlaybackIdleParkPolicy`, which the Windows
+    /// engine takes too. The engine *parks* an idle graph with `AVAudioEngine.pause()`; on a Bluetooth output the
+    /// `AVAudioEngine.start()` that follows blocks the calling (main) thread, and the frame that draws whatever the
+    /// user just entered waits behind it. Pausing a transport that was not playing (a host parking the graph right
+    /// after `prepare(score:)`) is not a sound and parks at once.
+    public typealias IdleParkPolicy = PlaybackIdleParkPolicy
 
     /// Resume the graph for a preview about to sound. A graph that was parked — or about to be — now owes its park
     /// back once the preview ends, unless a playing transport owns it.
@@ -129,14 +108,11 @@ extension PlaybackEngine {
     }
 
     private var idleParkGrace: Duration {
-        switch idleParkPolicy {
-        case .immediate:
-            .zero
-        case let .deferred(grace):
-            grace
-        case let .deferredOnBluetoothOutput(grace):
-            isOutputBluetooth ? grace : .zero
+        // Read the output only when the policy depends on it: a CoreAudio property read per idle moment otherwise.
+        guard case .deferredOnBluetoothOutput = idleParkPolicy else {
+            return idleParkPolicy.grace(outputIsBluetooth: false)
         }
+        return idleParkPolicy.grace(outputIsBluetooth: isOutputBluetooth)
     }
 
     /// Whether the graph's output is a Bluetooth device right now. `internal` so a test can check it reads the device
