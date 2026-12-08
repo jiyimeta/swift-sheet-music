@@ -15,16 +15,16 @@ enum PDFAnnotationGeometry {
             guard valid(box.padded(by: space.userLength(max(0, ink.width)) / 2)) else { return false }
             return ink.clip.map { valid($0.elements, in: space) } ?? true
         case let .highlight(highlight):
-            let rect = highlight.rect
-            guard valid(highlight.color), [rect.x, rect.y, rect.width, rect.height].allSatisfy(valid) else {
-                return false
-            }
-            return [
-                PDFPagePoint(x: rect.x, y: rect.y), PDFPagePoint(x: rect.x + rect.width, y: rect.y),
-                PDFPagePoint(x: rect.x, y: rect.y + rect.height),
-                PDFPagePoint(x: rect.x + rect.width, y: rect.y + rect.height),
-            ].map(space.user).allSatisfy(valid)
+            return valid(highlight.color) && valid(highlight.rect, in: space)
+        case let .freeText(text):
+            return valid(text.color) && valid(text.fontSize) && valid(space.userLength(text.fontSize))
+                && valid(text.rect, in: space) && valid(text.appearance, in: space)
         }
+    }
+
+    private static func valid(_ rect: PDFPageRect, in space: PDFPageSpace) -> Bool {
+        guard [rect.x, rect.y, rect.width, rect.height].allSatisfy(valid) else { return false }
+        return PDFAnnotationObjects.corners(of: rect).map(space.user).allSatisfy(valid)
     }
 
     private static func valid(_ value: Double) -> Bool {

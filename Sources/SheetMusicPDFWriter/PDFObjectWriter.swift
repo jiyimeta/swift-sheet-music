@@ -33,6 +33,11 @@ final class PDFObjectWriter: PDFObjectSink {
         append("endobj\n")
     }
 
+    /// `bytes` as a string in any object's body: this writer encrypts nothing.
+    func string(_ bytes: [UInt8], in _: Int) -> String {
+        PDFString.literal(bytes)
+    }
+
     /// A stream object's body after its `N G obj` line: `dictionary`'s entries plus `/Length` (and with `compress`
     /// `/Filter /FlateDecode`), then the payload. Shared with `PDFIncrementalWriter`, whose `encrypt` runs on the
     /// payload after Flate — the order a reader undoes (ISO 32000-2 §7.6.2) — so `/Length` is the encrypted length.
@@ -83,15 +88,32 @@ enum PDFString {
     /// printable ASCII, else UTF-16BE behind a byte-order mark as a hex string — the form any reader decodes for any
     /// script.
     static func text(_ string: String) -> String {
+        literal(textBytes(string))
+    }
+
+    /// A text string's bytes: the characters themselves when every one is printable ASCII, else UTF-16BE behind a
+    /// byte-order mark.
+    static func textBytes(_ string: String) -> [UInt8] {
         if string.unicodeScalars.allSatisfy({ (0x20 ..< 0x7F).contains($0.value) }) {
-            var escaped = ""
-            for character in string {
-                if character == "(" || character == ")" || character == "\\" { escaped.append("\\") }
-                escaped.append(character)
-            }
-            return "(\(escaped))"
+            return Array(string.utf8)
         }
-        return "<FEFF" + string.utf16.map(hex4).joined() + ">"
+        return [0xFE, 0xFF] + string.utf16.flatMap { unit in
+            [UInt8(truncatingIfNeeded: unit >> 8), UInt8(truncatingIfNeeded: unit)]
+        }
+    }
+
+    /// `bytes` as a string: a literal `( … )` with `(`, `)` and `\` escaped when every byte is printable ASCII, else
+    /// hex.
+    static func literal(_ bytes: [UInt8]) -> String {
+        guard bytes.allSatisfy({ (0x20 ..< 0x7F).contains($0) }) else {
+            return "<" + bytes.map(PDFBytes.hex).joined() + ">"
+        }
+        var escaped = ""
+        for byte in bytes {
+            if byte == PDFBytes.lparen || byte == PDFBytes.rparen || byte == PDFBytes.backslash { escaped += "\\" }
+            escaped.unicodeScalars.append(Unicode.Scalar(byte))
+        }
+        return "(\(escaped))"
     }
 
     /// A UTF-16 code unit as four hex digits.

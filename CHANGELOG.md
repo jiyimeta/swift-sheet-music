@@ -22,6 +22,21 @@ and this project adheres to
   existing code compiles unchanged; the decision of when a render-thread output parks is `OutputIdlePark` (package),
   which reads what came out rather than timers, so a release or reverb tail always rings out before a park.
 
+## [4.51.0] - 2026-12-09
+
+### Added
+
+- **Text boxes as `/FreeText` annotations.** `PDFPageAnnotation.freeText(PDFFreeTextAnnotation)` writes, in both
+  `ScorePDFWriter.write` and `PDFIncrementalAnnotator.append`, an annotation a viewer lets the reader select, edit and
+  delete: `/Rect`, `/Contents` (UTF-16 for anything past printable ASCII), `/Q` from `PDFTextAlignment`, no border and
+  no fill (`/BS << /W 0 >>`, no `/C`), and a `/DA` that names `/Helv` (`/HeBo` when `bold`) at `fontSize` in the box's
+  colour, with a `/DR` saying which face that is, so a viewer that lays the text out again after an edit uses its own
+  Helvetica. What is drawn is the appearance: the host's glyph outlines (`[PDFPathElement]`, curves or flattened
+  figures) filled in the box's colour with the nonzero rule, in a form whose `/BBox` is the `/Rect` — so no font is
+  embedded and the box looks the same in every viewer. Appended to an encrypted original, the annotation's strings are
+  encrypted under its own object's key. A box with no text, nothing to draw, no area or no size is left out, as is
+  unrepresentable geometry. `PDFPageAnnotation` gains a case: a host switching over it exhaustively needs one for it.
+
 ## [4.50.0] - 2026-12-06
 
 ### Added

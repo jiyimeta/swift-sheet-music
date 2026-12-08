@@ -139,9 +139,9 @@ struct PDFEncryptedAppendTests {
         page["PieceInfo"]?.dictionaryValue?["folino"]?.dictionaryValue?["Private"]?.stringBytes
     }
 
-    /// The writer encrypts streams only: an annotation dictionary holding a string would be written in the clear
-    /// inside an encrypted file. None does.
-    @Test func `an added annotation holds no strings`() throws {
+    /// Ink and highlights hold no strings, so nothing in their dictionaries needs the string key; a text box's do, and
+    /// are encrypted (the test below).
+    @Test func `an added ink or highlight holds no strings`() throws {
         let highlight = PDFPageAnnotation.highlight(PDFHighlightAnnotation(
             rect: PDFPageRect(x: 50, y: 100, width: 200, height: 40), color: PDFPageAnnotationTests.red,
         ))
@@ -154,6 +154,26 @@ struct PDFEncryptedAppendTests {
         for reference in try #require(try document.resolve(annots).arrayValue).suffix(2) {
             #expect(try !Self.holdsString(document.resolve(reference)))
         }
+    }
+
+    /// A text box's `/Contents` and `/DA` are strings: each is stored encrypted under the annotation's own number, and
+    /// decrypts to the very dictionary the clear original gets, its appearance to the very bytes.
+    @Test(arguments: encrypted)
+    func `a text box's strings are stored encrypted and decrypt to the clear original's`(name: String) throws {
+        let box = PDFPageAnnotation.freeText(PDFFreeTextAnnotationTests.box(contents: "ゆっくり (slowly)"))
+        let output = try PDFIncrementalAnnotator.append(
+            [0: [box]], to: PDFEncryptedReadTests.fixture(name), crypto: crypto,
+        )
+        let clear = try lastAnnotation(
+            PDFIncrementalAnnotator.append([0: [box]], to: PDFEncryptedReadTests.fixture("plain")), encryption: .refuse,
+        )
+        #expect(PDFFreeTextAnnotationTests.text(clear.annotation["Contents"]?.stringBytes) == "ゆっくり (slowly)")
+        let read = try lastAnnotation(output, encryption: .decrypt(crypto))
+        #expect(read.annotation.filter { $0.key != "AP" } == clear.annotation.filter { $0.key != "AP" })
+        #expect(read.appearance == clear.appearance)
+        let stored = try lastAnnotation(output, encryption: .dictionaryOnly).annotation
+        #expect(stored["Contents"] != clear.annotation["Contents"])
+        #expect(stored["DA"] != clear.annotation["DA"])
     }
 
     static func holdsString(_ value: PDFObject) -> Bool {
@@ -186,6 +206,19 @@ struct PDFEncryptedAppendTests {
             #expect(output.allowsPrinting == original.allowsPrinting)
             #expect(output.allowsCopying == original.allowsCopying)
             #expect(output.allowsContentAccessibility == original.allowsContentAccessibility)
+        }
+
+        /// PDFKit decrypts an added text box's text with the file's key, so it was encrypted under the right object.
+        @Test(arguments: encrypted)
+        func `PDFKit reads an added text box's text in an encrypted original`(name: String) throws {
+            let box = PDFPageAnnotation.freeText(PDFFreeTextAnnotationTests.box(contents: "ゆっくり"))
+            let output = try PDFIncrementalAnnotator.append(
+                [0: [box]], to: PDFEncryptedReadTests.fixture(name), crypto: crypto,
+            )
+            let page = try #require(PDFDocument(data: output)?.page(at: 0))
+            let last = try #require(page.annotations.last)
+            #expect(last.type == "FreeText")
+            #expect(last.contents == "ゆっくり")
         }
 
         /// CoreGraphics reads the rewritten page's own string as pypdf wrote it.

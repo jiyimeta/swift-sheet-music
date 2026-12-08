@@ -146,9 +146,55 @@ public struct PDFHighlightAnnotation: Equatable, Sendable {
     }
 }
 
+/// Where a text box's lines sit across its rectangle (`/Q`).
+public enum PDFTextAlignment: Int, Equatable, Sendable {
+    case left = 0
+    case center = 1
+    case right = 2
+}
+
+/// A text box as a standard `/FreeText` annotation, which a viewer lets the reader select, edit and delete. What is
+/// drawn is the host's glyph outlines, so the file embeds no font and the box looks the same in every viewer; what a
+/// viewer edits is `contents`, which a viewer that lays the text out again sets in its own Helvetica (`/DA` names
+/// `/Helv`, or `/HeBo` when bold, and the annotation's `/DR` and the appearance's resources say which face that is).
+/// No border and no fill (`/BS << /W 0 >>`, no `/C`).
+public struct PDFFreeTextAnnotation: Equatable, Sendable {
+    /// `/Rect`: where a viewer that lays the text out again sets it, inset as it insets a borderless box. Also the
+    /// appearance's frame, which clips it.
+    public var rect: PDFPageRect
+    /// `/Contents`: the text a viewer shows, edits and lays out again.
+    public var contents: String
+    public var alignment: PDFTextAlignment
+    /// The text's colour: the appearance's fill, and `/DA`'s.
+    public var color: PDFRGB
+    /// The size a viewer lays the text out at (`/DA`'s `Tf`), in points.
+    public var fontSize: Double
+    /// `/DA` names Helvetica Bold rather than Helvetica.
+    public var bold: Bool
+    /// What is drawn (`/AP`): the text's glyph outlines, filled together in `color` with the nonzero rule — glyph
+    /// outlines' own. Curves as a font gives them, or figures flattened into lines; each closed or not, as a fill
+    /// closes it either way.
+    public var appearance: [PDFPathElement]
+
+    public init(
+        rect: PDFPageRect, contents: String, alignment: PDFTextAlignment, color: PDFRGB, fontSize: Double,
+        bold: Bool = false, appearance: [PDFPathElement],
+    ) {
+        self.rect = rect
+        self.contents = contents
+        self.alignment = alignment
+        self.color = color
+        self.fontSize = fontSize
+        self.bold = bold
+        self.appearance = appearance
+    }
+}
+
 /// Page geometry that is nonfinite or cannot be represented safely in the writer's fixed-point numbers is omitted,
-/// as is an appearance with nothing to draw. Other annotations on the page are retained.
+/// as is an appearance with nothing to draw — and a text box with no text, no area or no size. Other annotations on
+/// the page are retained.
 public enum PDFPageAnnotation: Equatable, Sendable {
     case ink(PDFInkAnnotation)
     case highlight(PDFHighlightAnnotation)
+    case freeText(PDFFreeTextAnnotation)
 }
