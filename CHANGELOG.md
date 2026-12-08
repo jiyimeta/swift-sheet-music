@@ -7,6 +7,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.51.0] - 2026-12-09
+
 ### Added
 
 - **Text boxes as `/FreeText` annotations.** `PDFPageAnnotation.freeText(PDFFreeTextAnnotation)` writes, in both
