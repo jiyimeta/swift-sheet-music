@@ -141,14 +141,17 @@ cwasapi_endpoint *cwasapi_capture_endpoint(cwasapi_capture *capture);
 /// Releases everything `cwasapi_capture_open` acquired. Accepts NULL.
 void cwasapi_capture_close(cwasapi_capture *capture);
 
-/// The active capture endpoints, each with its id and its friendly name (UTF-8), in the order Windows lists them.
+/// The active capture endpoints, each with its id, its friendly name and its device's enumerator name (UTF-8), in the
+/// order Windows lists them.
 typedef struct cwasapi_device_list cwasapi_device_list;
 int32_t cwasapi_capture_devices(cwasapi_device_list **list);
 uint32_t cwasapi_device_list_count(cwasapi_device_list *list);
-/// The strings belong to the list and live until `cwasapi_device_list_free`. An endpoint whose name cannot be read is
-/// listed with an empty name.
+/// The strings belong to the list and live until `cwasapi_device_list_free`. An endpoint whose name or enumerator
+/// cannot be read is listed with an empty one.
 const char *cwasapi_device_list_id(cwasapi_device_list *list, uint32_t index);
 const char *cwasapi_device_list_name(cwasapi_device_list *list, uint32_t index);
+/// `PKEY_Device_EnumeratorName`: the bus driver that enumerated the endpoint's device ("BTHHFENUM", "USB", "HDAUDIO").
+const char *cwasapi_device_list_enumerator(cwasapi_device_list *list, uint32_t index);
 /// The index of the default capture endpoint in the list, or -1 when there is none.
 int32_t cwasapi_device_list_default_index(cwasapi_device_list *list);
 /// Accepts NULL.

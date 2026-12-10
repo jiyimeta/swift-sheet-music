@@ -1,4 +1,5 @@
 import CWASAPI
+import SheetMusicAudioCore
 
 /// Why the microphone could not be opened.
 public enum WindowsAudioCaptureError: Error, Equatable, CustomStringConvertible {
@@ -43,12 +44,22 @@ extension WindowsAudioCapture {
         public let name: String
         /// Whether it is the default capture device now.
         public let isDefault: Bool
+        /// The device node's enumerator name (`PKEY_Device_EnumeratorName`: "BTHHFENUM", "USB", "HDAUDIO"), for a
+        /// host's diagnostics; empty when it cannot be read.
+        public let enumeratorName: String
+
+        /// The bus its device is on (`AudioEndpointBus(windowsEnumeratorName:)`): what tells the PC's own microphone
+        /// from a Bluetooth headset's. `.unknown` when the enumerator name cannot be read.
+        public var bus: AudioEndpointBus {
+            AudioEndpointBus(windowsEnumeratorName: enumeratorName)
+        }
 
         /// Public for a host's fakes and tests; a real list comes from `inputDevices()`.
-        public init(id: String, name: String, isDefault: Bool) {
+        public init(id: String, name: String, isDefault: Bool, enumeratorName: String = "") {
             self.id = id
             self.name = name
             self.isDefault = isDefault
+            self.enumeratorName = enumeratorName
         }
     }
 
@@ -121,6 +132,7 @@ extension WindowsAudioCapture {
                 id: String(cString: cwasapi_device_list_id(list, UInt32(index))),
                 name: String(cString: cwasapi_device_list_name(list, UInt32(index))),
                 isDefault: index == defaultIndex,
+                enumeratorName: String(cString: cwasapi_device_list_enumerator(list, UInt32(index))),
             )
         }
     }

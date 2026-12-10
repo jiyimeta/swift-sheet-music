@@ -464,6 +464,9 @@ static const IID cwasapi_iid_endpoint = {0x1BE09788, 0x6894, 0x4089, {0x85, 0x86
 // PKEY_Device_FriendlyName
 static const PROPERTYKEY cwasapi_pkey_friendly_name = {
     {0xA45C254E, 0xDF1C, 0x4EFD, {0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0}}, 14};
+// PKEY_Device_EnumeratorName: the bus driver that enumerated the endpoint's device ("BTHHFENUM", "USB", "HDAUDIO").
+static const PROPERTYKEY cwasapi_pkey_enumerator_name = {
+    {0xA45C254E, 0xDF1C, 0x4EFD, {0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0}}, 24};
 
 // 40 ms of buffer, as for playback: how long the capture thread may be late before the device overwrites unread audio.
 // A packet still arrives every device period; the buffer only bounds how far reading may fall behind.
@@ -753,23 +756,23 @@ struct cwasapi_device_list {
     int32_t default_index;
     char **ids;
     char **names;
+    char **enumerators;
 };
 
-// `device`'s friendly name ("Microphone (USB Audio Device)") as a new UTF-8 string, empty when it cannot be read. NULL
-// only when memory ran out.
-static char *cwasapi_device_name(IMMDevice *device) {
+// `device`'s string property `key` as a new UTF-8 string, empty when it cannot be read. NULL only when memory ran out.
+static char *cwasapi_device_string(IMMDevice *device, const PROPERTYKEY *key) {
     IPropertyStore *store = NULL;
-    char *name = NULL;
+    char *text = NULL;
     if (SUCCEEDED(IMMDevice_OpenPropertyStore(device, STGM_READ, &store))) {
         PROPVARIANT value;
         PropVariantInit(&value);
-        if (SUCCEEDED(IPropertyStore_GetValue(store, &cwasapi_pkey_friendly_name, &value)) && value.vt == VT_LPWSTR) {
-            name = cwasapi_utf8(value.pwszVal);
+        if (SUCCEEDED(IPropertyStore_GetValue(store, key, &value)) && value.vt == VT_LPWSTR) {
+            text = cwasapi_utf8(value.pwszVal);
         }
         PropVariantClear(&value);
         IPropertyStore_Release(store);
     }
-    return name != NULL ? name : cwasapi_utf8(NULL);
+    return text != NULL ? text : cwasapi_utf8(NULL);
 }
 
 int32_t cwasapi_capture_devices(cwasapi_device_list **out) {
@@ -810,7 +813,8 @@ int32_t cwasapi_capture_devices(cwasapi_device_list **out) {
     if (count > 0) {
         list->ids = calloc(count, sizeof(char *));
         list->names = calloc(count, sizeof(char *));
-        if (list->ids == NULL || list->names == NULL) {
+        list->enumerators = calloc(count, sizeof(char *));
+        if (list->ids == NULL || list->names == NULL || list->enumerators == NULL) {
             hr = E_OUTOFMEMORY;
             goto done;
         }
@@ -823,10 +827,12 @@ int32_t cwasapi_capture_devices(cwasapi_device_list **out) {
         LPWSTR id = NULL;
         if (SUCCEEDED(IMMDevice_GetId(device, &id))) {
             char *id_text = cwasapi_utf8(id);
-            char *name_text = cwasapi_device_name(device);
-            if (id_text == NULL || name_text == NULL) {
+            char *name_text = cwasapi_device_string(device, &cwasapi_pkey_friendly_name);
+            char *enumerator_text = cwasapi_device_string(device, &cwasapi_pkey_enumerator_name);
+            if (id_text == NULL || name_text == NULL || enumerator_text == NULL) {
                 free(id_text);
                 free(name_text);
+                free(enumerator_text);
                 CoTaskMemFree(id);
                 IMMDevice_Release(device);
                 hr = E_OUTOFMEMORY;
@@ -837,6 +843,7 @@ int32_t cwasapi_capture_devices(cwasapi_device_list **out) {
             }
             list->ids[list->count] = id_text;
             list->names[list->count] = name_text;
+            list->enumerators[list->count] = enumerator_text;
             list->count += 1;
             CoTaskMemFree(id);
         }
@@ -875,6 +882,10 @@ const char *cwasapi_device_list_name(cwasapi_device_list *list, uint32_t index) 
     return index < list->count ? list->names[index] : "";
 }
 
+const char *cwasapi_device_list_enumerator(cwasapi_device_list *list, uint32_t index) {
+    return index < list->count ? list->enumerators[index] : "";
+}
+
 int32_t cwasapi_device_list_default_index(cwasapi_device_list *list) {
     return list->default_index;
 }
@@ -886,8 +897,10 @@ void cwasapi_device_list_free(cwasapi_device_list *list) {
     for (uint32_t index = 0; index < list->count; index++) {
         free(list->ids[index]);
         free(list->names[index]);
+        free(list->enumerators[index]);
     }
     free(list->ids);
     free(list->names);
+    free(list->enumerators);
     free(list);
 }
