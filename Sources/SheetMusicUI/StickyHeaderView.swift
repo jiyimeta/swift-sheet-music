@@ -51,8 +51,9 @@ public struct StickyHeaderView: View {
     }
 
     public var body: some View {
+        // Past the end the last bar's header, not bar 1's (`stickyMeasureIndex`).
         let measureIdx = document
-            .measureIndex(atDocumentX: documentScrollX) ?? 0
+            .stickyMeasureIndex(atDocumentX: documentScrollX) ?? 0
         let safeIdx = min(
             max(0, measureIdx), measureContexts.count - 1,
         )

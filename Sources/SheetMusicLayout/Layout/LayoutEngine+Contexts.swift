@@ -158,6 +158,23 @@ extension LayoutDocument {
         return nil
     }
 
+    /// The measure whose clef, key and time a horizontal strip's sticky header shows at `documentX`: the measure there
+    /// (`measureIndex(atDocumentX:)`), and past either end of the FIRST system the nearer end's — left of the first
+    /// measure the first, right of the last the last — rather than nil. A pane scrolled past the score's end keeps the
+    /// last bar's header, as MuseScore's continuous view does. `StickyHeaderView`, `stickyTrailingX` and
+    /// `LayoutBridge.stickyHeaderDocument` all read this; until 4.52.0 the first two fell back to bar 1 past the end,
+    /// where the bridge (fixed in 4.35.0) and hosts clamped to the last. nil only for a document with no measures.
+    public func stickyMeasureIndex(atDocumentX x: CGFloat) -> Int? {
+        if let index = measureIndex(atDocumentX: x) {
+            return index
+        }
+        guard let system = systems.first, let first = system.measures.first, let last = system.measures.last else {
+            return nil
+        }
+        let local = x - system.origin.x
+        return local >= last.origin.x + last.width ? last.measureIndex : first.measureIndex
+    }
+
     /// Score-coord X corresponding to the TRAILING edge of the
     /// sticky pane when the visible left edge of the score is at
     /// `scoreScrollX`. Used by horizontal continuous-view UIs to
@@ -183,7 +200,7 @@ extension LayoutDocument {
         else { return scoreScrollX }
         let bracketLocalX = (template.staffOrigins.first?.x ?? 0)
             - metrics.sp / 2
-        let initialIdx = measureIndex(atDocumentX: scoreScrollX) ?? 0
+        let initialIdx = stickyMeasureIndex(atDocumentX: scoreScrollX) ?? 0
         let safeIdx = min(
             max(0, initialIdx), measureContexts.count - 1,
         )

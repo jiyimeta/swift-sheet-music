@@ -64,17 +64,10 @@ extension LayoutBridge {
         let contexts = LayoutEngine.measureContexts(for: score)
         guard !contexts.isEmpty else { return nil }
 
-        // `measureIndex(atDocumentX:)` answers nil left of the first measure and right of the last;
-        // both clamp rather than refuse, for the reason in the doc comment above — left to the first, right to the
-        // last. Until 4.35.0 both read as the first, so a pane scrolled past the end jumped back to bar 1.
-        let x = CGFloat(scrollXPt)
-        let rawIndex: Int = if let index = document.measureIndex(atDocumentX: x) {
-            index
-        } else if let last = template.measures.last, x >= template.origin.x + last.origin.x + last.width {
-            contexts.count - 1
-        } else {
-            0
-        }
+        // Past either end the pane clamps rather than refuses, for the reason in the doc comment above — left to the
+        // first measure, right to the last (`LayoutDocument.stickyMeasureIndex`, the rule the Apple `StickyHeaderView`
+        // reads too). Until 4.35.0 both read as the first, so a pane scrolled past the end jumped back to bar 1.
+        let rawIndex = document.stickyMeasureIndex(atDocumentX: CGFloat(scrollXPt)) ?? 0
         let index = max(0, min(rawIndex, contexts.count - 1))
 
         let synthesized = LayoutEngine.stickyHeaderSystem(

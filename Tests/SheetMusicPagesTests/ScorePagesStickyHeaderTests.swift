@@ -86,4 +86,22 @@ struct ScorePagesStickyHeaderTests {
             #expect(past.pages == last.pages)
         }
     }
+
+    /// The rule every sticky pane reads (`LayoutDocument.stickyMeasureIndex`), by index — the Mac `StickyHeaderView`
+    /// reads it too, and has no draw program for the pane tests above to compare (until 4.52.0 it fell back to bar 1
+    /// past the end, where the bridge's panes did not).
+    @Test("the sticky pane's measure is the one under the scroll, and past either end the nearer end's")
+    func stickyMeasureIndexClampsToTheNearerEnd() throws {
+        try FontMetrics.$scopedProvider.withValue(Self.provider()) {
+            let pages = Self.strip()
+            let document = pages.document
+            let inside = try Self.middle(of: 3, in: pages)
+            #expect(document.stickyMeasureIndex(atDocumentX: .init(inside)) == 3)
+            #expect(document.stickyMeasureIndex(atDocumentX: -1000) == 0)
+            let past = document.size.width + 1000
+            // No measure is there, so the plain lookup has none; the pane's is the last, not bar 1.
+            #expect(document.measureIndex(atDocumentX: past) == nil)
+            #expect(document.stickyMeasureIndex(atDocumentX: past) == 7)
+        }
+    }
 }
