@@ -89,6 +89,17 @@ struct WindowsAudioCaptureTests {
         #expect(devices.allSatisfy { !$0.id.isEmpty })
     }
 
+    /// Every active endpoint's device node names the bus driver that enumerated it, which the bus is read from. The
+    /// lines printed are what a reader checks the mapping against on a new machine.
+    @Test
+    func `each endpoint names the bus that enumerated it`() throws {
+        let devices = try WindowsAudioCapture.inputDevices()
+        for device in devices {
+            print("capture endpoint '\(device.name)': enumerator \(device.enumeratorName), bus \(device.bus)")
+        }
+        #expect(devices.allSatisfy { !$0.enumeratorName.isEmpty })
+    }
+
     @Test(.enabled(if: Self.hasNoMicrophone, "a machine with no capture endpoint"))
     func `with no microphone at all, start refuses as no device and captures nothing`() {
         let frames = FrameCount()
