@@ -7,8 +7,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.52.0] - 2026-12-11
+
 ### Added
 
+- **Each Windows capture endpoint says which bus it is on.** `WindowsAudioCapture.Device.enumeratorName` carries the
+  endpoint's `PKEY_Device_EnumeratorName` (`BTHENUM`, `USB`, `HDAUDIO`, …) and `.bus` reads it as an `AudioEndpointBus`
+  (`SheetMusicAudioCore`: `builtIn`, `usb`, `bluetooth`, `unknown`; `init(windowsEnumeratorName:)`), so a host can
+  prefer the PC's own microphone when the default input is a Bluetooth headset, as the Mac does from Core Audio's
+  transport type.
+- **`LayoutDocument.stickyMeasureIndex(atDocumentX:)`**: the measure whose clef, key and time a horizontal strip's
+  sticky header shows — the one under `x`, and past either end of the first system the nearer end's, rather than nil.
 - **The Windows engine parks an idle output, as the Apple engine parks its graph.** `WindowsPlaybackEngine` kept its
   WASAPI stream running from the first `prepare` to `teardown`, rendering silence on every device period while a score
   was merely loaded — measured in folino's QA as 62–203 ms of CPU per 10 s with a score open, and a running stream keeps
@@ -21,6 +30,12 @@ and this project adheres to
 - **`PlaybackIdleParkPolicy` in `SheetMusicAudioCore`.** `PlaybackEngine.IdleParkPolicy` is now a typealias of it, so
   existing code compiles unchanged; the decision of when a render-thread output parks is `OutputIdlePark` (package),
   which reads what came out rather than timers, so a release or reverb tail always rings out before a park.
+
+### Fixed
+
+- **The Apple `StickyHeaderView` scrolled past the last bar shows the last bar's header, not bar 1's.** It read
+  `measureIndex(atDocumentX:) ?? 0`, where `LayoutBridge.stickyHeaderDocument` (since 4.35.0) clamps to the last
+  measure; `LayoutDocument.stickyTrailingX` had the same `?? 0`. All three read `stickyMeasureIndex` now.
 
 ## [4.51.0] - 2026-12-09
 
