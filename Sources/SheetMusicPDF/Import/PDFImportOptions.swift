@@ -115,6 +115,10 @@ public struct PDFImportOptions: Sendable {
     var shapeAcceptanceThreshold = 0.15
     public var diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?
 
+    /// Receives a structured ``PDFImportReport`` of this parse. `nil` — the default — collects nothing and
+    /// changes nothing; with one set, the parse is still identical, the importer only writes to it.
+    public var report: PDFImportReportCollector?
+
     /// A tile classifier for pages the vector path cannot read. `nil` — the
     /// default — means the importer behaves exactly as it always has: no
     /// rasterization, no detection, no new pass over the pages.

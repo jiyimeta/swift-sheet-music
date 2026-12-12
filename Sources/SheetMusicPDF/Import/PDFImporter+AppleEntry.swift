@@ -35,6 +35,9 @@ extension PDFImporter {
         )
         var content = walk.content
         var pageSizes = walk.pageSizes
+        recordWalk(
+            options.report, pageCount: document.pageCount, walked: content, attributes: walk.attributes,
+        )
         // `nil` means today's behavior LITERALLY: with no classifier and no
         // injected detector nothing below runs — no rasterization, no page
         // analysis, not even a second pass over the pages. That is what makes
@@ -86,6 +89,9 @@ extension PDFImporter {
         )
         var content = walk.content
         var pageSizes = walk.pageSizes
+        recordWalk(
+            options.report, pageCount: document.pageCount, walked: content, attributes: walk.attributes,
+        )
         var rasterPages: Set<Int> = []
         if let detector = try rasterDetector(for: options) {
             rasterPages = applyRasterFallback(

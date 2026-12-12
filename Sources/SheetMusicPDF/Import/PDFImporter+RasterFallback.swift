@@ -87,8 +87,12 @@ extension PDFImporter {
             // outlined engraving is nothing BUT paths; counting either as
             // music would decline exactly the pages this path exists to read.
             let hasMusic = walked.glyphs.contains { $0.geometry.pageIndex == index }
-            guard !hasMusic else { continue }
+            guard !hasMusic else {
+                recordPageReading(options.report, page: index, .vectorMusic)
+                continue
+            }
             guard let page = document.page(at: index)?.pageRef else {
+                recordPageReading(options.report, page: index, .rasterFailed)
                 options.diagnostics?(PDFImportDiagnostic(
                     severity: .warning, location: "page \(index)",
                     message: "OMR: this page has no vector music and cannot be rasterized "
@@ -104,6 +108,7 @@ extension PDFImporter {
                     diagnostics: options.diagnostics,
                 )
             } catch {
+                recordPageReading(options.report, page: index, .rasterFailed)
                 // Same shape as the missing-`CGPDFPage` case above: say what
                 // was lost, and leave the page as the vector walk left it.
                 options.diagnostics?(PDFImportDiagnostic(
@@ -115,6 +120,7 @@ extension PDFImporter {
                 continue
             }
             guard !result.walked.glyphs.isEmpty || !result.walked.paths.isEmpty else {
+                recordPageReading(options.report, page: index, .rasterNothing)
                 // Nothing was read. Leave the page exactly as the vector walk
                 // left it — in particular its mediaBox page size, which any
                 // text the walker DID find on it is measured against.
@@ -122,6 +128,7 @@ extension PDFImporter {
                 continue
             }
             rasterPages.insert(index)
+            recordPageReading(options.report, page: index, .rasterMusic)
             walked.paths.removeAll { $0.pageIndex == index }
             walked.curves.removeAll { $0.pageIndex == index }
             walked.glyphs += result.walked.glyphs
