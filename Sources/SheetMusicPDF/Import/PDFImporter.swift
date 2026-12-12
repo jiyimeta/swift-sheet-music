@@ -172,10 +172,10 @@ public enum PDFImporter {
         _ classified: [ClassifiedGlyph],
         options: PDFImportOptions,
     ) {
-        guard let cb = options.diagnostics else { return }
         for g in classified {
             if case let .unknown(cp) = g.semantic {
-                cb(PDFImportDiagnostic(
+                options.report?.update { $0.unknownMusicGlyphs += 1 }
+                options.diagnostics?(PDFImportDiagnostic(
                     severity: .info,
                     location: "page \(g.geometry.pageIndex)",
                     message: "Unknown SMuFL codepoint U+\(String(cp, radix: 16, uppercase: true))",
@@ -234,7 +234,6 @@ public enum PDFImporter {
         _ tallies: [UndecodedCodeTally],
         options: PDFImportOptions,
     ) {
-        guard let cb = options.diagnostics else { return }
         for t in tallies {
             var dropped: [String] = []
             if t.unmappedCodes > 0 {
@@ -246,7 +245,8 @@ public enum PDFImporter {
                     + "show string that ended part-way through a code")
             }
             guard !dropped.isEmpty else { continue }
-            cb(PDFImportDiagnostic(
+            options.report?.update { $0.droppedTextGlyphs += 1 }
+            options.diagnostics?(PDFImportDiagnostic(
                 severity: .warning,
                 location: "page \(t.pageIndex), font \(t.fontName)",
                 message: "Dropped " + dropped.joined(separator: " and "),

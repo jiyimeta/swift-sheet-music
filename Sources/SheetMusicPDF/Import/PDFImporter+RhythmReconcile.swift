@@ -49,9 +49,11 @@ extension PDFImporter {
         timeSignature: TimeSignature,
         spatium: CGFloat,
         diagnostics: ((PDFImportDiagnostic) -> Void)? = nil,
+        report: PDFImportReportCollector? = nil,
         location: String = "",
     ) -> [RhythmElement] {
         guard !elements.isEmpty else { return elements }
+        report?.update { $0.staffMeasures += 1 }
         // Defense in depth: a mis-decoded time signature (hostile PDF input)
         // must never reach `Fraction`, whose initializer traps on a
         // non-positive denominator. `scoreStateEvents` already validates at
@@ -59,6 +61,7 @@ extension PDFImporter {
         // via some other path — skip reconciliation (a no-repair pass is
         // always metrically safe) and warn.
         guard timeSignature.numerator > 0, timeSignature.denominator > 0 else {
+            report?.update { $0.ignoredTimeSignatures += 1 }
             diagnostics?(PDFImportDiagnostic(
                 severity: .warning,
                 location: location,
@@ -81,8 +84,10 @@ extension PDFImporter {
         // single group.
         let groups = voicePartition(elements)
         var repaired = elements
+        var anyRepaired = false
+        var anyUnreconciled = false
         for group in groups {
-            reconcileVoiceGroup(
+            let outcome = reconcileVoiceGroup(
                 indices: group,
                 barLength: barLength,
                 spatium: spatium,
@@ -90,6 +95,15 @@ extension PDFImporter {
                 diagnostics: diagnostics,
                 location: location,
             )
+            anyRepaired = anyRepaired || outcome == .repaired
+            anyUnreconciled = anyUnreconciled || outcome == .unreconciled
+        }
+        // Counted per call, not per voice, whether or not a diagnostics callback is set.
+        if anyRepaired || anyUnreconciled {
+            report?.update {
+                if anyRepaired { $0.repairedStaffMeasures += 1 }
+                if anyUnreconciled { $0.unreconciledStaffMeasures += 1 }
+            }
         }
         return repaired
     }
@@ -138,6 +152,11 @@ extension PDFImporter {
 
     // MARK: - Per-voice repair
 
+    /// What one voice group's pass did, for the import report.
+    private enum VoiceOutcome {
+        case untouched, repaired, unreconciled
+    }
+
     private static func reconcileVoiceGroup(
         indices: [Int],
         barLength: Fraction,
@@ -145,18 +164,18 @@ extension PDFImporter {
         elements: inout [RhythmElement],
         diagnostics: ((PDFImportDiagnostic) -> Void)?,
         location: String,
-    ) {
-        guard !indices.isEmpty else { return }
+    ) -> VoiceOutcome {
+        guard !indices.isEmpty else { return .untouched }
         // A voice drawn as nothing but one whole-rest glyph is a MEASURE
         // rest, not a literal whole note — resolve it against the bar
         // before any metric arithmetic looks at it.
-        if normalizeMeasureRest(indices: indices, elements: &elements) { return }
+        if normalizeMeasureRest(indices: indices, elements: &elements) { return .repaired }
         let currentSum = indices.reduce(Fraction(numerator: 0, denominator: 1)) {
             $0 + elementFraction(elements[$1])
         }
         // INVARIANT 1: a voice already at the bar length is correct — leave
         // every note byte-identical.
-        if currentSum == barLength { return }
+        if currentSum == barLength { return .untouched }
 
         // Candidate note indices: every note-bearing chord (rests are never
         // re-valued).
@@ -170,7 +189,7 @@ extension PDFImporter {
         }
         guard !noteIndices.isEmpty else {
             emitUnreconciledWarning(diagnostics, location: location)
-            return
+            return .unreconciled
         }
 
         // For each candidate note, the residual the voice would need that
@@ -240,15 +259,16 @@ extension PDFImporter {
                    elements: &elements, location: location,
                )
             {
-                return
+                return .repaired
             }
             // INVARIANT 4: no single-note repair AND no tuplet repair reaches
             // the bar length — leave the measure unchanged.
             emitUnreconciledWarning(diagnostics, location: location)
-            return
+            return .unreconciled
         }
         elements[choice.index].chord.duration = choice.duration
         elements[choice.index].lowConfidenceDuration = false
+        return .repaired
     }
 
     /// One viable single-note repair, with the tie-break keys.

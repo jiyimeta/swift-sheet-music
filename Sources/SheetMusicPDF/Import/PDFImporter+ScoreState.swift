@@ -14,7 +14,7 @@ extension PDFImporter {
     /// measure 0 of the staff (best-effort).
     static func scoreStateEvents(
         staff: ImportStaff, texts: [TextGlyph],
-        diagnostics: ((PDFImportDiagnostic) -> Void)? = nil,
+        diagnostics: ((PDFImportDiagnostic) -> Void)? = nil, report: PDFImportReportCollector? = nil,
         location: String = "",
     ) -> [ScoreStateEvent] {
         var events: [ScoreStateEvent] = []
@@ -60,6 +60,7 @@ extension PDFImporter {
                 if timeSig.numerator > 0, timeSig.denominator > 0 {
                     events.append(.timeSignature(timeSig, atMeasureIndex: i))
                 } else {
+                    report?.update { $0.ignoredTimeSignatures += 1 }
                     diagnostics?(PDFImportDiagnostic(
                         severity: .warning,
                         location: "\(location), measure \(i)",
@@ -113,6 +114,7 @@ extension PDFImporter {
         // its bass staves' flats nonetheless compared against the treble
         // ladder). Guarded on `sawContent` so an empty staff — of which a
         // multi-page score has many — stays silent.
+        recordStaff(report, sawContent: sawContent, sawClef: sawClef)
         if !sawClef, sawContent {
             diagnostics?(PDFImportDiagnostic(
                 severity: .warning, location: location,

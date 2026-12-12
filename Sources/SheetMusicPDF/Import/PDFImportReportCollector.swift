@@ -51,3 +51,15 @@ extension PDFImporter {
         }
     }
 }
+
+extension PDFImporter {
+    /// Records one `scoreStateEvents` pass: a staff that carried music counts, and counts as clefless when no clef
+    /// was read for it. The same condition as the clef warning, so the two never disagree.
+    static func recordStaff(_ report: PDFImportReportCollector?, sawContent: Bool, sawClef: Bool) {
+        guard sawContent else { return }
+        report?.update {
+            $0.staves += 1
+            if !sawClef { $0.stavesWithoutClef += 1 }
+        }
+    }
+}

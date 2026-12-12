@@ -312,7 +312,7 @@ extension PDFImporter {
     ) -> [Measure] {
         var events = scoreStateEvents(
             staff: importStaff, texts: [],
-            diagnostics: options.diagnostics, location: location,
+            diagnostics: options.diagnostics, report: options.report, location: location,
         )
         // Resolve this system's opening clef against the slot's other
         // systems before anything reads it. Ahead of the F8va remap on
@@ -489,6 +489,7 @@ extension PDFImporter {
             timeSignature: ts,
             spatium: staffSpatium(importMeasure.staffYLines),
             diagnostics: options.diagnostics,
+            report: options.report,
             location: "\(location), measure \(measureIndex)",
         )
         let staffMidY = staffMidline(importMeasure.staffYLines)
@@ -498,6 +499,7 @@ extension PDFImporter {
             timeSignature: ts,
             staffMidY: staffMidY,
             diagnostics: options.diagnostics,
+            report: options.report,
             location: "\(location), measure \(measureIndex)",
         )
         let (finalVoices, leadingCount) = prependingScoreState(

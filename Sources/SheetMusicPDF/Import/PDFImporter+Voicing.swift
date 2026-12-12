@@ -20,6 +20,7 @@ extension PDFImporter {
         timeSignature: TimeSignature,
         staffMidY: CGFloat,
         diagnostics: ((PDFImportDiagnostic) -> Void)? = nil,
+        report: PDFImportReportCollector? = nil,
         location: String = "",
     ) -> [Voice] {
         guard !elements.isEmpty else { return [] }
@@ -55,7 +56,7 @@ extension PDFImporter {
             for (_, u) in bucket.sorted(by: { $0.position < $1.position }) {
                 let key = RoundedX(u.x)
                 if occupied.contains(key) {
-                    emitVoice3Warning(diagnostics, location: location)
+                    emitVoice3Warning(diagnostics, report: report, location: location)
                 }
                 elems.append(.chord(u.chord))
                 ratios.append(u.tupletRatio)
@@ -149,8 +150,10 @@ extension PDFImporter {
 
     private static func emitVoice3Warning(
         _ diagnostics: ((PDFImportDiagnostic) -> Void)?,
+        report: PDFImportReportCollector?,
         location: String,
     ) {
+        report?.update { $0.collapsedVoices += 1 }
         diagnostics?(PDFImportDiagnostic(
             severity: .warning,
             location: location,
