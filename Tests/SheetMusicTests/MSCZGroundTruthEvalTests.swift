@@ -275,6 +275,42 @@
             )
         }
 
+        /// The calibration line carries every field of the import report, each under its own key, so a
+        /// regex `key=([-0-9.]+)` can read any of them back.
+        @Test func reportLineCarriesEveryField() {
+            var report = PDFImportReport()
+            report.pageCount = 7
+            report.pages = [
+                .vectorMusic, .vectorMusic, .rasterMusic, .rasterNothing, .rasterFailed, .notRasterized,
+                .notRasterized,
+            ]
+            report.staffMeasures = 11
+            report.repairedStaffMeasures = 12
+            report.unreconciledStaffMeasures = 13
+            report.staves = 14
+            report.stavesWithoutClef = 15
+            report.unknownMusicGlyphs = 16
+            report.droppedTextGlyphs = 17
+            report.collapsedVoices = 18
+            report.ignoredTimeSignatures = 19
+            report.rasterDetections = 20
+            report.rasterDetectionScoreSum = 21.456
+            report.glyphTiers = PDFGlyphTierCounts(smuflCodepoint: 1, glyphName: 2, outlineShape: 3, unclassified: 4)
+
+            let line = MSCZGroundTruthSweep.reportLine(
+                tag: "[mscz-report][vector][x]", report: report, pitchPercent: 87.5, durationPercent: 93.25,
+            )
+            #expect(line.hasPrefix("[mscz-report][vector][x] "))
+            for field in [
+                "pitch=87.50", "dur=93.25", "pages=7", "vector=2", "raster=1", "unread=4",
+                "staffMeasures=11", "repaired=12", "unreconciled=13", "staves=14", "clefless=15",
+                "musicGlyphs=10", "unknown=16", "dropped=17", "collapsed=18", "ignoredTS=19",
+                "detections=20", "scoreSum=21.46", "smufl=1", "named=2", "shape=3", "unclassified=4",
+            ] {
+                #expect(line.contains(" \(field)"), "missing \(field) in \(line)")
+            }
+        }
+
         /// The `code` of the `ScoreFault` `PDFImporter.parse` refuses with,
         /// or nil when it did not refuse.
         static func refusalCode(of data: Data) -> String? {

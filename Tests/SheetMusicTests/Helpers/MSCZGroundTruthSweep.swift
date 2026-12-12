@@ -124,15 +124,26 @@
             for item in cases {
                 totals.files += 1
                 guard let truth = loadTruth(item, totals: &totals) else { continue }
+                var parseOptions = options
+                let collector = PDFImportReportCollector()
+                parseOptions.report = collector
+                let tag = "[mscz-report][\(mode.tag)][\(item.name)]"
                 do {
                     let read = try autoreleasepool {
-                        try readPDF(item, mode: mode, scanDPI: scanDPI, options: options)
+                        try readPDF(item, mode: mode, scanDPI: scanDPI, options: parseOptions)
                     }
-                    score(item, truth: truth, read: read, mode: mode, totals: &totals)
+                    let percents = score(item, truth: truth, read: read, mode: mode, totals: &totals)
+                    print(reportLine(
+                        tag: tag, report: collector.snapshot(),
+                        pitchPercent: percents.pitch, durationPercent: percents.duration,
+                    ))
                     if dumpDivergence { dump(item, truth: truth, read: read, mode: mode) }
                 } catch {
                     totals.failed += 1
                     print("[mscz-fail] mode=\(mode.tag) file=\(item.name) error=\(error)")
+                    print(reportLine(
+                        tag: tag, report: collector.snapshot(), pitchPercent: 0, durationPercent: 0,
+                    ))
                 }
             }
             return totals
@@ -168,9 +179,10 @@
         /// One file's row plus its contribution to the totals. The row is
         /// `ScoreSemanticMetrics.summaryRow`, unchanged, so these numbers sit
         /// in the same TSV shape as the synthetic and real-corpus sweeps.
+        @discardableResult
         private static func score(
             _ item: Case, truth: Score, read: Score, mode: Mode, totals: inout Totals,
-        ) {
+        ) -> (pitch: Double, duration: Double) {
             let aligned = ScoreSemanticMetrics.alignNotefulParts(scoreA: truth, scoreB: read)
             print(ScoreSemanticMetrics.summaryRow(
                 tag: "[mscz-\(mode.tag)][\(item.name)]", scoreA: truth, scoreB: read,
@@ -191,6 +203,7 @@
             if dur.match.c > 0 {
                 totals.durPcts.append(Double(dur.match.m) / Double(dur.match.c))
             }
+            return (percent(pitch.pos.m, pitch.pos.c), percent(dur.match.m, dur.match.c))
         }
 
         /// What the summary row cannot say: WHERE the two scores stop
@@ -595,6 +608,39 @@
                 + "durP50=\(fmt(totals.durPcts) { OMRDetectorMetrics.percentile($0, 0.5) }) "
                 + "durMean=\(fmt(totals.durPcts, mean)) "
                 + "notesTruth=\(totals.notesTruth) notesRead=\(totals.notesRead)"
+        }
+    }
+
+    extension MSCZGroundTruthSweep {
+        /// The number `summaryRow` prints as `pitch%` / `dur%` (0...100), with no denominator read as 0.
+        static func percent(_ matched: Int, _ count: Int) -> Double {
+            count > 0 ? 100 * Double(matched) / Double(count) : 0
+        }
+
+        /// One `key=value` calibration line per file and mode, for reading the importer's own report
+        /// against real accuracy. Values are numbers a regex `key=([-0-9.]+)` reads; the file name lives
+        /// only in the bracketed `tag`.
+        static func reportLine(
+            tag: String, report: PDFImportReport, pitchPercent: Double, durationPercent: Double,
+        ) -> String {
+            func count(_ kinds: PDFPageReading...) -> Int {
+                report.pages.filter { kinds.contains($0) }.count
+            }
+            let tiers = report.glyphTiers
+            let pitch = String(format: "%.2f", pitchPercent)
+            let dur = String(format: "%.2f", durationPercent)
+            return "\(tag) pitch=\(pitch) dur=\(dur) "
+                + "pages=\(report.pageCount) vector=\(count(.vectorMusic)) raster=\(count(.rasterMusic)) "
+                + "unread=\(count(.rasterNothing, .rasterFailed, .notRasterized)) "
+                + "staffMeasures=\(report.staffMeasures) repaired=\(report.repairedStaffMeasures) "
+                + "unreconciled=\(report.unreconciledStaffMeasures) staves=\(report.staves) "
+                + "clefless=\(report.stavesWithoutClef) musicGlyphs=\(tiers.total) "
+                + "unknown=\(report.unknownMusicGlyphs) dropped=\(report.droppedTextGlyphs) "
+                + "collapsed=\(report.collapsedVoices) ignoredTS=\(report.ignoredTimeSignatures) "
+                + "detections=\(report.rasterDetections) "
+                + "scoreSum=\(String(format: "%.2f", report.rasterDetectionScoreSum)) "
+                + "smufl=\(tiers.smuflCodepoint) named=\(tiers.glyphName) shape=\(tiers.outlineShape) "
+                + "unclassified=\(tiers.unclassified)"
         }
     }
 #endif
