@@ -72,13 +72,16 @@ enum RasterFrontEnd {
                     + "silently returns no glyphs with no diagnostic",
             ))
         }
+        // A detector without scores adds nothing to the report's detection statistics.
         let scored = try detector.scoredGlyphs(
             pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics,
         )
-        let glyphs = scored.map(\.glyph)
+        let glyphs = try scored?.map(\.glyph) ?? detector.glyphs(
+            pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics,
+        )
         // texts and curves stay empty: no OCR, no curve detector. A raster page
         // therefore carries no title, lyrics, tempo text or ties.
         let walked = WalkedContent(glyphs: glyphs, texts: [], paths: analysis.paths, curves: [])
-        return (walked, analysis.pageSizePt, scored.count, scored.reduce(0) { $0 + $1.score })
+        return (walked, analysis.pageSizePt, scored?.count ?? 0, scored?.reduce(0) { $0 + $1.score } ?? 0)
     }
 }

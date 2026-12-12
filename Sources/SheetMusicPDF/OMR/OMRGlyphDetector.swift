@@ -41,10 +41,17 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
         pageIndex: Int, analysis: RasterPageAnalysis,
         diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
     ) throws -> [ClassifiedGlyph] {
-        try scoredGlyphs(pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics).map(\.glyph)
+        try scored(pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics).map(\.glyph)
     }
 
     func scoredGlyphs(
+        pageIndex: Int, analysis: RasterPageAnalysis,
+        diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
+    ) throws -> [ScoredGlyph]? {
+        try scored(pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics)
+    }
+
+    private func scored(
         pageIndex: Int, analysis: RasterPageAnalysis,
         diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
     ) throws -> [ScoredGlyph] {

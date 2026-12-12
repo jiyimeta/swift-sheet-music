@@ -17,13 +17,13 @@
                 pageIndex: Int, analysis: RasterPageAnalysis,
                 diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
             ) throws -> [ClassifiedGlyph] {
-                try scoredGlyphs(pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics).map(\.glyph)
+                try scoredGlyphs(pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics)?.map(\.glyph) ?? []
             }
 
             func scoredGlyphs(
                 pageIndex: Int, analysis _: RasterPageAnalysis,
                 diagnostics _: (@Sendable (PDFImportDiagnostic) -> Void)?,
-            ) throws -> [OMRGlyphDetector.ScoredGlyph] {
+            ) throws -> [OMRGlyphDetector.ScoredGlyph]? {
                 Self.scores.enumerated().map { offset, score in
                     OMRGlyphDetector.ScoredGlyph(
                         glyph: ClassifiedGlyph(
@@ -93,6 +93,30 @@
             // Detector glyphs carry no tier: only the vector page's glyphs are tiered.
             #expect(r.glyphTiers.total > 0)
             #expect(r.glyphTiers.unclassified == 0)
+        }
+
+        /// Answers with glyphs but has no scores of its own.
+        struct UnscoredStubDetector: OMRGlyphDetecting {
+            func glyphs(
+                pageIndex: Int, analysis: RasterPageAnalysis,
+                diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
+            ) throws -> [ClassifiedGlyph] {
+                try ScoredStubDetector().glyphs(pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics)
+            }
+        }
+
+        @Test(.enabled(if: Fixtures.bravuraAvailable))
+        func aDetectorWithoutScoresAddsNoDetectionStats() throws {
+            let collector = PDFImportReportCollector()
+            var options = PDFImportOptions()
+            options.omrDetector = UnscoredStubDetector()
+            options.omrRenderDPI = Fixtures.renderDPI
+            options.report = collector
+            _ = try PDFImporter.parse(pdfData: Fixtures.mixedPDF(), options: options)
+            let r = collector.snapshot()
+            #expect(r.pages == [.vectorMusic, .rasterMusic])
+            #expect(r.rasterDetections == 0)
+            #expect(r.rasterDetectionScoreSum == 0)
         }
 
         @Test(.enabled(if: Fixtures.bravuraAvailable))
