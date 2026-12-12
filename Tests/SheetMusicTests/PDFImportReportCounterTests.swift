@@ -105,7 +105,7 @@
             #expect(report.snapshot().unreconciledStaffMeasures == 1)
         }
 
-        @Test func aMeasureRestNormalizationCountsAsRepaired() {
+        @Test func aMeasureRestNormalizationIsNotARepair() {
             let report = PDFImportReportCollector()
             let rest = RhythmElement(
                 chord: Chord(duration: .whole, notes: []),
@@ -113,7 +113,11 @@
             )
             let out = reconcile([rest], report: report)
             #expect(out[0].chord.duration == .measure)
-            #expect(report.snapshot().repairedStaffMeasures == 1)
+            // A rest is not a note: reading a whole-rest bar as a measure rest is the routine case.
+            let r = report.snapshot()
+            #expect(r.staffMeasures == 1)
+            #expect(r.repairedStaffMeasures == 0)
+            #expect(r.unreconciledStaffMeasures == 0)
         }
 
         @Test func anInvalidTimeSignatureInReconcileCountsAsIgnored() {

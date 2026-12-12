@@ -169,7 +169,8 @@ extension PDFImporter {
         // A voice drawn as nothing but one whole-rest glyph is a MEASURE
         // rest, not a literal whole note — resolve it against the bar
         // before any metric arithmetic looks at it.
-        if normalizeMeasureRest(indices: indices, elements: &elements) { return .repaired }
+        // Not counted as a repair: a rest is not a note, and a whole-rest bar is routine.
+        if normalizeMeasureRest(indices: indices, elements: &elements) { return .untouched }
         let currentSum = indices.reduce(Fraction(numerator: 0, denominator: 1)) {
             $0 + elementFraction(elements[$1])
         }
