@@ -155,9 +155,35 @@ enum SMuFLSemantic: Equatable, Hashable {
 
 /// A glyph with its semantic. Stage [3] output — the unit every front-end
 /// produces and the whole decode pipeline consumes.
+///
+/// `tier` records which classification tier decided a VECTOR glyph's semantic, for the import report only; a
+/// detector glyph carries `nil`. It is left out of `==` and `hash(into:)` on purpose: glyphs are compared and
+/// collected into sets, and a field that only the report reads must not change which glyphs are equal.
 struct ClassifiedGlyph: Hashable {
     var geometry: GlyphGeometry
     var semantic: SMuFLSemantic
+    var tier: PDFGlyphTier?
+
+    init(geometry: GlyphGeometry, semantic: SMuFLSemantic, tier: PDFGlyphTier? = nil) {
+        self.geometry = geometry
+        self.semantic = semantic
+        self.tier = tier
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.geometry == rhs.geometry && lhs.semantic == rhs.semantic
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(geometry)
+        hasher.combine(semantic)
+    }
+}
+
+/// The tier of the glyph-classification cascade that decided a vector glyph's semantic. A result of `.unknown`
+/// is `.unclassified` whichever tier ran last.
+enum PDFGlyphTier {
+    case smuflCodepoint, glyphName, outlineShape, unclassified
 }
 
 /// A non-music-glyph text run (lyrics, tempo text, title, …).

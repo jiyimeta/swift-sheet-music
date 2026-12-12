@@ -12,4 +12,21 @@ protocol OMRGlyphDetecting: Sendable {
         pageIndex: Int, analysis: RasterPageAnalysis,
         diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
     ) throws -> [ClassifiedGlyph]
+
+    /// The same glyphs with the score each was accepted at. Only the import report reads the scores.
+    func scoredGlyphs(
+        pageIndex: Int, analysis: RasterPageAnalysis,
+        diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
+    ) throws -> [OMRGlyphDetector.ScoredGlyph]
+}
+
+extension OMRGlyphDetecting {
+    /// A detector with no scores of its own reports every glyph at score 0.
+    func scoredGlyphs(
+        pageIndex: Int, analysis: RasterPageAnalysis,
+        diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
+    ) throws -> [OMRGlyphDetector.ScoredGlyph] {
+        try glyphs(pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics)
+            .map { OMRGlyphDetector.ScoredGlyph(glyph: $0, score: 0) }
+    }
 }

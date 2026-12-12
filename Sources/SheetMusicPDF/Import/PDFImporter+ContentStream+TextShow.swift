@@ -68,7 +68,7 @@ func emitShow(_ bytes: [UInt8], state: TextShowState) {
             advanceTextMatrix(state: state, glyphCount: 1)
             continue
         }
-        let semantic = classifyCode(cid, codepoint: first.value, state: state)
+        let (semantic, tier) = classifyCode(cid, codepoint: first.value, state: state)
         if isMusicGlyph(semantic: semantic, codepoint: first.value, state: state) {
             flushPendingRun(&pending, state: state)
             let origin = currentOrigin(state: state)
@@ -82,6 +82,7 @@ func emitShow(_ bytes: [UInt8], state: TextShowState) {
                     fontSize: state.fontSize,
                 ),
                 semantic: semantic,
+                tier: tier,
             ))
             advanceTextMatrix(state: state, glyphCount: 1)
         } else {
@@ -119,21 +120,21 @@ func emitShow(_ bytes: [UInt8], state: TextShowState) {
 /// the CMap-less simple path does (`emitShowSimpleFont`).
 private func classifyCode(
     _ code: UInt32, codepoint: UInt32, state: State,
-) -> SMuFLSemantic {
+) -> (semantic: SMuFLSemantic, tier: PDFGlyphTier) {
     #if canImport(CoreGraphics)
         let cascaded = state.activeClassifier.map { classifier in
             state.activeFontIsType0
-                ? classifier.classify(
+                ? classifier.classifyTiered(
                     codepoint: codepoint, characterCode: nil,
                     glyphID: CGGlyph(truncatingIfNeeded: code),
                 )
-                : classifier.classify(
+                : classifier.classifyTiered(
                     codepoint: codepoint, characterCode: code,
                     glyphID: classifier.resolveGlyphID(code: code),
                 )
-        } ?? PDFImporter.smuflSemantic(codepoint: codepoint)
+        } ?? unclassifiedOrCodepointTier(PDFImporter.smuflSemantic(codepoint: codepoint))
     #else
-        let cascaded = PDFImporter.smuflSemantic(codepoint: codepoint)
+        let cascaded = unclassifiedOrCodepointTier(PDFImporter.smuflSemantic(codepoint: codepoint))
     #endif
     return optionalRangeFallback(cascaded, codepoint: codepoint, state: state)
 }
@@ -147,14 +148,20 @@ private func classifyCode(
 /// override a tier that answered, and only for a font that carried
 /// standard-SMuFL evidence in its own CMap.
 private func optionalRangeFallback(
-    _ cascaded: SMuFLSemantic, codepoint: UInt32, state: State,
-) -> SMuFLSemantic {
-    guard case .unknown = cascaded,
+    _ result: (semantic: SMuFLSemantic, tier: PDFGlyphTier), codepoint: UInt32, state: State,
+) -> (semantic: SMuFLSemantic, tier: PDFGlyphTier) {
+    guard case .unknown = result.semantic,
           !state.disableSMuFLCodepointTier,
           state.activeCMapHasStandardSMuFLEvidence,
           let aliased = PDFImporter.smuflOptionalRangeSemantic(codepoint: codepoint)
-    else { return cascaded }
-    return aliased
+    else { return result }
+    return (aliased, .smuflCodepoint)
+}
+
+/// The tier of a codepoint-only answer, for a font with no classifier: Tier 1 or nothing.
+private func unclassifiedOrCodepointTier(_ semantic: SMuFLSemantic) -> (semantic: SMuFLSemantic, tier: PDFGlyphTier) {
+    if case .unknown = semantic { return (semantic, .unclassified) }
+    return (semantic, .smuflCodepoint)
 }
 
 /// Route a decoded scalar to the music stream or the text stream.
@@ -243,7 +250,7 @@ private func flushPendingRun(_ run: inout PendingTextRun, state: State) {
         var pending = PendingTextRun()
         for byte in bytes {
             let code = UInt32(byte)
-            let semantic = classifier.classify(
+            let (semantic, tier) = classifier.classifyTiered(
                 codepoint: code, characterCode: code,
                 glyphID: classifier.resolveGlyphID(code: code),
             )
@@ -268,6 +275,7 @@ private func flushPendingRun(_ run: inout PendingTextRun, state: State) {
                     fontSize: state.fontSize,
                 ),
                 semantic: semantic,
+                tier: tier,
             ))
             advanceTextMatrix(state: state, glyphCount: 1)
         }

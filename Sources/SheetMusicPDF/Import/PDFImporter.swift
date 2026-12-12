@@ -47,6 +47,7 @@ public enum PDFImporter {
             throw refuseEmptyContent(options: options)
         }
         let classified = walked.glyphs
+        recordGlyphTiers(options.report, glyphs: classified)
         emitUnknownGlyphDiagnostics(classified, options: options)
         emitUndecodedCodeDiagnostics(walked.undecodedCodes, options: options)
 

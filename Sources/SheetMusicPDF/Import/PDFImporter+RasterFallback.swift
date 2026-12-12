@@ -100,7 +100,7 @@ extension PDFImporter {
                 ))
                 continue
             }
-            let result: (walked: WalkedContent, pageSize: CGSize)
+            let result: (walked: WalkedContent, pageSize: CGSize, detections: Int, scoreSum: Double)
             do {
                 let bitmap = try PDFPageRasterizer.bitmap(page: page, dpi: dpi)
                 result = try RasterFrontEnd.page(
@@ -129,6 +129,7 @@ extension PDFImporter {
             }
             rasterPages.insert(index)
             recordPageReading(options.report, page: index, .rasterMusic)
+            recordRasterDetections(options.report, count: result.detections, scoreSum: result.scoreSum)
             walked.paths.removeAll { $0.pageIndex == index }
             walked.curves.removeAll { $0.pageIndex == index }
             walked.glyphs += result.walked.glyphs

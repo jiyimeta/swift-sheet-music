@@ -13,13 +13,13 @@ enum RasterFrontEnd {
     static func page(
         bitmap: GrayBitmap, pageIndex: Int, detector: any OMRGlyphDetecting,
         diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
-    ) throws -> (walked: WalkedContent, pageSize: CGSize) {
+    ) throws -> (walked: WalkedContent, pageSize: CGSize, detections: Int, scoreSum: Double) {
         // keepDeskewed: the detector consumes the deskewed grayscale. It is
         // opt-in because a page is ~18MB and holding one per page multiplies a
         // sweep's peak RSS by the page count — so the analysis dies here, with
         // this function's frame.
         let analysis = RasterPage.analyze(bitmap, pageIndex: pageIndex, keepDeskewed: true)
-        return try assembled(
+        return try assembledScored(
             analysis: analysis, pageIndex: pageIndex, detector: detector,
             diagnostics: diagnostics,
         )
@@ -52,6 +52,17 @@ enum RasterFrontEnd {
         analysis: RasterPageAnalysis, pageIndex: Int, detector: any OMRGlyphDetecting,
         diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
     ) throws -> (walked: WalkedContent, pageSize: CGSize) {
+        let result = try assembledScored(
+            analysis: analysis, pageIndex: pageIndex, detector: detector, diagnostics: diagnostics,
+        )
+        return (result.walked, result.pageSize)
+    }
+
+    /// `assembled`, also returning how many detections were accepted and the sum of their scores.
+    static func assembledScored(
+        analysis: RasterPageAnalysis, pageIndex: Int, detector: any OMRGlyphDetecting,
+        diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
+    ) throws -> (walked: WalkedContent, pageSize: CGSize, detections: Int, scoreSum: Double) {
         guard analysis.deskewed != nil else {
             throw SheetMusicError.malformedScore(ScoreFault(
                 code: "omr.rasterFrontEnd.missingDeskewed",
@@ -61,12 +72,13 @@ enum RasterFrontEnd {
                     + "silently returns no glyphs with no diagnostic",
             ))
         }
-        let glyphs = try detector.glyphs(
+        let scored = try detector.scoredGlyphs(
             pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics,
         )
+        let glyphs = scored.map(\.glyph)
         // texts and curves stay empty: no OCR, no curve detector. A raster page
         // therefore carries no title, lyrics, tempo text or ties.
         let walked = WalkedContent(glyphs: glyphs, texts: [], paths: analysis.paths, curves: [])
-        return (walked, analysis.pageSizePt)
+        return (walked, analysis.pageSizePt, scored.count, scored.reduce(0) { $0 + $1.score })
     }
 }

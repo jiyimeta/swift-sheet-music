@@ -82,7 +82,7 @@ final class GlyphClassifier {
         var glyphID: CGGlyph?
     }
 
-    private var cache: [CacheKey: SMuFLSemantic] = [:]
+    private var cache: [CacheKey: (semantic: SMuFLSemantic, tier: PDFGlyphTier)] = [:]
     /// Character code → resolved glyph ID, including the negative answer —
     /// see `resolveGlyphID`, which walks several cmap strategies per miss.
     var glyphIDCache: [UInt32: CGGlyph?] = [:]
@@ -200,6 +200,13 @@ final class GlyphClassifier {
     func classify(
         codepoint: UInt32, characterCode: UInt32?, glyphID: CGGlyph?,
     ) -> SMuFLSemantic {
+        classifyTiered(codepoint: codepoint, characterCode: characterCode, glyphID: glyphID).semantic
+    }
+
+    /// `classify`, also reporting which tier decided (`.unclassified` for an `.unknown` result).
+    func classifyTiered(
+        codepoint: UInt32, characterCode: UInt32?, glyphID: CGGlyph?,
+    ) -> (semantic: SMuFLSemantic, tier: PDFGlyphTier) {
         let key = CacheKey(
             codepoint: codepoint, characterCode: characterCode, glyphID: glyphID,
         )
@@ -213,11 +220,11 @@ final class GlyphClassifier {
 
     private func uncachedClassify(
         codepoint: UInt32, characterCode: UInt32?, glyphID: CGGlyph?,
-    ) -> SMuFLSemantic {
+    ) -> (semantic: SMuFLSemantic, tier: PDFGlyphTier) {
         // Tier 1 — SMuFL PUA codepoint.
         if !disableSMuFLTier {
             let tier1 = PDFImporter.smuflSemantic(codepoint: codepoint)
-            if case .unknown = tier1 {} else { return tier1 }
+            if case .unknown = tier1 {} else { return (tier1, .smuflCodepoint) }
         }
 
         // Tier 2 — glyph name.
@@ -226,7 +233,7 @@ final class GlyphClassifier {
                glyphName: name, allowingTextAmbiguousNames: acceptsTextAmbiguousNames,
            )
         {
-            return tier2
+            return (tier2, .glyphName)
         }
 
         // Tier 4 — outline shape match. Off by default, and further gated
@@ -235,9 +242,9 @@ final class GlyphClassifier {
         if effectiveShapeMatching,
            let semantic = classifyByShape(codepoint: codepoint, glyphID: glyphID)
         {
-            return semantic
+            return (semantic, .outlineShape)
         }
-        return .unknown(codepoint)
+        return (.unknown(codepoint), .unclassified)
     }
 
     private func classifyByShape(

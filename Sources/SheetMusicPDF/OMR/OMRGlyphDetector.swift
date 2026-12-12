@@ -41,6 +41,13 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
         pageIndex: Int, analysis: RasterPageAnalysis,
         diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
     ) throws -> [ClassifiedGlyph] {
+        try scoredGlyphs(pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics).map(\.glyph)
+    }
+
+    func scoredGlyphs(
+        pageIndex: Int, analysis: RasterPageAnalysis,
+        diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
+    ) throws -> [ScoredGlyph] {
         // A page with no staff yields no glyphs, exactly as it yields no
         // paths — there is no staff space to normalize against.
         guard analysis.staffSpacingPx > 0, let deskewed = analysis.deskewed else {
@@ -81,7 +88,7 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
             scored, detections: detections,
             isClef: detections.map { manifest.classes[$0.classIndex].hasPrefix("clef") },
             radiusPx: manifest.nmsRadiusSp * manifest.staffSpacePx,
-        ).map(\.glyph)
+        )
     }
 
     /// A position holds one clef. The decode's NMS is per class, so a clef

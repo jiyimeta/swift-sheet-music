@@ -53,6 +53,32 @@ extension PDFImporter {
 }
 
 extension PDFImporter {
+    /// Records which classification tier decided each vector glyph `buildScore` received. A glyph with no tier
+    /// (a detector glyph) is not counted; text glyphs are not in `glyphs` at all.
+    static func recordGlyphTiers(_ report: PDFImportReportCollector?, glyphs: [ClassifiedGlyph]) {
+        guard let report else { return }
+        var counts = PDFGlyphTierCounts()
+        for case let tier? in glyphs.map(\.tier) {
+            switch tier {
+            case .smuflCodepoint: counts.smuflCodepoint += 1
+            case .glyphName: counts.glyphName += 1
+            case .outlineShape: counts.outlineShape += 1
+            case .unclassified: counts.unclassified += 1
+            }
+        }
+        report.update { $0.glyphTiers = counts }
+    }
+
+    /// Records the accepted detections of a raster page the fallback kept.
+    static func recordRasterDetections(_ report: PDFImportReportCollector?, count: Int, scoreSum: Double) {
+        report?.update {
+            $0.rasterDetections += count
+            $0.rasterDetectionScoreSum += scoreSum
+        }
+    }
+}
+
+extension PDFImporter {
     /// Records one `scoreStateEvents` pass: a staff that carried music counts, and counts as clefless when no clef
     /// was read for it. The same condition as the clef warning, so the two never disagree.
     static func recordStaff(_ report: PDFImportReportCollector?, sawContent: Bool, sawClef: Bool) {
