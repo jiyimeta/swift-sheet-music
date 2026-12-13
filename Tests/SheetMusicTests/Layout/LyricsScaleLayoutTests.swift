@@ -320,10 +320,10 @@ struct LyricsScaleLayoutTests {
     /// rows) the pad under the staff is the measured one, read at the last row's center (`staffBottomPads`), so the
     /// half of a scaled syllable that hangs below its center eats into the 2 sp the staff below keeps above itself.
     /// At 200 % that still leaves a gap; this test is what notices if it stops doing so.
-    @Test(arguments: [1.0, 2.0] as [CGFloat], [3, 4])
-    func versesClearStaffBelow(scale: CGFloat, verses: Int) throws {
-        #expect(try Self.staffClearance(scale, verses: verses) > 0)
-        #expect(try Self.systemClearance(scale, verses: verses) > 0)
+    @Test(arguments: [1.0, 2.0] as [Double], [3, 4])
+    func versesClearStaffBelow(scale: Double, verses: Int) throws {
+        #expect(try Self.staffClearance(CGFloat(scale), verses: verses) > 0)
+        #expect(try Self.systemClearance(CGFloat(scale), verses: verses) > 0)
     }
 
     private static func lyricLineY(_ document: LayoutDocument, measureIndex: Int, verse: Int) -> CGFloat? {
@@ -371,14 +371,14 @@ struct LyricsScaleLayoutTests {
     /// A host that does not clamp can send a scale that is not finite and positive. The engine reads it as `1`, and
     /// reads it so in its cache keys too: a NaN left in the system key never equals itself, so every system would
     /// miss the cache on every layout.
-    @Test(arguments: [.nan, .infinity, 0, -1] as [CGFloat])
-    func invalidScaleReadsAsUnitAndKeepsTheCache(scale: CGFloat) {
+    @Test(arguments: [.nan, .infinity, 0, -1] as [Double])
+    func invalidScaleReadsAsUnitAndKeepsTheCache(scale: Double) {
         let score = Self.mainScore()
-        #expect(Self.layout(score, scale: scale) == Self.layout(score))
+        #expect(Self.layout(score, scale: CGFloat(scale)) == Self.layout(score))
         let cache = LayoutCache()
-        _ = Self.layout(score, scale: scale, cache: cache)
+        _ = Self.layout(score, scale: CGFloat(scale), cache: cache)
         let hits = cache.systemHits
-        _ = Self.layout(score, scale: scale, cache: cache)
+        _ = Self.layout(score, scale: CGFloat(scale), cache: cache)
         #expect(cache.systemHits > hits)
     }
 }
