@@ -46,6 +46,24 @@ extension PDFImporter {
         return options.omrRenderDPI
     }
 
+    /// A4's long edge in points, the paper size `omrRenderDPI` is tuned for.
+    static let referenceLongEdgePt: Double = 842
+
+    /// The resolution one page is rasterized at: `base`, unless the page is larger than A4, in which case its long edge
+    /// gets the pixels an A4 page's would at `base` and no more.
+    ///
+    /// An image turned into a PDF often gets a page as large in points as the image is in pixels (`sips`,
+    /// `PDFPage(image:)` and many "image to PDF" tools do this), so a 1696 × 2400 px scan of an A4 page arrives as a
+    /// 1696 × 2400 pt page. At `base` it would render at 7067 × 10000 px: the image upscaled four times, which adds no
+    /// ink and costs time quadratically, and its staff spacing past the 40 px the staff estimator accepts as a
+    /// within-staff gap, so the page read as no staff at all. Real paper larger than A4 loses resolution in proportion,
+    /// which leaves its staff spacing near A4's at `base`.
+    static func rasterDPI(base: Double, pageSize: CGSize) -> Double {
+        let longEdge = Double(max(pageSize.width, pageSize.height))
+        guard longEdge > referenceLongEdgePt else { return base }
+        return base * referenceLongEdgePt / longEdge
+    }
+
     /// Reads every page the vector walker found no music on.
     ///
     /// "No music" means no classified glyph, NOT no content. A page whose
@@ -102,7 +120,8 @@ extension PDFImporter {
             }
             let result: (walked: WalkedContent, pageSize: CGSize, detections: Int, scoreSum: Double)
             do {
-                let bitmap = try PDFPageRasterizer.bitmap(page: page, dpi: dpi)
+                let pageDPI = rasterDPI(base: dpi, pageSize: page.getBoxRect(.mediaBox).size)
+                let bitmap = try PDFPageRasterizer.bitmap(page: page, dpi: pageDPI)
                 result = try RasterFrontEnd.page(
                     bitmap: bitmap, pageIndex: index, detector: detector,
                     diagnostics: options.diagnostics,

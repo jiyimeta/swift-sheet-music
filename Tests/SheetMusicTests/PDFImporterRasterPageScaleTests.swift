@@ -1,0 +1,103 @@
+#if SHEET_MUSIC_HAS_APPLE_PLATFORM_TEST_SUPPORT
+    import CoreGraphics
+    import Foundation
+    @testable import SheetMusicCore
+    @testable import SheetMusicPDF
+    import Testing
+
+    /// A page's raster resolution follows its size, not only `omrRenderDPI`.
+    ///
+    /// An image turned into a PDF often gets a page as large in points as the image is in pixels — `sips`,
+    /// `PDFPage(image:)` and many "image to PDF" tools all do it — so a 1696 × 2400 px scan of an A4 page arrives as a
+    /// 1696 × 2400 pt page. Rendered at 300 dpi that is 7067 × 10000 px: the scan upscaled four times, its staff
+    /// spacing past the 40 px the staff estimator accepts as a within-staff gap, and the page read as "no staff" after
+    /// a minute's work.
+    struct PDFImporterRasterPageScaleTests {
+        @Test func aPageNoLargerThanA4RendersAtTheConfiguredDPI() {
+            var options = PDFImportOptions()
+            options.omrRenderDPI = 300
+            let base = PDFImporter.renderDPI(for: options)
+            #expect(PDFImporter.rasterDPI(base: base, pageSize: CGSize(width: 595, height: 842)) == 300)
+            #expect(PDFImporter.rasterDPI(base: base, pageSize: CGSize(width: 612, height: 792)) == 300)
+            #expect(PDFImporter.rasterDPI(base: base, pageSize: CGSize(width: 300, height: 200)) == 300)
+            options.omrRenderDPI = 400
+            let higher = PDFImporter.renderDPI(for: options)
+            #expect(PDFImporter.rasterDPI(base: higher, pageSize: CGSize(width: 595, height: 842)) == 400)
+        }
+
+        @Test func aLargerPageGetsNoMorePixelsThanAnA4PageWould() {
+            let tall = PDFImporter.rasterDPI(base: 300, pageSize: CGSize(width: 1696, height: 2400))
+            #expect(abs(tall - 300 * 842 / 2400) < 0.001)
+            let wide = PDFImporter.rasterDPI(base: 300, pageSize: CGSize(width: 2400, height: 1696))
+            #expect(wide == tall, "the long edge decides, whichever way the page is turned")
+            let longEdgePx = 2400 * tall / 72
+            #expect(abs(longEdgePx - 842 * 300 / 72) < 0.5)
+        }
+
+        /// The import itself: an image-only page twice A4's size in points, its staves 28 pt apart. At the configured
+        /// 150 dpi they would render 58 px apart and read as no staff; at the page's own resolution they are 29 px
+        /// apart.
+        @Test func anImageSizedPageIsReadAsStaves() throws {
+            let pageSize = CGSize(width: 1190, height: 1684)
+            let data = try Self.imageOnlyPDF(pageSize: pageSize, staffSpacingPt: 28)
+            let document = try PDFImporter.openDocument(data)
+            let walk = try PDFImporter.walkDocument(document)
+            var content = walk.content
+            var pageSizes = walk.pageSizes
+            var options = PDFImportOptions()
+            options.omrRenderDPI = 150
+            let rasterPages = PDFImporter.applyRasterFallback(
+                to: &content, pageSizes: &pageSizes,
+                document: document, detector: PDFImporterRasterFallbackTests.Tripwire(), options: options,
+            )
+
+            #expect(rasterPages == [0], "the page's staves must be found")
+            let size = try #require(pageSizes[0])
+            #expect(
+                abs(size.width - pageSize.width) < 1 && abs(size.height - pageSize.height) < 1,
+                "the raster frame must map back to the page's own points",
+            )
+        }
+
+        // MARK: - Fixture
+
+        /// One image-only page of `pageSize` points, drawn from a bitmap one pixel per point: two five-line staves
+        /// `staffSpacingPt` apart, far enough from each other that the estimator cannot read them as one ten-line
+        /// staff.
+        static func imageOnlyPDF(pageSize: CGSize, staffSpacingPt: Int) throws -> Data {
+            let widthPx = Int(pageSize.width), heightPx = Int(pageSize.height)
+            var bitmap = RasterTestBitmaps.blank(widthPx: widthPx, heightPx: heightPx, dpi: 72)
+            for band in 0 ..< 2 {
+                for line in 0 ..< 5 {
+                    RasterTestBitmaps.hLine(
+                        &bitmap, y: 300 + band * 600 + line * staffSpacingPt,
+                        x0: widthPx / 20, x1: widthPx - widthPx / 20, thickness: 2,
+                    )
+                }
+            }
+            guard let provider = CGDataProvider(data: Data(bitmap.pixels) as CFData),
+                  let image = CGImage(
+                      width: widthPx, height: heightPx, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: widthPx,
+                      space: CGColorSpaceCreateDeviceGray(),
+                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent,
+                  )
+            else {
+                throw PDFImporterRasterFallbackTests.FixtureError.cannotBuildImage
+            }
+            let data = NSMutableData()
+            var box = CGRect(origin: .zero, size: pageSize)
+            guard let consumer = CGDataConsumer(data: data),
+                  let context = CGContext(consumer: consumer, mediaBox: &box, nil)
+            else {
+                throw PDFImporterRasterFallbackTests.FixtureError.cannotBuildPDF
+            }
+            context.beginPDFPage(nil)
+            context.interpolationQuality = .none
+            context.draw(image, in: box)
+            context.endPDFPage()
+            context.closePDF()
+            return data as Data
+        }
+    }
+#endif
