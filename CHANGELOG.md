@@ -7,20 +7,29 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.54.0] - 2026-12-14
+
 ### Added
 
 - **`ScoreViewOptions.lyricsScale` / `LayoutOptionsWire.lyricsScale` / `ScorePageOptions.lyricsScale`: lyrics engraved
   larger, with the score laid out again around them.** The engine accepts any finite, positive multiplier (1.0, the
   default, is the engine's own size); a value that is not finite or not positive reads as 1, in the layout cache's keys
   as everywhere else. folino's hosts clamp it to 1.0–2.0, the range the layout was checked at. The wasm bridge's
-  `LayoutOptions` init takes `lyricsScale` with a default of 1, so existing Swift callers compile unchanged. It scales the lyric font, the syllable widths and
-  spacing, the pitch between verses, the space the lyrics take below the staff, and the hyphen and melisma geometry
-  (dash length and padding, the melisma rule's start gap and minimum length). It does not scale instrument names, the
-  distance from the staff to the first lyric line, or `maxDashDistance`. The hyphen and melisma line thickness grows by
+  `LayoutOptions` init takes `lyricsScale` with a default of 1, so existing Swift callers compile unchanged. It scales
+  the lyric font, the syllable widths and spacing, the pitch between verses, the space the lyrics take below the staff,
+  and the hyphen and melisma geometry (dash length and padding, the melisma rule's start gap and minimum length). It does
+  not scale instrument names, the distance from the staff to the first lyric line, or `maxDashDistance`. The hyphen and melisma line thickness grows by
   the square root of the scale (lines x sqrt(scale)). At 1.0 the output is byte-identical to before. Decisions: the
   0.25 sp gap between lyric rows is not scaled; and at a scale other than 1 the melisma continuation rule (drawn from a
   previous measure, minimum length 0.5 sp) and `emitMelismaLine` (minimum length 0.5 sp x scale) can disagree on a very
   short melisma, one drawing a rule where the other does not.
+- **`WindowsPlaybackEngine.prepare(_:)` (`SheetMusicAudioWindows`): a prepare from a score derived elsewhere, with its
+  slow half off the control thread.** It takes a `PreparedPlayback`, starts the output and installs on the calling thread
+  (`nonisolated(nonsending)`), and builds the sequences and the synths — each SoundFont read whole, ~200 MB for a
+  General MIDI font on Windows — on a thread of its own rather than the cooperative pool. A later prepare, an in-place swap, a
+  SoundFont reload, a teardown or a cancel while it builds makes it install nothing and throw `CancellationError`. In
+  folino on Windows it took the main thread's hold when a score opens from 159–679 ms to 59–127 ms in a release build.
+  `prepare(score:)` and `replaceScore(with:)` behave as before.
 
 ## [4.53.0] - 2026-12-13
 
