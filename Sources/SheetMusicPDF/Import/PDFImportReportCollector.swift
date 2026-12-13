@@ -4,6 +4,10 @@ import SheetMusicCore
 /// Receives a ``PDFImportReport`` while a PDF is imported. Set it as `PDFImportOptions.report`, parse, then
 /// read ``snapshot()``. The importer only writes to it, never reads it back, so the parsed `Score` is the same
 /// with or without one. The report is filled in even when the parse throws.
+///
+/// A collector belongs to ONE parse: the page readings and the glyph tiers are overwritten by each parse while the
+/// counters accumulate, so reusing one gives the last parse's pages next to the sum of every parse's counts. Create a
+/// fresh collector per parse.
 public final class PDFImportReportCollector: @unchecked Sendable {
     private let lock = NSLock()
     private var report = PDFImportReport()
