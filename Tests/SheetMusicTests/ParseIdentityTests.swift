@@ -24,10 +24,12 @@ struct ParseIdentityTests {
         score.parts.flatMap { part in part.staves.indices.map { part.staves.eid(at: $0) } }
     }
 
-    private func nonColumnIDs(_ score: Score) -> [EID] {
-        let columns = Set(score.systemMeasures.indices.map { score.systemMeasures.eid(at: $0) })
-        return EditingIdentityInvariants.identifiers(in: score).filter { !columns.contains($0) }
-    }
+    #if DEBUG
+        private func nonColumnIDs(_ score: Score) -> [EID] {
+            let columns = Set(score.systemMeasures.indices.map { score.systemMeasures.eid(at: $0) })
+            return EditingIdentityInvariants.identifiers(in: score).filter { !columns.contains($0) }
+        }
+    #endif
 
     @Test func derivedActorIsStableForTheSameBytes() {
         let data = bytes()
@@ -65,7 +67,10 @@ struct ParseIdentityTests {
         let data = bytes()
         let first = try ParseIdentity.load(.derivedFromSource, source: data) { try MSCXParser.parse(data) }
         let second = try ParseIdentity.load(.derivedFromSource, source: data) { try MSCXParser.parse(data) }
-        #expect(EditingIdentityInvariants.identifiers(in: first) == EditingIdentityInvariants.identifiers(in: second))
+        #if DEBUG
+            let firstIDs = EditingIdentityInvariants.identifiers(in: first)
+            #expect(firstIDs == EditingIdentityInvariants.identifiers(in: second))
+        #endif
         #expect(staffIDs(first).allSatisfy { $0.first == ParseIdentity.derivedActor(source: data) })
     }
 
@@ -77,20 +82,22 @@ struct ParseIdentityTests {
         #expect(staffIDs(first) != staffIDs(second))
     }
 
-    /// Two minting sites in one load (a parser's post-pass and the loader's, or a container's fallback parse) share
-    /// one allocator, so the second continues the counter instead of restarting it.
-    @Test func oneLoadAdvancesOneAllocator() throws {
-        let data = bytes()
-        func parseTwice() throws -> (Score, Score) {
-            try ParseIdentity.load(.derivedFromSource, source: data) {
-                try (MSCXParser.parse(data), MSCXParser.parse(data))
+    #if DEBUG
+        /// Two minting sites in one load (a parser's post-pass and the loader's, or a container's fallback parse)
+        /// share one allocator, so the second continues the counter instead of restarting it.
+        @Test func oneLoadAdvancesOneAllocator() throws {
+            let data = bytes()
+            func parseTwice() throws -> (Score, Score) {
+                try ParseIdentity.load(.derivedFromSource, source: data) {
+                    try (MSCXParser.parse(data), MSCXParser.parse(data))
+                }
             }
+            let (first, second) = try parseTwice()
+            let union = nonColumnIDs(first) + nonColumnIDs(second)
+            #expect(Set(union).count == union.count)
+            let (again, againSecond) = try parseTwice()
+            #expect(nonColumnIDs(again) == nonColumnIDs(first))
+            #expect(nonColumnIDs(againSecond) == nonColumnIDs(second))
         }
-        let (first, second) = try parseTwice()
-        let union = nonColumnIDs(first) + nonColumnIDs(second)
-        #expect(Set(union).count == union.count)
-        let (again, againSecond) = try parseTwice()
-        #expect(nonColumnIDs(again) == nonColumnIDs(first))
-        #expect(nonColumnIDs(againSecond) == nonColumnIDs(second))
-    }
+    #endif
 }
