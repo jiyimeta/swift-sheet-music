@@ -13,6 +13,9 @@ public struct StaffMetrics: Sendable, Equatable {
     public let sp: CGFloat
     /// Host-selected engraving distances used by spacing calculations.
     public let spacing: EngravingSpacing
+    /// Multiplier on every lyric size, from `ScoreViewOptions.lyricsScale` (sanitized by
+    /// `LayoutEngine.layoutMetrics(for:)`). Not an init parameter: reconstruction sites that rebuild metrics keep `1`.
+    public var lyricsScale: CGFloat = 1
 
     /// Creates point-based metrics for a staff and its engraving spacing.
     ///

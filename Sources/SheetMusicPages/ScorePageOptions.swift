@@ -84,6 +84,9 @@ public struct ScorePageOptions: Sendable, Equatable {
     /// Whether sung text is engraved at all. Hiding it removes the whole row (hyphens and melisma lines included) and
     /// makes the layout shorter; `showsInvisibleElements` does not bring it back.
     public var showsLyrics: Bool
+    /// Multiplier on every lyric size (`ScoreViewOptions.lyricsScale`); `1` is the engine's own size. The wire carries
+    /// it only when it differs from `1`.
+    public var lyricsScale: Double
     /// How authored `<LayoutBreak>` markup is consumed; `nil` is the engine's default (`.honor`).
     public var breakPolicy: LayoutBreakPolicy?
     /// The fewest consecutive rest measures that collapse, when `collapsesMultiMeasureRests` is on; below 2 reads as 2.
@@ -121,6 +124,7 @@ public struct ScorePageOptions: Sendable, Equatable {
         clefOverrides: [StaffAddress: String] = [:],
         transposeSemitones: Int = 0,
         showsLyrics: Bool = true,
+        lyricsScale: Double = 1,
         breakPolicy: LayoutBreakPolicy? = nil,
         multiMeasureRestMinimum: Int = 2,
         measureNumbers: MeasureNumberPolicy = .systemStart,
@@ -142,6 +146,7 @@ public struct ScorePageOptions: Sendable, Equatable {
         self.clefOverrides = clefOverrides
         self.transposeSemitones = transposeSemitones
         self.showsLyrics = showsLyrics
+        self.lyricsScale = lyricsScale
         self.breakPolicy = breakPolicy
         self.multiMeasureRestMinimum = multiMeasureRestMinimum
         self.measureNumbers = measureNumbers
@@ -243,6 +248,7 @@ extension ScorePageOptions {
                     measureIndex: Int32(clamping: revealed.measureIndex),
                 )
             },
+            lyricsScale: lyricsScale == 1 ? nil : lyricsScale,
         )
     }
 

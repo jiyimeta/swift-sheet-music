@@ -357,10 +357,7 @@ extension LayoutEngine {
     public static func naturalContentWidth(
         score: Score, options: ScoreViewOptions, cache: LayoutCache?,
     ) -> CGFloat {
-        let metrics = StaffMetrics(
-            staffSize: options.staffSize,
-            spacing: options.spacing,
-        )
+        let metrics = layoutMetrics(for: options)
         let partLabelWidth: CGFloat = 80
         let staves = score.allStaves.map(\.staff)
         guard let firstStaff = staves.first else {

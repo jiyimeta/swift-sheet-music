@@ -24,6 +24,15 @@ import SheetMusicCore
 /// - `LayoutEngine+YBounds.swift`     — element-Y skyline helpers.
 /// - `LayoutEngine+Translate.swift`   — element-tree vertical translate.
 public enum LayoutEngine {
+    /// The metrics every layout pass of `options` reads: its staff size and spacing, and its `lyricsScale` where that
+    /// is finite and positive (anything else reads as `1`).
+    static func layoutMetrics(for options: ScoreViewOptions) -> StaffMetrics {
+        var metrics = StaffMetrics(staffSize: options.staffSize, spacing: options.spacing)
+        let scale = options.lyricsScale
+        metrics.lyricsScale = scale.isFinite && scale > 0 ? scale : 1
+        return metrics
+    }
+
     /// Lay out `score` into a `LayoutDocument`. Equivalent to the
     /// cache-aware overload with `cache: nil` — every per-measure
     /// computation runs from scratch.
@@ -66,10 +75,7 @@ public enum LayoutEngine {
         // same engraved set MuseScore would draw. USER accidentals and
         // any note whose spelling can't be derived are left untouched.
         let score = score.suppressingRedundantAccidentals()
-        let metrics = StaffMetrics(
-            staffSize: options.staffSize,
-            spacing: options.spacing,
-        )
+        let metrics = layoutMetrics(for: options)
         let margins = options.spacing.margins
         let melismas = computeMelismaContinuations(
             score: score, division: score.division,

@@ -177,6 +177,24 @@
             #expect(wide.document.size.height > derived.document.size.height)
         }
 
+        /// The lyric size multiplier rides the wire (`nil` is `1`) and reaches the metrics the whole layout reads; a
+        /// value that is not finite or not positive reads as `1`.
+        @Test
+        func lyricsScaleMapsAndSanitizes() {
+            func scale(_ value: Double?) -> CGFloat {
+                var wire = LayoutOptionsWire.verticalDefault
+                wire.lyricsScale = value
+                return LayoutBridge.computeWithDocument(
+                    score: Self.eightBarScore(), pageWidthMM: 210, pageHeightMM: 297, options: wire,
+                ).document.metrics.lyricsScale
+            }
+            #expect(scale(1.5) == 1.5)
+            #expect(scale(nil) == 1)
+            for invalid in [0, -1, Double.nan, Double.infinity] {
+                #expect(scale(invalid) == 1)
+            }
+        }
+
         // MARK: - Fixtures
 
         /// Eight one-bar measures, enough to wrap into more than one system at A4 width so the

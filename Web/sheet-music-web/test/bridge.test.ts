@@ -126,6 +126,7 @@ const defaultLayoutOptions = {
   collapseMultiMeasureRests: false,
   showsInvisibleElements: false,
   showsLyrics: true,
+  lyricsScale: 1,
   transposeSemitones: 0,
   hiddenStaves: [],
   clefOverrides: [],
@@ -496,6 +497,7 @@ describe("wasm bridge parity with the Apple build", () => {
     expect(declarationText).toContain(
       "measureFrame(handle: number, measureIndex: number): number[]",
     );
+    expect(declarationText).toMatch(/lyricsScale: number/);
     expect(declarationText).toContain(
       "computeLayout(handle: number, pageWidthMM: number, pageHeightMM: number, options: LayoutOptions): Uint8Array",
     );

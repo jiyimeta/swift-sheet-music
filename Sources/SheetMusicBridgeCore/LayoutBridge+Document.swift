@@ -331,6 +331,7 @@ extension LayoutBridge {
         if optionsWire.graceNoteMag > 0 { options.graceNoteMag = CGFloat(optionsWire.graceNoteMag) }
         if optionsWire.smallNoteMag > 0 { options.smallNoteMag = CGFloat(optionsWire.smallNoteMag) }
         options.revealedStaff = optionsWire.revealedStaffValue
+        options.lyricsScale = CGFloat(optionsWire.lyricsScale ?? 1)
         return options
     }
 }

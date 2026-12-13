@@ -379,6 +379,7 @@ extension LayoutEngine {
                     scoreWideLaneAnchors: laneAnchors,
                     showsInvisibleElements: context.options.showsInvisibleElements,
                     lyricsVisible: context.options.lyricsVisible,
+                    lyricsScale: metrics.lyricsScale,
                     measureDuration: measDuration,
                     textPlacementStyle: context.score.style.textPlacement,
                     chordSymbolCase: context.score.style.chordSymbolCase,

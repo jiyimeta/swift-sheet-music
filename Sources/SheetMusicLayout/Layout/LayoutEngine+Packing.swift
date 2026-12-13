@@ -560,6 +560,7 @@ extension LayoutEngine {
         let division: Int
         let spacing: EngravingSpacing
         let graceNoteMag: CGFloat
+        let lyricsScale: CGFloat
         let chordSymbolCase: ChordSymbolCaseStyle
         let measureDuration: Fraction
         let followingClefs: [FollowingClef?]
@@ -576,6 +577,7 @@ extension LayoutEngine {
             self.division = division
             spacing = options.spacing
             graceNoteMag = options.graceNoteMag
+            lyricsScale = metrics.lyricsScale
             self.chordSymbolCase = chordSymbolCase
             self.measureDuration = measureDuration
             followingClefs = LayoutEngine.followingClefs(after: measureIdx, staves: staves, plan: nil)
@@ -611,6 +613,7 @@ extension LayoutEngine {
             sp: inputs.sp,
             division: inputs.division, spacing: inputs.spacing,
             graceNoteMag: inputs.graceNoteMag,
+            lyricsScale: inputs.lyricsScale,
             chordSymbolCase: inputs.chordSymbolCase,
             measureDuration: inputs.measureDuration,
             followingClefs: inputs.followingClefs,

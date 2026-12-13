@@ -114,6 +114,7 @@ let wasmProgram = computeLayout(
         collapseMultiMeasureRests: false,
         showsInvisibleElements: false,
         showsLyrics: true,
+        lyricsScale: 1,
         transposeSemitones: 0,
         hiddenStaves: [],
         clefOverrides: [],
