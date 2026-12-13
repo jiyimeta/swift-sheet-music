@@ -54,6 +54,36 @@
             #expect(abs((broken ?? 0) - 8) <= 1)
         }
 
+        /// A close-up — a phone photo filling the frame with two staves, or a large-print part — puts the staff lines
+        /// far more than 40 px apart. That is still a staff: the spacing is the gap the lines repeat at, however wide.
+        @Test func aWideStaffSpacingIsStillMeasured() {
+            var bmp = RasterTestBitmaps.blank(widthPx: 1600, heightPx: 1200, dpi: 300)
+            for staff in 0 ..< 2 {
+                for line in 0 ..< 5 {
+                    RasterTestBitmaps.hLine(
+                        &bmp, y: 100 + staff * 560 + line * 60, x0: 80, x1: 1520, thickness: 3,
+                    )
+                }
+            }
+            let spacing = RasterPage.estimateStaffSpacingPx(RasterPage.binarize(bmp))
+            #expect(abs((spacing ?? 0) - 60) <= 1)
+        }
+
+        /// The gaps between staves are the other gaps a page has. On a tight page some of them are short, and more
+        /// staves than lines-per-staff would let them outvote nothing — the within-staff gap is still the most common.
+        @Test func shortGapsBetweenStavesDoNotPullTheSpacing() {
+            var bmp = RasterTestBitmaps.blank(widthPx: 1600, heightPx: 1400, dpi: 300)
+            for staff in 0 ..< 8 {
+                for line in 0 ..< 5 {
+                    RasterTestBitmaps.hLine(
+                        &bmp, y: 40 + staff * 70 + line * 10, x0: 80, x1: 1520, thickness: 1,
+                    )
+                }
+            }
+            let spacing = RasterPage.estimateStaffSpacingPx(RasterPage.binarize(bmp))
+            #expect(abs((spacing ?? 0) - 10) <= 1)
+        }
+
         @Test func aBlankPageHasNoStaffSpacing() {
             let blank = RasterTestBitmaps.blank(widthPx: 200, heightPx: 200, dpi: 300)
             #expect(RasterPage.estimateStaffSpacingPx(RasterPage.binarize(blank)) == nil)

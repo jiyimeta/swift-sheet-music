@@ -210,15 +210,31 @@ extension RasterPage {
         var gaps: [Double] = []
         for i in 1 ..< centers.count {
             let gap = centers[i] - centers[i - 1]
-            // Between-staff gaps are far larger than within-staff ones.
-            // 40px is above every within-staff spacing measured on this
-            // dataset (max 33.3px, at 400dpi) and below any gap between
-            // two staves.
-            if gap > 1, gap < 40 { gaps.append(gap) }
+            if gap > 1 { gaps.append(gap) }
         }
-        guard !gaps.isEmpty else { return nil }
-        gaps.sort()
-        return gaps[gaps.count / 2]
+        return withinStaffGap(gaps.sorted())
+    }
+
+    /// The gap the staff lines repeat at: the largest cluster of near-equal gaps, its median.
+    ///
+    /// A staff gives four equal gaps and each staff-to-staff step gives one gap of its own, so the within-staff gap is
+    /// the most common one whatever its size. This used to be the median of the gaps under a fixed 40 px, which held
+    /// on the dataset that set it (within-staff gaps up to 33 px at 400 dpi) and read a close-up photo or a large-print
+    /// page — lines 60 px apart — as no staff at all. Ties go to the narrower gap, the within-staff side. Near-equal is
+    /// within 15% or 1.5 px, whichever is wider, so a 6 px spacing measured as 5, 6 and 7 stays one cluster.
+    static func withinStaffGap(_ sortedGaps: [Double]) -> Double? {
+        guard !sortedGaps.isEmpty else { return nil }
+        var best: ArraySlice<Double> = sortedGaps[0 ..< 1]
+        var start = 0
+        for end in sortedGaps.indices {
+            while sortedGaps[end] - sortedGaps[start] > max(1.5, 0.15 * sortedGaps[start]), start < end {
+                start += 1
+            }
+            if end - start + 1 > best.count {
+                best = sortedGaps[start ... end]
+            }
+        }
+        return best[best.startIndex + best.count / 2]
     }
 
     private static func runCenters(_ projection: [Int], threshold: Int) -> [Double] {

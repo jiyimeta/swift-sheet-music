@@ -59,6 +59,24 @@
             )
         }
 
+        /// A page of ordinary size whose staves are drawn large — a close-up photo saved as an A4 PDF. At 150 dpi its
+        /// 28 pt staff spacing renders 58 px apart; the page's size is normal, so only the estimator can read it.
+        @Test func aCloseUpOnAnA4PageIsReadAsStaves() throws {
+            let pageSize = CGSize(width: 595, height: 842)
+            let data = try Self.imageOnlyPDF(pageSize: pageSize, staffSpacingPt: 28)
+            let document = try PDFImporter.openDocument(data)
+            let walk = try PDFImporter.walkDocument(document)
+            var content = walk.content
+            var pageSizes = walk.pageSizes
+            var options = PDFImportOptions()
+            options.omrRenderDPI = 150
+            let rasterPages = PDFImporter.applyRasterFallback(
+                to: &content, pageSizes: &pageSizes,
+                document: document, detector: PDFImporterRasterFallbackTests.Tripwire(), options: options,
+            )
+            #expect(rasterPages == [0], "the page's staves must be found")
+        }
+
         // MARK: - Fixture
 
         /// One image-only page of `pageSize` points, drawn from a bitmap one pixel per point: two five-line staves
