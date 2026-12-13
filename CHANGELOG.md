@@ -10,8 +10,10 @@ and this project adheres to
 ### Added
 
 - **`ScoreViewOptions.lyricsScale` / `LayoutOptionsWire.lyricsScale` / `ScorePageOptions.lyricsScale`: lyrics engraved
-  larger, with the score laid out again around them.** The multiplier runs from 1.0 (the engine's own size, the default)
-  to 2.0; a value that is not finite or not positive reads as 1. It scales the lyric font, the syllable widths and
+  larger, with the score laid out again around them.** The engine accepts any finite, positive multiplier (1.0, the
+  default, is the engine's own size); a value that is not finite or not positive reads as 1, in the layout cache's keys
+  as everywhere else. folino's hosts clamp it to 1.0–2.0, the range the layout was checked at. The wasm bridge's
+  `LayoutOptions` init takes `lyricsScale` with a default of 1, so existing Swift callers compile unchanged. It scales the lyric font, the syllable widths and
   spacing, the pitch between verses, the space the lyrics take below the staff, and the hyphen and melisma geometry
   (dash length and padding, the melisma rule's start gap and minimum length). It does not scale instrument names, the
   distance from the staff to the first lyric line, or `maxDashDistance`. The hyphen and melisma line thickness grows by
