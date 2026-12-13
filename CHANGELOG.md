@@ -7,6 +7,26 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.53.0] - 2026-12-13
+
+### Added
+
+- **`PDFImportReport` (`SheetMusicCore`): what a PDF parse read, observed and never acted on.** Pass a
+  `PDFImportReportCollector` as `PDFImportOptions.report` (`SheetMusicPDF`) and read `snapshot()` afterwards; a collector
+  belongs to one parse, so set a fresh one per parse. The report counts each page's reading (vector, raster or unread),
+  the producer and creator, the staff measures repaired and the ones left unreconciled, the staves with and without a
+  clef, the unknown music glyphs, the glyph-classification tiers, the raster detection count and score sum, the dropped
+  text glyphs, the collapsed voices and the ignored time signatures. It is filled on success and on a thrown parse, and
+  the parsed `Score` is the same with or without a collector.
+- **The MSCZ ground-truth harness prints one `[mscz-report]` line per file and mode**, with the report's counters, so a
+  corpus run shows what each PDF was read as next to how well it scored.
+
+### Fixed
+
+- **Release test builds compile again.** `swift test -c release` (and `Scripts/mscz-corpus-eval.sh`, which builds
+  release) failed to compile the test target since 4.49.0, because five test files named the DEBUG-only
+  `EditingIdentityInvariants`; they are guarded now, and the tests that do not need it still run in release.
+
 ## [4.52.0] - 2026-12-11
 
 ### Added
