@@ -103,10 +103,24 @@ struct LyricsScaleLayoutTests {
         })])]])
     }
 
-    private static func layout(_ score: Score, scale: CGFloat? = nil, cache: LayoutCache? = nil) -> LayoutDocument {
-        var options = ScoreViewOptions(staffSize: staffSize, wrapToViewWidth: false, includeTitleFrame: false)
+    /// `count` bars of four quarters on G4, each note carrying `verses` verses of a syllable with a descender.
+    private static func verseBars(_ count: Int, verses: Int) -> [Measure] {
+        let words = ["sing", "the", "long", "song"]
+        return (0 ..< count).map { _ in
+            Measure(voices: [Voice(elements: words.map { word in
+                chord(67, (0 ..< verses).map { lyric(word, verse: $0) })
+            })])
+        }
+    }
+
+    private static func layout(
+        _ score: Score, scale: CGFloat? = nil, cache: LayoutCache? = nil, wrapWidth: CGFloat? = nil,
+    ) -> LayoutDocument {
+        var options = ScoreViewOptions(
+            staffSize: staffSize, wrapToViewWidth: wrapWidth != nil, includeTitleFrame: false,
+        )
         if let scale { options.lyricsScale = scale }
-        return LayoutEngine.layout(score: score, options: options, availableWidth: 4000, cache: cache)
+        return LayoutEngine.layout(score: score, options: options, availableWidth: wrapWidth ?? 4000, cache: cache)
     }
 
     // MARK: - Probes
@@ -148,6 +162,48 @@ struct LyricsScaleLayoutTests {
     private static func staffTop(_ index: Int, in document: LayoutDocument) throws -> CGFloat {
         let system = try #require(document.systems.first)
         return system.origin.y + system.staffOrigins[index].y
+    }
+
+    /// Whether `element` is lyric ink: a syllable, its hyphen or its melisma line.
+    private static func isLyricInk(_ element: LayoutElement) -> Bool {
+        switch element {
+        case .textMark(.lyrics, _, _, _), .lyricHyphen, .lyricsMelisma: true
+        default: false
+        }
+    }
+
+    /// The top of the ink of the staff at `staffIndex` in `system`, in document coordinates: its top line, or whatever
+    /// of its own (lyrics aside) stands above it — a clef, a measure number. An element belongs to the staff whose
+    /// center its skyline box's center is nearest.
+    private static func staffInkTop(_ staffIndex: Int, in system: LayoutSystem, metrics: StaffMetrics) -> CGFloat {
+        let centers = system.staffOrigins.map { $0.y + system.sp * 2 }
+        var top = system.staffOrigins[staffIndex].y
+        for measure in system.measures {
+            for element in measure.elements where !isLyricInk(element) {
+                guard let shape = LayoutElementShape.shape(
+                    for: element, id: 0, xOffset: 0, metrics: metrics,
+                ) else { continue }
+                for item in shape.rects {
+                    let rect = item.rect.offsetBy(dx: 0, dy: measure.origin.y)
+                    let nearest = centers.indices.min { abs(centers[$0] - rect.midY) < abs(centers[$1] - rect.midY) }
+                    guard nearest == staffIndex else { continue }
+                    top = min(top, rect.minY)
+                }
+            }
+        }
+        return system.origin.y + top
+    }
+
+    /// The bottom of the lowest syllable ink of `system`, in document coordinates.
+    private static func lyricInkBottom(_ system: LayoutSystem, metrics: StaffMetrics) throws -> CGFloat {
+        let bottoms = system.measures.flatMap { measure in
+            measure.elements.compactMap { element -> CGFloat? in
+                guard case .textMark(.lyrics, _, _, _) = element,
+                      let ink = TextInkGeometry.rects(for: element, metrics: metrics)?.first else { return nil }
+                return system.origin.y + measure.origin.y + ink.maxY
+            }
+        }
+        return try #require(bottoms.max())
     }
 
     // MARK: - Size
@@ -231,6 +287,45 @@ struct LyricsScaleLayoutTests {
         #expect(scaled > unit)
     }
 
+    /// The gap, in sp, from the lowest syllable of a staff carrying `verses` verses down to the ink of the staff below
+    /// it in the same system — a second part with no lyrics.
+    private static func staffClearance(_ scale: CGFloat, verses: Int) throws -> CGFloat {
+        let lower = Measure(voices: [Voice(elements: [chord(71, [], duration: .whole)])])
+        let document = layout(score([verseBars(2, verses: verses), [lower, lower]]), scale: scale)
+        let system = try #require(document.systems.first)
+        let bottom = try lyricInkBottom(system, metrics: document.metrics)
+        return (staffInkTop(1, in: system, metrics: document.metrics) - bottom) / sp
+    }
+
+    /// The gap, in sp, from the lowest syllable of a system carrying `verses` verses down to the ink of the next
+    /// system — the same part, wrapped.
+    private static func systemClearance(_ scale: CGFloat, verses: Int) throws -> CGFloat {
+        let document = layout(score([verseBars(8, verses: verses)]), scale: scale, wrapWidth: 300)
+        try #require(document.systems.count >= 2)
+        let bottom = try lyricInkBottom(document.systems[0], metrics: document.metrics)
+        return (staffInkTop(0, in: document.systems[1], metrics: document.metrics) - bottom) / sp
+    }
+
+    /// The last verse row clears whatever sits below it, at 100 % and at 200 %.
+    ///
+    /// Measured 2026-12-14 (Apple font metrics), lowest syllable ink to the ink below:
+    ///
+    ///     verses  scale  staff below   next system
+    ///     4       1.0    1.12 sp       11.86 sp
+    ///     4       2.0    0.24 sp       11.87 sp
+    ///     3       1.0    1.12 sp
+    ///     3       2.0    0.41 sp
+    ///
+    /// The staff gap shrinks as the scale grows: with four verses (and with any verse count once low notes push the
+    /// rows) the pad under the staff is the measured one, read at the last row's center (`staffBottomPads`), so the
+    /// half of a scaled syllable that hangs below its center eats into the 2 sp the staff below keeps above itself.
+    /// At 200 % that still leaves a gap; this test is what notices if it stops doing so.
+    @Test(arguments: [1.0, 2.0] as [CGFloat], [3, 4])
+    func versesClearStaffBelow(scale: CGFloat, verses: Int) throws {
+        #expect(try Self.staffClearance(scale, verses: verses) > 0)
+        #expect(try Self.systemClearance(scale, verses: verses) > 0)
+    }
+
     private static func lyricLineY(_ document: LayoutDocument, measureIndex: Int, verse: Int) -> CGFloat? {
         document.lyricLineY(
             at: VoiceElementID(
@@ -271,5 +366,19 @@ struct LyricsScaleLayoutTests {
 
     @Test func unitScaleUnchanged() {
         #expect(Self.layout(Self.mainScore()) == Self.layout(Self.mainScore(), scale: 1))
+    }
+
+    /// A host that does not clamp can send a scale that is not finite and positive. The engine reads it as `1`, and
+    /// reads it so in its cache keys too: a NaN left in the system key never equals itself, so every system would
+    /// miss the cache on every layout.
+    @Test(arguments: [.nan, .infinity, 0, -1] as [CGFloat])
+    func invalidScaleReadsAsUnitAndKeepsTheCache(scale: CGFloat) {
+        let score = Self.mainScore()
+        #expect(Self.layout(score, scale: scale) == Self.layout(score))
+        let cache = LayoutCache()
+        _ = Self.layout(score, scale: scale, cache: cache)
+        let hits = cache.systemHits
+        _ = Self.layout(score, scale: scale, cache: cache)
+        #expect(cache.systemHits > hits)
     }
 }

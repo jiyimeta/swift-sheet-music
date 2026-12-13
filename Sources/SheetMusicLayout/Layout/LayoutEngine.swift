@@ -28,8 +28,7 @@ public enum LayoutEngine {
     /// is finite and positive (anything else reads as `1`).
     static func layoutMetrics(for options: ScoreViewOptions) -> StaffMetrics {
         var metrics = StaffMetrics(staffSize: options.staffSize, spacing: options.spacing)
-        let scale = options.lyricsScale
-        metrics.lyricsScale = scale.isFinite && scale > 0 ? scale : 1
+        metrics.lyricsScale = options.layoutLyricsScale
         return metrics
     }
 
@@ -75,6 +74,10 @@ public enum LayoutEngine {
         // same engraved set MuseScore would draw. USER accidentals and
         // any note whose spelling can't be derived are left untouched.
         let score = score.suppressingRedundantAccidentals()
+        // The scale every pass below reads, the system cache key (`cacheKey`) included, is the sanitized one: a NaN
+        // from a host that does not clamp never equals itself, so left in the key it would miss the cache forever.
+        var options = options
+        options.lyricsScale = options.layoutLyricsScale
         let metrics = layoutMetrics(for: options)
         let margins = options.spacing.margins
         let melismas = computeMelismaContinuations(

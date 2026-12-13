@@ -244,6 +244,11 @@ public struct ScoreViewOptions: Sendable, Equatable {
         }
     }
 
+    /// `lyricsScale` as the engine reads it: anything not finite and positive reads as `1`.
+    var layoutLyricsScale: CGFloat {
+        lyricsScale.isFinite && lyricsScale > 0 ? lyricsScale : 1
+    }
+
     /// These options as the layout cache compares them: without `revealedStaff`, whose effect each system's own
     /// shown-staves decision already carries.
     var cacheKey: ScoreViewOptions {
