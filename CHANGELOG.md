@@ -7,6 +7,25 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **Recordings can lead in ahead of a start.** `PlaybackEngine.recordingLeadInSeconds` (default 0) has the recordings
+  start sounding that many seconds before the start position while the score transport, the metronome and the cursor
+  wait, so what a take places just before its first note — a sung consonant, a breath — is heard instead of cut. The
+  seconds are warped ones, the recordings' time at 100 % as `RecordingSegment` counts it: the wait lasts them ÷ the
+  rate, and from the top the recordings play warped seconds before 0 (a segment's `outputStart` may be negative).
+  Every start honors it on a backend that plays recordings, with a recording set: a play from a cursor, a count-in, and
+  a resume after `pause()`. A count at least as long keeps its length, the recordings coming in under its end; a
+  shorter one waits, its transport too, until the lead-in has run the difference. The body reads the recordings on from
+  where the lead-in left them, with neither a jump nor a fade, and the read-ahead covers the lead-in's seconds
+  (`RecordingPrefetch.ranges(…, leadInSeconds:)`). `SynthBackend` gains `play(recordingLeadInSeconds:)` and
+  `play(afterCountInSeconds:recordingLeadInSeconds:)`, which default to the plain calls for a backend that cannot play
+  recordings; `SwiftySynthBackend` implements both. At 0 every start is the one it was. A loop wrap, a seek while
+  playing and an export do not lead in. **Apple only so far:** Android's engine, which holds the score for a count-in
+  in Kotlin, and Windows' engine do not lead in yet; the render core they would share — `HeldStart`, which divides a
+  held start between a count-in and a lead-in, and `PlaybackAlignmentState.mixRecordingLeadIn` — is in
+  `SheetMusicAudioSwiftySynthCore`.
+
 ## [4.52.0] - 2026-12-11
 
 ### Added

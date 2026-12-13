@@ -304,6 +304,18 @@ public final class PlaybackEngine { // swiftlint:disable:this type_body_length
     @ObservationIgnored var alignmentTrackSchedules: [String: RecordingSchedule] = [:]
     /// Cursor polls left until the next read-ahead of the recordings (`prefetchRecordings()`).
     @ObservationIgnored var recordingPrefetchCountdown = 0
+    /// Seconds the recordings start sounding before a start's position while the score transport, the metronome and
+    /// the cursor wait, so what a recording places just before the start — a sung consonant ahead of its note, a
+    /// breath — is heard instead of cut. Warped seconds, the recordings' time at 100 % as `RecordingSegment` counts
+    /// it: at half speed the wait lasts twice as long, and from the top the recordings play warped seconds before 0.
+    ///
+    /// Every start honors it: a play from a cursor, with or without a count-in, and a resume after `pause()`. A count
+    /// at least this long keeps its length, the recordings coming in under its end; a shorter one waits until the
+    /// lead-in has run the difference. The body carries the recordings on from where the lead-in left them, with
+    /// neither a jump nor a fade. 0, the default, starts as before; so does a start with no recording set
+    /// (`setRecordingTracks(_:)`) or on a backend that cannot play them (`SynthBackend.canPlayRecordings`). A loop
+    /// wrap, a seek while playing and an export do not lead in.
+    public var recordingLeadInSeconds: TimeInterval = 0
 
     /// When set, an alternate synth + transport backend (e.g. SwiftySynth)
     /// replaces the built-in AUMIDISynth path. Injected by a host that wants to
@@ -1845,7 +1857,7 @@ public final class PlaybackEngine { // swiftlint:disable:this type_body_length
                 backend.seek(toTick: tick)
                 currentCursor = timeline.frame(atTick: tick)?.cursor
             }
-            backend.play()
+            startBackend(backend, afterCountInSeconds: nil)
             reapplyMixerPrograms()
             applyMixerState()
             prefetchRecordings()
@@ -1935,7 +1947,7 @@ public final class PlaybackEngine { // swiftlint:disable:this type_body_length
         backendMetronomeHasPreRoll = true
         backend.setMetronomeMuted(!metronome.isEnabled)
         currentCursor = timeline.frame(atTick: baseTick)?.cursor
-        backend.play(afterCountInSeconds: countIn.seconds)
+        startBackend(backend, afterCountInSeconds: countIn.seconds)
         reapplyMixerPrograms()
         applyMixerState()
         prefetchRecordings()

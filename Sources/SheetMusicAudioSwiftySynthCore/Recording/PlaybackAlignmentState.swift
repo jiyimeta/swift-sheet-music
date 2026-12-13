@@ -59,6 +59,10 @@ package struct PlaybackAlignmentState {
     /// The speed the score sequencer advanced its current block at. A rate change between render calls reaches the
     /// sequencer only at its next block start, so the rest of a block keeps this speed.
     package var blockSpeed: Double = 1
+    /// Frames of the recordings' lead-in a start still owes: while it is above 0 the score transport waits and the
+    /// recordings sound ahead of it (`RecordingLeadIn.swift`). Set by the host's play, counted off by
+    /// `mixRecordingLeadIn`.
+    package var recordingLeadInFramesRemaining = 0
 
     package init() {}
 
@@ -233,6 +237,17 @@ package struct ChunkClock {
         } else {
             crossesBoundary = false
         }
+    }
+
+    /// A clock on warped seconds alone — `outputStart` at its first frame, `outputPerFrame` a frame — tied to no
+    /// transport position: a lead-in's, which runs while the transport waits (`mixRecordingLeadIn`). It never reads
+    /// the table.
+    package init(outputStart: Double, outputPerFrame: Double) {
+        transportStart = outputStart
+        transportPerFrame = outputPerFrame
+        self.outputStart = outputStart
+        self.outputPerFrame = outputPerFrame
+        crossesBoundary = false
     }
 
     package func outputSeconds(atFrame frame: Int, table: TransportSpeedTable) -> Double {

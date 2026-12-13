@@ -218,6 +218,21 @@ public protocol SynthBackend: AnyObject {
     /// (`setRecordingTracks`, `setPlaybackAlignment`). Defaults to `false`, and those then do nothing.
     var canPlayRecordings: Bool { get }
 
+    /// `play()` with the recordings leading in: they start sounding `recordingLeadInSeconds` before where the transport
+    /// stands while the score transport and the metronome wait, so what a recording places just before the start — a
+    /// sung consonant ahead of its note — is heard. The seconds are warped ones, the recordings' time at 100 % as
+    /// `RecordingSegment` counts it, so the wait lasts `recordingLeadInSeconds / rate` and may reach warped seconds
+    /// before 0. The body then carries the recordings on from where the lead-in left them, with neither a jump nor a
+    /// fade. 0 is `play()`. Defaults to `play()`, for a backend that cannot play recordings.
+    func play(recordingLeadInSeconds: TimeInterval)
+
+    /// `play(afterCountInSeconds:)` with the recordings leading in, as `play(recordingLeadInSeconds:)` has them. The
+    /// count and the lead-in share the wait, each in its last part, so both end as the body comes in: a count at least
+    /// as long as the lead-in keeps its length and the recordings come in under its end; a shorter one waits, its
+    /// transport too, until the lead-in has run the difference. 0 is `play(afterCountInSeconds:)`. Defaults to that,
+    /// for a backend that cannot play recordings.
+    func play(afterCountInSeconds seconds: TimeInterval, recordingLeadInSeconds: TimeInterval)
+
     /// The recordings to mix, replacing the previous set. Callable while playing: a track whose `id` was already
     /// playing carries on from where it is, so a change of gain neither fades nor jumps it. Defaults to a no-op.
     func setRecordingTracks(_ tracks: [RecordingTrackRender])
@@ -276,6 +291,16 @@ extension SynthBackend {
     /// Default for a backend that cannot mix recordings into its render.
     public var canPlayRecordings: Bool {
         false
+    }
+
+    /// Default: a plain start, the lead-in ignored (see `canPlayRecordings`).
+    public func play(recordingLeadInSeconds _: TimeInterval) {
+        play()
+    }
+
+    /// Default: a plain count-in start, the lead-in ignored (see `canPlayRecordings`).
+    public func play(afterCountInSeconds seconds: TimeInterval, recordingLeadInSeconds _: TimeInterval) {
+        play(afterCountInSeconds: seconds)
     }
 
     /// Default: ignored (see `canPlayRecordings`).

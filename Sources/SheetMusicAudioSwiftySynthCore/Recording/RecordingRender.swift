@@ -31,6 +31,20 @@ package enum RecordingRender {
             transportStart: transportStart, transportPerFrame: transportPerFrame,
             frames: left.count, table: alignment.speedTable,
         )
+        mixRecordings(into: left, right, clock: clock, sampleRate: sampleRate, alignment: &alignment)
+    }
+
+    /// `mixRecordings(into:_:transportStart:transportPerFrame:sampleRate:alignment:)` on a clock already laid out: the
+    /// body's, or a lead-in's, which runs on warped seconds while the transport waits
+    /// (`PlaybackAlignmentState.mixRecordingLeadIn`). Allocation-free.
+    package static func mixRecordings(
+        into left: UnsafeMutableBufferPointer<Float>,
+        _ right: UnsafeMutableBufferPointer<Float>,
+        clock: ChunkClock,
+        sampleRate: Double,
+        alignment: inout PlaybackAlignmentState,
+    ) {
+        guard !left.isEmpty, !alignment.groups.isEmpty else { return }
         let fadeFrames = max(1, Int((fadeSeconds * sampleRate).rounded()))
         for index in alignment.tracks.indices {
             let gain = alignment.tracks[index].gain

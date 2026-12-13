@@ -29,6 +29,9 @@
         private(set) var tuningValues: [(cents: Double, semitones: Int)] = []
         /// Pre-roll length the last `play` was given, or nil when it was a plain one.
         private(set) var countInSeconds: TimeInterval?
+        /// The recordings' lead-in the last `play` asked for, or nil when it was a plain one. A start with a lead-in is
+        /// logged as the plain start it extends, so `transportEvents` reads the same either way.
+        private(set) var recordingLeadInSeconds: TimeInterval?
         /// Offset the last-loaded metronome sequence declared.
         private(set) var metronomeOffsetSeconds: TimeInterval = 0
         private(set) var seekCalls: [Int] = []
@@ -147,6 +150,7 @@
 
         func play() {
             countInSeconds = nil
+            recordingLeadInSeconds = nil
             didPlay = true
             playCallCount += 1
             transportEvents.append(.play)
@@ -155,10 +159,21 @@
 
         func play(afterCountInSeconds seconds: TimeInterval) {
             countInSeconds = seconds
+            recordingLeadInSeconds = nil
             didPlay = true
             playCallCount += 1
             transportEvents.append(.playAfterCountIn(seconds: seconds))
             volumesAtLastPlay = currentVolumes
+        }
+
+        func play(recordingLeadInSeconds seconds: TimeInterval) {
+            play()
+            recordingLeadInSeconds = seconds
+        }
+
+        func play(afterCountInSeconds countIn: TimeInterval, recordingLeadInSeconds seconds: TimeInterval) {
+            play(afterCountInSeconds: countIn)
+            recordingLeadInSeconds = seconds
         }
 
         /// Each channel's last CC 7, as the synth holds it.

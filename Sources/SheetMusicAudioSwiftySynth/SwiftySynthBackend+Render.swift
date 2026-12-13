@@ -58,11 +58,12 @@ extension SwiftySynthBackend {
 
     /// One block of an active playback.
     ///
-    /// A count-in splits it at the frame the pre-roll runs out: up to there the score transport
-    /// is HELD while the metronome transport counts, and from there on both run normally.
-    /// Splitting on the frame rather than on the buffer is what keeps the downbeat where the
-    /// count says it is — and keeps a muted-metronome playback from leaking the body's first
-    /// click through the tail of a too-long pre-roll window.
+    /// A held start — a count-in, a recordings' lead-in, or both — splits it at the frame the
+    /// hold runs out: up to there the score transport is HELD while the metronome transport
+    /// counts and the recordings lead in, each in the hold's last frames (`HeldStart`), and from
+    /// there on everything runs normally. Splitting on the frame rather than on the buffer is
+    /// what keeps the downbeat where the count says it is — and keeps a muted-metronome playback
+    /// from leaking the body's first click through the tail of a too-long pre-roll window.
     nonisolated static func renderPlaying(
         into left: UnsafeMutableBufferPointer<Float>,
         _ right: UnsafeMutableBufferPointer<Float>,
@@ -71,22 +72,64 @@ extension SwiftySynthBackend {
         shared: inout Shared,
     ) {
         let count = left.count
-        let preRoll = min(max(shared.preRollFramesRemaining, 0), count)
-        if preRoll > 0 {
-            // A count-in started under a warp runs at the speed it was given (`play(afterCountInSeconds:)`); a table
-            // swap during it applies from the body on.
-            if let speed = shared.alignment.countInSpeed {
-                shared.metronomeSequencer?.speed = speed
+        var held = 0
+        while let slice = HeldStart.nextSlice(
+            countInFrames: shared.preRollFramesRemaining,
+            leadInFrames: shared.alignment.recordingLeadInFramesRemaining,
+            limit: count - held,
+        ) {
+            let sliceL = UnsafeMutableBufferPointer(rebasing: left[held ..< held + slice.frames])
+            let sliceR = UnsafeMutableBufferPointer(rebasing: right[held ..< held + slice.frames])
+            if slice.countsIn {
+                // A count-in started under a warp runs at the speed it was given (`play(afterCountInSeconds:)`); a
+                // table swap during it applies from the body on.
+                if let speed = shared.alignment.countInSpeed {
+                    shared.metronomeSequencer?.speed = speed
+                }
+                renderCountIn(into: sliceL, sliceR, upTo: slice.frames, shared: &shared)
+                shared.preRollFramesRemaining -= slice.frames
+            } else {
+                renderHeld(into: sliceL, sliceR, shared: &shared)
             }
-            renderCountIn(into: left, right, upTo: preRoll, shared: &shared)
-            shared.preRollFramesRemaining -= preRoll
-            // Nothing of the recordings sounds under the count: the body fades them in.
-            shared.alignment.silenceRecordings()
+            if slice.leadsIn {
+                // On a clock that reaches the waiting transport's position as the lead-in runs out, so the body reads
+                // on from there without a fade.
+                shared.alignment.mixRecordingLeadIn(
+                    into: sliceL, sliceR,
+                    bodyTransportStart: shared.alignment.transportSeconds(of: sequencer, sampleRate: sampleRate),
+                    sampleRate: sampleRate,
+                )
+            } else {
+                // Nothing of the recordings sounds under a count before any lead-in: the lead-in, or the body, fades
+                // them in.
+                shared.alignment.silenceRecordings()
+            }
+            held += slice.frames
         }
-        guard preRoll < count else { return }
-        let bodyL = UnsafeMutableBufferPointer(rebasing: left[preRoll ..< count])
-        let bodyR = UnsafeMutableBufferPointer(rebasing: right[preRoll ..< count])
+        guard held < count else { return }
+        let bodyL = UnsafeMutableBufferPointer(rebasing: left[held ..< count])
+        let bodyR = UnsafeMutableBufferPointer(rebasing: right[held ..< count])
         renderBody(into: bodyL, bodyR, sequencer: sequencer, sampleRate: sampleRate, shared: &shared)
+    }
+
+    /// Frames of a held start that do not count in — a lead-in without a count, or the part of a lead-in before a
+    /// shorter count joins it: the score synth renders its release tails, as under a count, and the metronome's synth
+    /// its own; neither transport moves, so a count still to come starts on its first click.
+    nonisolated static func renderHeld(
+        into left: UnsafeMutableBufferPointer<Float>,
+        _ right: UnsafeMutableBufferPointer<Float>,
+        shared: inout Shared,
+    ) {
+        if let synthesizer = shared.synthesizer {
+            synthesizer.render(left: left, right: right)
+        } else {
+            left.update(repeating: 0)
+            right.update(repeating: 0)
+        }
+        mixMetronome(
+            into: left, right, shared: &shared,
+            render: { seq, l, r in seq.synthesizer.render(left: l, right: r) },
+        )
     }
 
     /// The body of a playing buffer — score transport, recordings, metronome — in chunks, so both transports' speed

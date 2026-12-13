@@ -179,6 +179,30 @@ extension PlaybackEngine {
             || alignmentTrackSegments.values.contains { !$0.isEmpty }
     }
 
+    // MARK: Lead-in
+
+    /// The lead-in a start asks the backend for: `recordingLeadInSeconds` when there is a recording to lead in with,
+    /// on a backend that plays them; 0 otherwise, and a start then holds nothing back.
+    var startRecordingLeadInSeconds: TimeInterval {
+        guard recordingLeadInSeconds.isFinite, recordingLeadInSeconds > 0, let backend, backend.canPlayRecordings,
+              !recordings.isEmpty
+        else { return 0 }
+        return recordingLeadInSeconds
+    }
+
+    /// Starts `backend`'s transport — after a count-in of `afterCountInSeconds` (the sequence clock's) when given —
+    /// with the recordings leading in when `startRecordingLeadInSeconds` asks for it, and through the plain calls
+    /// otherwise, so a start without a lead-in is exactly the one it always was.
+    func startBackend(_ backend: any SynthBackend, afterCountInSeconds countIn: TimeInterval?) {
+        let leadIn = startRecordingLeadInSeconds
+        switch (countIn, leadIn > 0) {
+        case let (countIn?, true): backend.play(afterCountInSeconds: countIn, recordingLeadInSeconds: leadIn)
+        case let (countIn?, false): backend.play(afterCountInSeconds: countIn)
+        case (nil, true): backend.play(recordingLeadInSeconds: leadIn)
+        case (nil, false): backend.play()
+        }
+    }
+
     // MARK: Reading ahead
 
     /// Wall-clock seconds of each recording read in ahead of the transport.
@@ -193,20 +217,21 @@ extension PlaybackEngine {
     /// set also from its start, where the wrap lands. Called on the main actor after a play, a seek, a loop wrap, a new
     /// alignment or track list, and every `recordingPrefetchTickInterval` cursor polls while playing. The position is
     /// the transport's, turned into each track's file seconds by the warp and the track's table
-    /// (`recordingSchedule(for:shared:own:)`); nothing of the render thread's own state is read.
+    /// (`recordingSchedule(for:shared:own:)`); nothing of the render thread's own state is read. From the transport's
+    /// position the window opens `startRecordingLeadInSeconds` earlier, which a start's lead-in plays first.
     func prefetchRecordings() {
         recordingPrefetchCountdown = Self.recordingPrefetchTickInterval
         guard let backend, backend.canPlayRecordings, !recordings.isEmpty else { return }
-        var origins = [backend.currentPositionSeconds]
-        if let loop = transportLoop { origins.append(loop.startSeconds) }
+        var origins = [(transport: backend.currentPositionSeconds, leadIn: startRecordingLeadInSeconds)]
+        if let loop = transportLoop { origins.append((transport: loop.startSeconds, leadIn: 0)) }
         for loaded in recordings {
             let reading = Self.recordingSchedule(
                 for: loaded.track, shared: alignmentSchedule, own: alignmentTrackSchedules,
             )
             for origin in origins {
                 let ranges = Self.recordingPrefetchRanges(
-                    transportSeconds: origin, rate: Double(pendingRate), table: alignmentSpeedTable,
-                    schedule: reading.schedule, offset: reading.offset,
+                    transportSeconds: origin.transport, rate: Double(pendingRate), table: alignmentSpeedTable,
+                    schedule: reading.schedule, offset: reading.offset, leadInSeconds: origin.leadIn,
                 )
                 for seconds in ranges {
                     loaded.recording.prefetch(seconds: seconds)
@@ -227,13 +252,15 @@ extension PlaybackEngine {
     /// The file seconds a track plays from transport second `transportSeconds` on, `recordingPrefetchAheadSeconds` of
     /// wall-clock time at `rate` (and never fewer warped seconds than that), each stretch widened back by
     /// `recordingPrefetchBehindSeconds` for the history a stretcher is primed with. `table` turns the transport second
-    /// into a warped one and `schedule` the warped window into the track's file, at its `offset`.
+    /// into a warped one and `schedule` the warped window into the track's file, at its `offset`. The window opens
+    /// `leadInSeconds` warped seconds before the transport second, for a start whose recordings lead in.
     nonisolated static func recordingPrefetchRanges(
         transportSeconds: TimeInterval, rate: Double, table: TransportSpeedTable, schedule: RecordingSchedule,
-        offset: TimeInterval,
+        offset: TimeInterval, leadInSeconds: TimeInterval = 0,
     ) -> [Range<TimeInterval>] {
         RecordingPrefetch.ranges(
             transportSeconds: transportSeconds, rate: rate, table: table, schedule: schedule, offset: offset,
+            leadInSeconds: leadInSeconds,
         )
     }
 }

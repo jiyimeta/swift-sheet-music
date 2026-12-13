@@ -13,11 +13,11 @@ struct RecordingPrefetchTests {
 
     private static func ranges(
         at transport: Double, rate: Double = 1, warp: PlaybackTimeWarp? = nil,
-        schedule: RecordingSchedule = wholeRecording, offset: Double = 0,
+        schedule: RecordingSchedule = wholeRecording, offset: Double = 0, leadIn: Double = 0,
     ) -> [Range<Double>] {
         PlaybackEngine.recordingPrefetchRanges(
             transportSeconds: transport, rate: rate, table: TransportSpeedTable(warp: warp), schedule: schedule,
-            offset: offset,
+            offset: offset, leadInSeconds: leadIn,
         )
     }
 
@@ -51,6 +51,17 @@ struct RecordingPrefetchTests {
         ])
         #expect(Self.ranges(at: 3, schedule: cut) == [2.5 ..< 4, 9.5 ..< 10.5])
         #expect(Self.ranges(at: 3, schedule: RecordingSchedule(segments: [])).isEmpty)
+    }
+
+    @Test func `a lead-in opens the window that many warped seconds earlier`() {
+        // Warped 4.5 s is file second 10.25 of the second segment; a 0.75 s lead-in reaches back into the first one,
+        // which ends at warped 4 s — pages the window from the transport alone never reads.
+        let cut = RecordingSchedule(segments: [
+            RecordingSegment(sourceStart: 0, sourceEnd: 4, outputStart: 0),
+            RecordingSegment(sourceStart: 10, sourceEnd: 20, outputStart: 4.25),
+        ])
+        #expect(Self.ranges(at: 4.5, schedule: cut) == [9.75 ..< 12.25])
+        #expect(Self.ranges(at: 4.5, schedule: cut, leadIn: 0.75) == [3.25 ..< 4, 9.5 ..< 12.25])
     }
 
     @Test func `prefetch reads a track's own table without its offset`() {

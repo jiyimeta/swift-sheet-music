@@ -69,14 +69,18 @@ package enum RecordingPrefetch {
     /// The file seconds a track plays from transport second `transportSeconds` on, `aheadSeconds` of wall-clock time
     /// at `rate` (and never fewer warped seconds than that), each stretch widened back by `behindSeconds` for the
     /// history a stretcher is primed with. `table` turns the transport second into a warped one and `schedule` the
-    /// warped window into the track's file, at its `offset`.
+    /// warped window into the track's file, at its `offset`. A start whose recordings lead in reads `leadInSeconds`
+    /// warped seconds before the transport second as well, which the lead-in plays first.
     package static func ranges(
         transportSeconds: TimeInterval, rate: Double, table: TransportSpeedTable, schedule: RecordingSchedule,
-        offset: TimeInterval,
+        offset: TimeInterval, leadInSeconds: TimeInterval = 0,
     ) -> [Range<TimeInterval>] {
         let output = table.outputSeconds(atTransport: transportSeconds)
         let speed = rate.isFinite ? max(1, rate) : 1
-        let window = schedule.sourceRanges(fromOutput: output, to: output + aheadSeconds * speed, offset: offset)
+        let leadIn = leadInSeconds.isFinite ? max(0, leadInSeconds) : 0
+        let window = schedule.sourceRanges(
+            fromOutput: output - leadIn, to: output + aheadSeconds * speed, offset: offset,
+        )
         return window.map { max(0, $0.lowerBound - behindSeconds) ..< $0.upperBound }
     }
 }

@@ -49,7 +49,9 @@ public final class SwiftySynthBackend: SynthBackend {
         /// transport advances AND sounds regardless of `metronomeMuted` — the
         /// count has to be audible with the metronome switched off, which is the
         /// usual case. Decremented on the render thread, so the body starts on
-        /// the exact frame the count ends.
+        /// the exact frame the count ends. A recordings' lead-in
+        /// (`alignment.recordingLeadInFramesRemaining`) holds the score transport
+        /// too; the two share the hold, each in its last frames (`HeldStart`).
         var preRollFramesRemaining = 0
         /// Seconds the metronome transport runs AHEAD of the score transport.
         /// Non-zero only for a count-in sequence, whose SMF carries a pre-roll
@@ -295,6 +297,7 @@ public final class SwiftySynthBackend: SynthBackend {
             shared.sequencer?.play(smf, loop: false)
             shared.isPlaying = false
             shared.preRollFramesRemaining = 0
+            shared.alignment.recordingLeadInFramesRemaining = 0
             shared.alignment.sequencerRepositioned()
             shared.alignment.silenceRecordings()
         }
@@ -441,8 +444,19 @@ public final class SwiftySynthBackend: SynthBackend {
     }
 
     public func play() {
+        play(recordingLeadInSeconds: 0)
+    }
+
+    /// The score and metronome transports wait for the lead-in's frames — its seconds at the user's rate — while the
+    /// render mixes the recordings on a clock that reaches the waiting transport's position as they run out
+    /// (`PlaybackAlignmentState.mixRecordingLeadIn`). The cursor, which reads the transport, waits with it.
+    public func play(recordingLeadInSeconds leadIn: TimeInterval) {
+        let sampleRate = sampleRate
         lock.withLockUnchecked { shared in
             shared.preRollFramesRemaining = 0
+            shared.alignment.recordingLeadInFramesRemaining = shared.alignment.recordingLeadInFrames(
+                seconds: leadIn, sampleRate: sampleRate,
+            )
             shared.isPlaying = true
         }
     }
@@ -455,9 +469,19 @@ public final class SwiftySynthBackend: SynthBackend {
     /// `TransportSpeedTable.countIn(seconds:userSpeed:bodyStart:)`, which an export's length reads too, from the same
     /// onset.
     public func play(afterCountInSeconds seconds: TimeInterval) {
+        play(afterCountInSeconds: seconds, recordingLeadInSeconds: 0)
+    }
+
+    /// The count-in of `play(afterCountInSeconds:)` and the lead-in of `play(recordingLeadInSeconds:)` share the wait,
+    /// each in its last frames (`HeldStart`): the score transport waits for the longer, and the metronome's starts
+    /// counting only when the count's own frames begin.
+    public func play(afterCountInSeconds seconds: TimeInterval, recordingLeadInSeconds leadIn: TimeInterval) {
         let sampleRate = sampleRate
         let lastPark = lastPark
         lock.withLockUnchecked { shared in
+            shared.alignment.recordingLeadInFramesRemaining = shared.alignment.recordingLeadInFrames(
+                seconds: leadIn, sampleRate: sampleRate,
+            )
             var bodyStart: TimeInterval = 0
             if let sequencer = shared.sequencer {
                 let position = sequencer.position.components
@@ -501,6 +525,7 @@ public final class SwiftySynthBackend: SynthBackend {
         lock.withLockUnchecked { shared in
             shared.isPlaying = false
             shared.preRollFramesRemaining = 0
+            shared.alignment.recordingLeadInFramesRemaining = 0
             shared.alignment.sequencerRepositioned()
             shared.alignment.silenceRecordings()
             shared.sequencer?.seek(to: .zero)
@@ -541,7 +566,9 @@ public final class SwiftySynthBackend: SynthBackend {
         lock.withLockUnchecked { shared in
             // A seek is "play from here, now": it ends any count-in still owed
             // rather than counting the user in a second time from a new spot.
+            // A lead-in still owed ends with it: the body starts at once, the recordings crossfaded there.
             shared.preRollFramesRemaining = 0
+            shared.alignment.recordingLeadInFramesRemaining = 0
             // The recordings keep their playheads: a seek while playing (a loop wrap) is a jump of their read
             // position, which the playhead crossfades from where it was.
             shared.alignment.sequencerRepositioned()
@@ -650,6 +677,7 @@ public final class SwiftySynthBackend: SynthBackend {
         lock.withLockUnchecked { shared in
             shared.isPlaying = false
             shared.preRollFramesRemaining = 0
+            shared.alignment.recordingLeadInFramesRemaining = 0
             shared.metronomeOffsetSeconds = 0
             shared.alignment.sequencerRepositioned()
             shared.alignment.silenceRecordings()
