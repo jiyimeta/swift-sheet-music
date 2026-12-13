@@ -26,9 +26,12 @@ enum ResolvedTextStyle {
         metrics: StaffMetrics,
     ) -> Resolution {
         let defaults = overrides.resolved(against: style)
-        let pointSize = TextRoleStyle.fontSize(
+        // A lyric role draws at the host's lyric size, the same factor layout measured it at
+        // (`TextInkGeometry.font`); `x * 1` is exact, so other roles and 100 % are unchanged.
+        let baseSize = TextRoleStyle.fontSize(
             defaults: defaults, sp: metrics.sp,
         )
+        let pointSize = style.isLyric ? baseSize * metrics.lyricsScale : baseSize
         let asked = LayoutFont(
             face: defaults.face, pointSize: pointSize,
             weight: defaults.style.contains(.bold) ? .bold : .regular, isItalic: defaults.style.contains(.italic),

@@ -75,6 +75,43 @@ struct ScorePagesDrawProgramTests {
         }
     }
 
+    @Test("pages carry the lyric scale: lyric text draws at it, and the page document's metrics carry it")
+    func pagesCarryLyricsScale() throws {
+        func chord(_ pitch: Int, _ text: String) -> VoiceElement {
+            .chord(Chord(
+                duration: .whole, notes: ChordNotes([Note(pitch: pitch, tpc: 14)]),
+                lyrics: [Lyric(text: text)],
+            ))
+        }
+        let measures = (0 ..< 6).map { Measure(voices: [Voice(elements: [chord(72, "Lyric\($0)")])]) }
+        let score = Score(
+            division: 480,
+            parts: [Part(id: "P1", instrument: Instrument(id: "voice"), staves: [Staff(measures: measures)])],
+            systemMeasures: IdentifiedArray(Array(repeating: SystemMeasure(), count: measures.count)),
+        )
+        func run(_ scale: Double) throws -> (sizes: [Double], metricsScale: CGFloat) {
+            try FontMetrics.withProvider(Self.table()) {
+                let pages = ScorePages.compute(
+                    score: score, pageWidthMM: Self.pageWidthMM, pageHeightMM: Self.pageHeightMM,
+                    options: ScorePageOptions(lyricsScale: scale),
+                )
+                let sizes: [Double] = pages.pages.flatMap(\.commands).compactMap {
+                    if case let .text(text, _, _, size, _) = $0, text.hasPrefix("Lyric") { size } else { nil }
+                }
+                return (sizes, pages.document.metrics.lyricsScale)
+            }
+        }
+        let base = try run(1)
+        let scaled = try run(1.5)
+        #expect(base.sizes.count == 6)
+        #expect(scaled.sizes.count == base.sizes.count)
+        for (one, onePointFive) in zip(base.sizes, scaled.sizes) {
+            #expect(abs(onePointFive - 1.5 * one) <= 1e-9 * one)
+        }
+        #expect(base.metricsScale == 1)
+        #expect(scaled.metricsScale == 1.5)
+    }
+
     @Test("the program carries the scope's measurements, and encoding it reads no provider")
     func theScopeReachesTheProgram() throws {
         let table = try Self.table()

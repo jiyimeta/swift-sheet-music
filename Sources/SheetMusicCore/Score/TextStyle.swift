@@ -115,7 +115,7 @@ public struct TextStyleDefaults: Sendable, Equatable {
 extension TextStyleType {
     /// Whether this is a sung-text role (`.lyricsOdd`, `.lyricsEven`): the roles a host's lyric size multiplier
     /// (`ScoreViewOptions.lyricsScale`) applies to.
-    public var isLyric: Bool {
+    package var isLyric: Bool {
         self == .lyricsOdd || self == .lyricsEven
     }
 

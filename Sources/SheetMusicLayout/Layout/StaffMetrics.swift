@@ -51,9 +51,10 @@ public struct StaffMetrics: Sendable, Equatable {
 
     /// Thickness of a lyric's melisma line and of a lyric hyphen: MuseScore's `lyricsLineThickness` and
     /// `lyricsDashLineThickness`, both 0.1 sp (`styledef.cpp:122`, `:127`). Every renderer reads it here; until
-    /// 2026-11-21 the draw program drew both 0.13 sp while Apple drew 0.1.
+    /// 2026-11-21 the draw program drew both 0.13 sp while Apple drew 0.1. A line is a stroke, not a glyph, so at
+    /// `lyricsScale` it thickens by the square root (`sqrt(1) == 1`, so 100 % is exactly 0.1 sp).
     public var lyricsLineThickness: CGFloat {
-        sp * 0.1
+        sp * 0.1 * lyricsScale.squareRoot()
     }
 
     /// Typical stem length for isolated notes: 3.5 sp.
