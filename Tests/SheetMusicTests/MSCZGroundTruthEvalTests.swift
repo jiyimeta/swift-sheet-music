@@ -311,6 +311,27 @@
             }
         }
 
+        /// A file with nothing to compare is not a file that read nothing right: its line says `na`, so the
+        /// calibration can skip it.
+        @Test func aNoDenominatorLinePrintsNa() {
+            let line = MSCZGroundTruthSweep.reportLine(
+                tag: "[mscz-report][raster][x]", report: PDFImportReport(),
+                pitchPercent: ScoreSemanticMetrics.percent(0, 0), durationPercent: ScoreSemanticMetrics.percent(0, 0),
+            )
+            #expect(line.contains(" pitch=na dur=na "), "\(line)")
+        }
+
+        /// One function behind both outputs: the same m/c gives the summary row's text and the report line's
+        /// number.
+        @Test func theSharedPercentMatchesTheSummaryRow() {
+            #expect(ScoreSemanticMetrics.pctStr(7, 8) == "87%")
+            let line = MSCZGroundTruthSweep.reportLine(
+                tag: "[t]", report: PDFImportReport(),
+                pitchPercent: ScoreSemanticMetrics.percent(7, 8), durationPercent: ScoreSemanticMetrics.percent(1, 3),
+            )
+            #expect(line.contains(" pitch=87.50 dur=33.33 "), "\(line)")
+        }
+
         /// The `code` of the `ScoreFault` `PDFImporter.parse` refuses with,
         /// or nil when it did not refuse.
         static func refusalCode(of data: Data) -> String? {

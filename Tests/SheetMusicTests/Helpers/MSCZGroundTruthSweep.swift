@@ -133,17 +133,12 @@
                         try readPDF(item, mode: mode, scanDPI: scanDPI, options: parseOptions)
                     }
                     let percents = score(item, truth: truth, read: read, mode: mode, totals: &totals)
-                    print(reportLine(
-                        tag: tag, report: collector.snapshot(),
-                        pitchPercent: percents.pitch, durationPercent: percents.duration,
-                    ))
+                    printReport(tag, collector, percents.pitch, percents.duration)
                     if dumpDivergence { dump(item, truth: truth, read: read, mode: mode) }
                 } catch {
                     totals.failed += 1
                     print("[mscz-fail] mode=\(mode.tag) file=\(item.name) error=\(error)")
-                    print(reportLine(
-                        tag: tag, report: collector.snapshot(), pitchPercent: 0, durationPercent: 0,
-                    ))
+                    printReport(tag, collector, 0, 0) // a thrown parse is a real failure, not "nothing to compare"
                 }
             }
             return totals
@@ -182,7 +177,7 @@
         @discardableResult
         private static func score(
             _ item: Case, truth: Score, read: Score, mode: Mode, totals: inout Totals,
-        ) -> (pitch: Double, duration: Double) {
+        ) -> (pitch: Double?, duration: Double?) {
             let aligned = ScoreSemanticMetrics.alignNotefulParts(scoreA: truth, scoreB: read)
             print(ScoreSemanticMetrics.summaryRow(
                 tag: "[mscz-\(mode.tag)][\(item.name)]", scoreA: truth, scoreB: read,
@@ -203,7 +198,10 @@
             if dur.match.c > 0 {
                 totals.durPcts.append(Double(dur.match.m) / Double(dur.match.c))
             }
-            return (percent(pitch.pos.m, pitch.pos.c), percent(dur.match.m, dur.match.c))
+            return (
+                ScoreSemanticMetrics.percent(pitch.pos.m, pitch.pos.c),
+                ScoreSemanticMetrics.percent(dur.match.m, dur.match.c),
+            )
         }
 
         /// What the summary row cannot say: WHERE the two scores stop
@@ -612,23 +610,22 @@
     }
 
     extension MSCZGroundTruthSweep {
-        /// The number `summaryRow` prints as `pitch%` / `dur%` (0...100), with no denominator read as 0.
-        static func percent(_ matched: Int, _ count: Int) -> Double {
-            count > 0 ? 100 * Double(matched) / Double(count) : 0
+        static func printReport(_ tag: String, _ report: PDFImportReportCollector, _ pitch: Double?, _ dur: Double?) {
+            print(reportLine(tag: tag, report: report.snapshot(), pitchPercent: pitch, durationPercent: dur))
         }
 
         /// One `key=value` calibration line per file and mode, for reading the importer's own report
         /// against real accuracy. Values are numbers a regex `key=([-0-9.]+)` reads; the file name lives
         /// only in the bracketed `tag`.
         static func reportLine(
-            tag: String, report: PDFImportReport, pitchPercent: Double, durationPercent: Double,
+            tag: String, report: PDFImportReport, pitchPercent: Double?, durationPercent: Double?,
         ) -> String {
             func count(_ kinds: PDFPageReading...) -> Int {
                 report.pages.filter { kinds.contains($0) }.count
             }
             let tiers = report.glyphTiers
-            let pitch = String(format: "%.2f", pitchPercent)
-            let dur = String(format: "%.2f", durationPercent)
+            let pitch = pitchPercent.map { String(format: "%.2f", $0) } ?? "na"
+            let dur = durationPercent.map { String(format: "%.2f", $0) } ?? "na"
             return "\(tag) pitch=\(pitch) dur=\(dur) "
                 + "pages=\(report.pageCount) vector=\(count(.vectorMusic)) raster=\(count(.rasterMusic)) "
                 + "unread=\(count(.rasterNothing, .rasterFailed, .notRasterized)) "

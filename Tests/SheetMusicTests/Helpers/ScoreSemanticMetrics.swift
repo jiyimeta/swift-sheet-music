@@ -221,8 +221,14 @@ enum ScoreSemanticMetrics {
 
     // MARK: - Formatting helpers
 
+    /// `m` of `c` as 0...100, or nil when there is nothing to compare (`c == 0`). The one ratio behind both
+    /// `pctStr` and the MSCZ report line.
+    static func percent(_ m: Int, _ c: Int) -> Double? {
+        c > 0 ? Double(100 * m) / Double(c) : nil
+    }
+
     static func pctStr(_ m: Int, _ c: Int) -> String {
-        c > 0 ? "\(100 * m / c)%" : "n/a"
+        percent(m, c).map { "\(Int($0))%" } ?? "n/a"
     }
 
     static func dur(_ d: NoteDuration) -> String {
