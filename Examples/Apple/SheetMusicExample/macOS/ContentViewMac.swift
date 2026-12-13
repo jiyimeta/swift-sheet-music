@@ -216,6 +216,8 @@
         /// (= MuseScore's `#808080` on white). When OFF (print default),
         /// they are dropped entirely. Wired into `ScoreViewOptions.showsInvisibleElements`.
         @State private var showsInvisibleElements = false
+        /// Lyrics size, 1.0 to 2.0 (shown as 100 to 200 %). Wired into `ScoreViewOptions.lyricsScale`.
+        @State private var lyricsScale = 1.0
         /// When ON, vertical mode wraps to a fixed page-content width
         /// instead of the window width, so resizing the window scrolls
         /// the engraving instead of re-flowing it. This is
@@ -388,6 +390,7 @@
                     ? .collapse(minimumMeasures: 2)
                     : .disabled,
                 showsInvisibleElements: showsInvisibleElements,
+                lyricsScale: CGFloat(lyricsScale),
                 fixedLayoutWidth: useFixedLayoutWidth
                     ? pageContentWidth : nil,
             )
@@ -401,6 +404,7 @@
                     ? .collapse(minimumMeasures: 2)
                     : .disabled,
                 showsInvisibleElements: showsInvisibleElements,
+                lyricsScale: CGFloat(lyricsScale),
             )
         }
 
@@ -422,6 +426,7 @@
                     isMetronomeEnabled: $isMetronomeEnabled,
                     playbackRate: $playbackRate,
                     showsInvisibleElements: $showsInvisibleElements,
+                    lyricsScale: $lyricsScale,
                     useFixedLayoutWidth: $useFixedLayoutWidth,
                     honorAuthoredHiding: $honorAuthoredHiding,
                     transposeSemitones: $transposeSemitones,
@@ -497,6 +502,9 @@
                 rebuildLayoutsForOptionsChange()
             }
             .onChange(of: showsInvisibleElements) { _, _ in
+                rebuildLayoutsForOptionsChange()
+            }
+            .onChange(of: lyricsScale) { _, _ in
                 rebuildLayoutsForOptionsChange()
             }
             .onChange(of: honorAuthoredHiding) { _, _ in
@@ -3307,6 +3315,7 @@
                             ? .collapse(minimumMeasures: 2)
                             : .disabled,
                         showsInvisibleElements: showsInvisibleElements,
+                        lyricsScale: CGFloat(lyricsScale),
                     ),
                     pageIndex: $pageIndex,
                     totalPages: $totalPages,

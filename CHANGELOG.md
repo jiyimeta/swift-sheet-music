@@ -7,6 +7,19 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **`ScoreViewOptions.lyricsScale` / `LayoutOptionsWire.lyricsScale` / `ScorePageOptions.lyricsScale`: lyrics engraved
+  larger, with the score laid out again around them.** The multiplier runs from 1.0 (the engine's own size, the default)
+  to 2.0; a value that is not finite or not positive reads as 1. It scales the lyric font, the syllable widths and
+  spacing, the pitch between verses, the space the lyrics take below the staff, and the hyphen and melisma geometry
+  (dash length and padding, the melisma rule's start gap and minimum length). It does not scale instrument names, the
+  distance from the staff to the first lyric line, or `maxDashDistance`. The hyphen and melisma line thickness grows by
+  the square root of the scale (lines x sqrt(scale)). At 1.0 the output is byte-identical to before. Decisions: the
+  0.25 sp gap between lyric rows is not scaled; and at a scale other than 1 the melisma continuation rule (drawn from a
+  previous measure, minimum length 0.5 sp) and `emitMelismaLine` (minimum length 0.5 sp x scale) can disagree on a very
+  short melisma, one drawing a rule where the other does not.
+
 ## [4.53.0] - 2026-12-13
 
 ### Added
