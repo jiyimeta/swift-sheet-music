@@ -20,6 +20,14 @@ struct LayoutEntryTests {
         #expect(!first.commands.isEmpty)
     }
 
+    @Test("lyricsScale is absent on the wire at 1 and carried otherwise")
+    func lyricsScaleWireIsNilAtOne() {
+        let atOne = layoutOptions(lyricsScale: 1).wire.lyricsScale
+        let enlarged = layoutOptions(lyricsScale: 1.5).wire.lyricsScale
+        #expect(atOne == nil)
+        #expect(enlarged == 1.5)
+    }
+
     @Test("computeLayout for an unknown handle returns empty")
     func computeLayoutForUnknownHandleIsEmpty() {
         #expect(

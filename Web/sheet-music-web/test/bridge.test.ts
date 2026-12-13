@@ -44,6 +44,24 @@ const pageBreakScoreBytes = new TextEncoder().encode(`<?xml version="1.0" encodi
     </Staff>
   </Score>
 </museScore>`);
+const lyricScoreBytes = new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>
+<museScore version="4.60">
+  <Score>
+    <Division>480</Division>
+    <Part id="1">
+      <Staff id="1"><StaffType group="pitched"><name>stdNormal</name></StaffType></Staff>
+      <Instrument id="i"><longName>Voice</longName></Instrument>
+    </Part>
+    <Staff id="1">
+      <Measure>
+        <voice>
+          <Chord><durationType>half</durationType><Lyrics><text>la</text></Lyrics><Note><pitch>60</pitch><tpc>14</tpc></Note></Chord>
+          <Chord><durationType>half</durationType><Lyrics><text>li</text></Lyrics><Note><pitch>62</pitch><tpc>16</tpc></Note></Chord>
+        </voice>
+      </Measure>
+    </Staff>
+  </Score>
+</museScore>`);
 const inspectorScoreBytes = new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>
 <museScore version="4.60">
   <Score>
@@ -228,6 +246,22 @@ describe("wasm bridge parity with the Apple build", () => {
       expect(breaks.length).toBeGreaterThanOrEqual(2);
       expect(breaks[0]).toBe(0);
       expect(breaks[breaks.length - 1]).toBeGreaterThan(0);
+    } finally {
+      score.release();
+    }
+  });
+
+  // The bridge resolves an omitted `lyricsScale` to 1 before it reaches Swift: leaving it out draws what an
+  // explicit 1 draws, and a real scale draws something else (so the equality is not vacuous).
+  it("resolves an omitted lyricsScale to 1", () => {
+    const score = sheetMusic.loadScore(lyricScoreBytes);
+    try {
+      const request = { pageWidthMM: 210, pageHeightMM: 297 };
+      const omitted = score.layoutBytes(request);
+      const explicitOne = score.layoutBytes({ ...request, options: { lyricsScale: 1 } });
+      const enlarged = score.layoutBytes({ ...request, options: { lyricsScale: 2 } });
+      expect(digest(explicitOne)).toBe(digest(omitted));
+      expect(digest(enlarged)).not.toBe(digest(omitted));
     } finally {
       score.release();
     }
