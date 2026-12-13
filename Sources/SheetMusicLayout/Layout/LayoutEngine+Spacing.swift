@@ -1491,13 +1491,16 @@ extension LayoutEngine {
 
     /// `lyricsPairWidth(currentLyrics:currentWidth:nextWidth:metrics:)` with the current syllable's dash already read
     /// (`lyricsCarryDash`) — what a pair across a barline has from the bars' aggregates (`lyricJoinDemands`).
+    ///
+    /// The widths come already at the lyric scale (`chordLyricMaxWidth`); the room between the two syllables — a dash
+    /// and its pads, or the plain gap — is a lyric size too, so it is multiplied here.
     static func lyricsPairWidth(
         currentWidth: CGFloat, nextWidth: CGFloat, dashed: Bool, metrics: StaffMetrics,
     ) -> CGFloat {
         guard currentWidth > 0, nextWidth > 0 else { return 0 }
         let inter: CGFloat = dashed
-            ? metrics.sp * 0.5
-            : metrics.sp * 0.25
+            ? metrics.sp * 0.5 * metrics.lyricsScale
+            : metrics.sp * 0.25 * metrics.lyricsScale
         return currentWidth / 2 + inter + nextWidth / 2
     }
 
