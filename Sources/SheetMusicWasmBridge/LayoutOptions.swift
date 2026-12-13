@@ -124,7 +124,7 @@ extension EngravingSpacingOptions {
         collapseMultiMeasureRests: Bool,
         showsInvisibleElements: Bool,
         showsLyrics: Bool,
-        lyricsScale: Double,
+        lyricsScale: Double = 1,
         transposeSemitones: Int,
         hiddenStaves: [HiddenStaff],
         clefOverrides: [ClefOverride],
