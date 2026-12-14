@@ -7,6 +7,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- **MusicXML import: first and second endings (`<ending>`) are read.** They were dropped, so a repeated section played
+  its first ending on every pass and the engraved score had no volta brackets. They now import as volta spanners,
+  closed for `type="stop"` and open for `type="discontinue"`.
+
 ## [4.54.0] - 2026-12-14
 
 ### Added
