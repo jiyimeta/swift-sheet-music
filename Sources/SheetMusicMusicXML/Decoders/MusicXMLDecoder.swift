@@ -51,9 +51,11 @@ extension Score {
         // Hard-code division = 480 ticks per quarter, matching MuseScore's default
         // and the `*_ref.mscx` fixtures we semantic-compare against. MusicXML's
         // own `<divisions>` is part-local and would vary per fixture.
+        // First and second endings: without them a repeat plays every ending on every pass.
+        let withVoltas = MusicXMLVoltaDecoder.adding(MusicXMLVoltaDecoder.voltas(root: root), to: parts)
         var score = Score(
             division: 480,
-            parts: IdentifiedArray(parts),
+            parts: IdentifiedArray(withVoltas),
             systemMeasures: IdentifiedArray(systemMeasures),
             metaTags: metaTags,
             source: .musicXML,
