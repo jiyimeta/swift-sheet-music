@@ -1,0 +1,79 @@
+# OMR detector fine-tune, December 2026 — the plan fixed before training
+
+Written before the first training step, so a result cannot move the bar it is judged by. Every number below that
+is a limit or a threshold was set here; measurements are recorded under "Results" as they arrive.
+
+## Why fine-tune, and from what
+
+- The shipped detector is **run6** (`run6-clefctx/checkpoint_last.pt`, the bundled `model.json` names it), trained
+  on ~9300 synthetic pages: coverage families, textures and clef contexts in eight faces, clean and degraded.
+- Those datasets were deleted in September; regenerating them is about 51 GB and is out of budget. A fresh model
+  is therefore not an option at the scale that made run6. Fine-tuning run6 is: its weights load, strict, into
+  the current `SymbolNet` (62 classes, 568,996 parameters).
+- What run6 never saw is the owner's kind of score: multi-part pop arrangements with lyrics, chord symbols, tempo
+  marks and text. The fine-tune adds renders of those, and keeps synthetic renders as rehearsal so the rare
+  classes the real scores lack are not forgotten.
+
+## Data
+
+- **Real scores**: the owner's corpus grouped by song (`generate/score_groups.py`: same bytes, same normalized
+  name or name prefix, or melody-interval Jaccard >= 0.5). 674 files, 443 groups, split by group 70/10/20 with
+  seed 20261217: 306 train, 43 val, 94 test groups. One representative per group (most melody notes) is rendered
+  by MuseScore 4, the groups spread over four faces (Leland, Bravura, MScore, Petaluma) by a hash of the copy
+  name. **Test groups are never rendered for training**; `train.py --split-map` pins every real page to its
+  group's split.
+- **Rehearsal**: `gen_coverage` (28 sources), plus textures and clef contexts, in all eight ms4 faces, split by
+  page hash as before.
+- **Degraded copies** through `generate/profiles/scanner.toml` (`build_dataset freeze`) for the first two pages of
+  every rehearsal render and of every render in ONE real-score face bucket (MScore), about 800 pages. The renders
+  came to 5058 real pages (about 15 a score) and 903 rehearsal pages, and run6's degraded prep root cost 1.16 MB
+  a page (5.4 GB for 4637 pages), so degrading every page would take the whole storage budget twice over. The
+  subset is hard-linked into its own root (no extra space) and frozen there. Every train tile is still
+  photometrically augmented, which on 2026-08-28 moved held-out degraded recall 0.8530 -> 0.9732 on a corruption
+  never trained on.
+- **Ignore regions**: label glyphs outside the vocabulary (`unknown*`) and `restOther` are written as
+  `ignore_regions_px`; the heatmap loss skips them instead of learning them as background.
+
+## Budgets
+
+- **Storage**: everything under `ft-data/`, at most 3.5 GiB for the whole fine-tune (renders, labels, prep roots,
+  checkpoints), monitored by `run_bounded.py` with an 8 GiB free-space floor. Raw renders may be deleted once
+  their prep roots exist; they are regenerable.
+- **Compute**: at most 4 hours of MPS training wall clock for the run that is compared, and one pilot epoch
+  before it to size the schedule.
+
+## Schedule
+
+- Init from run6 `checkpoint_last.pt`; AdamW, lr 3e-4 (a third of run6's), cosine to 0, photometric
+  augmentation, tile 384 / overlap 64, batch 16, seed 20261217.
+- `--samples-per-epoch` pinned so the epoch count, not the pool size, sets the step count; the value is chosen
+  from the pilot epoch's wall clock to fit the compute budget.
+- Both `checkpoint.pt` (best val loss) and `checkpoint_last.pt` are kept; val loss has misled checkpoint selection
+  before (Training/README, "selecting the checkpoint on val loss was wrong"), so the candidate is chosen on the
+  metrics below, not on val loss.
+
+## Metrics, and what decides
+
+Measured for run6 and for the candidate on **the same binary**, only the model root differing:
+
+1. **Detector seam on held-out pages** (`OMR_DETECT_EVAL`): recall, precision, origin error — on real-score val
+   pages, and on rehearsal val pages (the forgetting check).
+2. **End to end, full-note** (`MSCZGroundTruthEvalHarness`, `[mscz-full]` rows): strict F1 of (onset, pitch,
+   value) over every chord note and voice, failed files in the denominator, on the owner's own exported PDFs
+   through the 300 dpi scan path. Files whose vector reading is below 0.8 F1 are a PDF/MSCZ mismatch and are
+   reported apart.
+
+Decided on val; reported once on test:
+
+- **Adopt** the candidate only if, on val groups, raster full-note micro F1 improves by at least 1.0 point, and
+  rehearsal-val detector recall drops by no more than 0.5 point. Every file whose F1 drops by 5 points or more is
+  explained before adoption.
+- **Stop training early** if real-val detector recall has not improved over run6 after two epochs.
+- The test-group numbers are run once, for the candidate that val selected, and reported as they come out.
+
+Adoption here means a model offered to the owner for the next folino release, with a side-by-side of the
+original score and both readings; nothing ships without the owner's go.
+
+## Results
+
+(filled in as measured)
