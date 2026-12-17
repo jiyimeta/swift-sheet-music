@@ -68,6 +68,29 @@
             #expect(tile[11] == Float(0), "out-of-image must be a literal 0.0")
         }
 
+        /// The detector reads a page through `OMRPrepNormalize.View` rather than a normalized bitmap; every tile it
+        /// hands the classifier must be the tile the bitmap gave it, padding included, in both scale directions.
+        @Test(arguments: [11.0, 21.0])
+        func aViewGivesTheClassifierTheNormalizedBitmapsTiles(spacingPx: Double) throws {
+            var state: UInt32 = 12345
+            let pixels = (0 ..< 700 * 300).map { _ -> UInt8 in
+                state = state &* 1_664_525 &+ 1_013_904_223
+                return UInt8(truncatingIfNeeded: state >> 24)
+            }
+            let page = GrayBitmap(pixels: pixels, width: 700, height: 300, dpi: 300)
+            let throughView = RecordingClassifier(manifest: Self.manifest(mean: 0.5, std: 0.25))
+            let throughBitmap = RecordingClassifier(manifest: Self.manifest(mean: 0.5, std: 0.25))
+            let view = try #require(OMRPrepNormalize.view(page, staffSpacingPx: spacingPx, targetStaffSpacePx: 12))
+            let bitmap = try #require(OMRPrepNormalize.normalize(
+                page, staffSpacingPx: spacingPx, targetStaffSpacePx: 12,
+            ))
+            _ = try OMRGlyphDetector(classifier: throughView).tiles(over: view)
+            _ = try OMRGlyphDetector(classifier: throughBitmap).tiles(over: bitmap.bitmap)
+            #expect(throughView.tiles.count == throughBitmap.tiles.count)
+            #expect(throughView.tiles.count >= 2, "a single tile would not exercise the origins past the first")
+            #expect(throughView.tiles == throughBitmap.tiles)
+        }
+
         /// staffSpacingPx == 0 means no staff was found: there is no scale to
         /// normalize against, so the page yields no glyphs AND says so.
         @Test func aPageWithNoStaffYieldsNoGlyphsAndDiagnoses() throws {

@@ -64,7 +64,9 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
             ))
             return []
         }
-        guard let normalized = OMRPrepNormalize.normalize(
+        // A view, not a normalized bitmap: a continuous-view page normalizes to hundreds of megapixels, and the
+        // tiles are all the detector needs of it.
+        guard let normalized = OMRPrepNormalize.view(
             deskewed, staffSpacingPx: analysis.staffSpacingPx,
             targetStaffSpacePx: manifest.staffSpacePx,
         ) else {
@@ -75,7 +77,7 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
             ))
             return []
         }
-        let detections = try tiles(over: normalized.bitmap)
+        let detections = try tiles(over: normalized)
         if detections.isEmpty {
             diagnostics?(PDFImportDiagnostic(
                 severity: .warning, location: "page \(pageIndex)",
@@ -132,6 +134,10 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
     /// Internal rather than private so the unit tests can drive tiling and
     /// head-shape validation without constructing a page analysis.
     func tiles(over bitmap: GrayBitmap) throws -> [OMRDetectorDecode.Detection] {
+        try tiles(over: OMRPrepNormalize.View(identity: bitmap))
+    }
+
+    func tiles(over bitmap: OMRPrepNormalize.View) throws -> [OMRDetectorDecode.Detection] {
         let xs = OMRTiling.origins(extent: bitmap.width, tile: manifest.tile, overlap: manifest.overlap)
         let ys = OMRTiling.origins(extent: bitmap.height, tile: manifest.tile, overlap: manifest.overlap)
         var perTile: [(origin: CGPoint, detections: [OMRDetectorDecode.Detection])] = []
@@ -174,7 +180,7 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
     /// normalization is computed in `Double` and narrowed once. Both mirror
     /// `Training/model/dataset.py::_load_tile_image`; a drift in either is a
     /// silent numeric divergence from the trained model.
-    private func tile(from bitmap: GrayBitmap, originX: Int, originY: Int) -> [Float] {
+    private func tile(from bitmap: OMRPrepNormalize.View, originX: Int, originY: Int) -> [Float] {
         let tile = manifest.tile
         var values = [Float](repeating: 0, count: tile * tile)
         let maxX = min(tile, bitmap.width - originX)

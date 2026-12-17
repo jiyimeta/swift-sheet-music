@@ -110,6 +110,8 @@
             #expect(OMRPrepNormalize.normalize(
                 page, staffSpacingPx: 0.1, targetStaffSpacePx: 12,
             ) == nil)
+            // 14.4 GP: past the view's time bound too, so the detector does not spend hours on a misread.
+            #expect(OMRPrepNormalize.view(page, staffSpacingPx: 0.1, targetStaffSpacePx: 12) == nil)
         }
 
         @Test func aSpacingSoSmallTheScaleIsInfiniteIsRefused() {
@@ -117,6 +119,20 @@
             #expect(OMRPrepNormalize.normalize(
                 page, staffSpacingPx: .leastNonzeroMagnitude, targetStaffSpacePx: 12,
             ) == nil)
+            #expect(OMRPrepNormalize.view(
+                page, staffSpacingPx: .leastNonzeroMagnitude, targetStaffSpacePx: 12,
+            ) == nil)
+        }
+
+        /// A continuous-view page: 9000 x 2000 px with 6 px staff spaces normalizes to 72 MP, past the bitmap budget,
+        /// and was read as empty when the detector normalized into a bitmap (5 of the 200-file eval's long pages). The
+        /// detector reads it through a view instead, which allocates nothing of that size.
+        @Test func aContinuousPagePastTheBitmapBudgetIsStillReadThroughAView() throws {
+            let page = RasterTestBitmaps.blank(widthPx: 9000, heightPx: 2000, dpi: 300)
+            #expect(OMRPrepNormalize.normalize(page, staffSpacingPx: 6, targetStaffSpacePx: 12) == nil)
+            let view = try #require(OMRPrepNormalize.view(page, staffSpacingPx: 6, targetStaffSpacePx: 12))
+            #expect(view.width == 18000)
+            #expect(view.height == 4000)
         }
 
         /// The budget is for misreads, not for low-resolution scans: a coarse page whose staff space is half the
