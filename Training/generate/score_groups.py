@@ -17,10 +17,12 @@ Two files are one song when any of these links them, transitively:
 Grouping errs toward merging: two songs merged cost an independent group, one song split costs a leaked evaluation.
 
 Usage:
-    python3 -m generate.score_groups --root ~/Documents/MuseScore3 --seed 20261217 --out groups.json \
+    python3 -m generate.score_groups group --root ~/Documents/MuseScore3 --seed 20261217 --out groups.json \
         [--eval-list names.txt]
+    python3 -m generate.score_groups stage --groups groups.json --root ~/Documents/MuseScore3 \
+        --out-dir sources/ [--splits train val] [--per-group 1]
 
-The output carries file names, so it belongs beside the corpus, never in the repository.
+The outputs carry file names, so they belong beside the corpus, never in the repository.
 """
 
 from __future__ import annotations
@@ -236,13 +238,66 @@ def build(root: Path, seed: int, eval_names: set[str] | None = None) -> dict:
     }
 
 
+def source_id_for(copy_name: str) -> str:
+    """The id `build_dataset.collect_sources` gives a file passed through `--extra-sources`."""
+    path = Path(copy_name)
+    return f"{'extz' if path.suffix.lower() == '.mscz' else 'ext'}_{path.stem}"
+
+
+def stage(groups: dict, root: Path, out_dir: Path, splits: tuple[str, ...], per_group: int = 1) -> dict:
+    """Copy `per_group` members of every group in `splits` into `out_dir` for `build_dataset --extra-sources`,
+    and write the split map the trainer reads (`train.py --split-map`).
+
+    A group's members are near-duplicates, so the most note-rich ones are taken rather than all of them. A copy
+    is named by its main `.mscx` digest — `score_<sha256[:16]>` — so neither the directory nor a source id
+    carries a title. Members of a split not asked for are never copied: a test group cannot reach training by
+    being staged by mistake.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    selection, split_map = [], {}
+    for entry in groups["members"]:
+        if entry["split"] not in splits:
+            continue
+        ranked = []
+        for name in entry["members"]:
+            path = root / name
+            xml = read_mscx(path)
+            notes = sum(len(line) for line in melody_lines(xml))
+            ranked.append((-notes, name, hashlib.sha256(xml).hexdigest(), path))
+        for minus_notes, name, digest, path in sorted(ranked)[:per_group]:
+            copy = f"score_{digest[:16]}{path.suffix.lower()}"
+            (out_dir / copy).write_bytes(path.read_bytes())
+            split_map[source_id_for(copy)] = entry["split"]
+            selection.append({"origin": name, "copy": copy, "group": entry["id"], "split": entry["split"],
+                              "melody_notes": -minus_notes})
+    (out_dir / "selection.json").write_text(json.dumps(selection, ensure_ascii=False, indent=1) + "\n",
+                                            encoding="utf-8")
+    (out_dir / "split-map.json").write_text(json.dumps(split_map, indent=1, sort_keys=True) + "\n",
+                                            encoding="utf-8")
+    return {"staged": len(selection), "by_split": {s: sum(1 for x in selection if x["split"] == s) for s in splits}}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--eval-list", type=Path, help="one corpus-relative name per line, the old eval population")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    group_cmd = sub.add_parser("group", help="group a corpus and split it")
+    group_cmd.add_argument("--root", type=Path, required=True)
+    group_cmd.add_argument("--seed", type=int, required=True)
+    group_cmd.add_argument("--out", type=Path, required=True)
+    group_cmd.add_argument("--eval-list", type=Path,
+                           help="one corpus-relative name per line, the old eval population")
+    stage_cmd = sub.add_parser("stage", help="copy groups' representatives for build_dataset --extra-sources")
+    stage_cmd.add_argument("--groups", type=Path, required=True, help="the `group` command's output")
+    stage_cmd.add_argument("--root", type=Path, required=True)
+    stage_cmd.add_argument("--out-dir", type=Path, required=True)
+    stage_cmd.add_argument("--splits", nargs="+", default=["train", "val"], choices=["train", "val", "test"])
+    stage_cmd.add_argument("--per-group", type=int, default=1)
     args = parser.parse_args(argv)
+    if args.cmd == "stage":
+        groups = json.loads(args.groups.read_text(encoding="utf-8"))
+        result = stage(groups, args.root.expanduser().resolve(), args.out_dir, tuple(args.splits), args.per_group)
+        print(f"[score-groups][stage] staged={result['staged']} by_split={result['by_split']} dir={args.out_dir}")
+        return 0
     eval_names = None
     if args.eval_list:
         eval_names = {line.strip() for line in args.eval_list.read_text(encoding="utf-8").splitlines() if line.strip()}

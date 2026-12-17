@@ -1,6 +1,7 @@
+import json
 import zipfile
 
-from generate import score_groups
+from generate import build_dataset, score_groups
 
 
 def mscx(*staves):
@@ -97,6 +98,37 @@ def test_the_split_is_a_pure_function_of_seed_and_group():
     assert score_groups.split_of_group("abc", 3) == score_groups.split_of_group("abc", 3)
     seen = {score_groups.split_of_group(f"g{i}", 3) for i in range(200)}
     assert seen == {"train", "val", "test"}
+
+
+def test_stage_copies_the_richest_member_of_the_asked_splits_only(tmp_path):
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    write_mscz(corpus / "Song.mscz", mscx(TUNE[:10]))
+    write_mscz(corpus / "Song_long.mscz", mscx(TUNE))
+    write_mscz(corpus / "Held.mscz", mscx(OTHER))
+    groups = {"members": [
+        {"id": "g1", "split": "train", "members": ["Song.mscz", "Song_long.mscz"], "in_eval": []},
+        {"id": "g2", "split": "test", "members": ["Held.mscz"], "in_eval": []},
+    ]}
+    out = tmp_path / "staged"
+    result = score_groups.stage(groups, corpus, out, ("train", "val"))
+    assert result == {"staged": 1, "by_split": {"train": 1, "val": 0}}
+    copies = sorted(p.name for p in out.glob("*.mscz"))
+    digest = score_groups.hashlib.sha256(score_groups.read_mscx(corpus / "Song_long.mscz")).hexdigest()
+    assert copies == [f"score_{digest[:16]}.mscz"]
+    split_map = json.loads((out / "split-map.json").read_text())
+    assert split_map == {f"extz_score_{digest[:16]}": "train"}
+    selection = json.loads((out / "selection.json").read_text())
+    assert [s["origin"] for s in selection] == ["Song_long.mscz"]
+
+
+def test_a_staged_source_id_matches_build_dataset(tmp_path):
+    # Pinned against the builder itself, not a copy of its rule: the split map is useless if the ids drift.
+    (tmp_path / "score_ab.mscz").write_bytes(b"")
+    (tmp_path / "score_cd.mscx").write_bytes(b"")
+    built = {s["source_id"] for s in build_dataset.collect_sources(0, 0, [tmp_path], coverage=False)
+             if s["kind"].startswith("extra_")}
+    assert built == {score_groups.source_id_for("score_ab.mscz"), score_groups.source_id_for("score_cd.mscx")}
 
 
 def test_the_old_eval_population_is_marked(tmp_path):
