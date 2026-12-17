@@ -17,6 +17,10 @@
         var pageIndex: Int
         var image: Image
         var glyphs: [Glyph]
+        /// Ink boxes `[x0, y0, x1, y1]`, normalized pixels like `glyphs`, of label glyphs that are no target but
+        /// not background either (`OMRPrepTargets.isIgnored`). Nil, and so absent from the JSON, when a page has
+        /// none: a page without one writes the bytes it wrote before the field existed.
+        var ignoreRegionsPx: [[Double]]?
 
         struct Image: Codable, Equatable {
             var file: String
@@ -70,6 +74,7 @@
             case pageIndex = "page_index"
             case image
             case glyphs
+            case ignoreRegionsPx = "ignore_regions_px"
         }
     }
 

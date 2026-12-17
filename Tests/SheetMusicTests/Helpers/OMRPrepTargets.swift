@@ -27,17 +27,27 @@
 
         static let unreachable: Set = ["fine", "toCoda"]
 
+        /// Label classes whose ink is neither a target nor background: a codepoint outside the vocabulary (a
+        /// tempo mark's note `metNoteQuarterUp`, a `wiggleGlissando`, …) and a rest whose duration the vocabulary
+        /// cannot name. Training as background would teach the detector to suppress a notehead-shaped or
+        /// rest-shaped mark; the loss skips their boxes instead. `stem` and `staff5Lines` are not here: they are
+        /// on every page, and a notehead predicted on one is exactly the false positive the loss must see.
+        static func isIgnored(_ className: String) -> Bool {
+            className.hasPrefix("unknown") || className == "restOther"
+        }
+
         /// Forwards to the table that now lives in `SheetMusicPDF`. Kept as a
         /// name so the label pipeline's many call sites need no churn.
         static var trainableVocabulary: [String] {
             OMRGlyphVocabulary.trainable
         }
 
-        static func glyphs(
+        /// Clean page space (y-up points) → normalized pixels (y-down), through the page's `labelTransform`.
+        private static func pixelMap(
             page: OMRPageLabels, transform: PageTransform, scale: Double,
-        ) -> (glyphs: [OMRPrepPage.Glyph], droppedNoBBox: Int) {
+        ) -> (CGPoint) -> [Double] {
             let map = OMRHybridFrontEnd.pointMap(page: page, transform: transform)
-            let toPixel = { (point: CGPoint) -> [Double] in
+            return { point in
                 let mapped = map(point)
                 let perPoint = transform.dpi / 72.0
                 return [
@@ -45,6 +55,26 @@
                     (Double(transform.heightPx) - Double(mapped.y) * perPoint) * scale,
                 ]
             }
+        }
+
+        /// The ink boxes of the page's `isIgnored` glyphs, `[x0, y0, x1, y1]` in the same pixels as `glyphs`. A
+        /// glyph with no ink box has nothing to ignore and is skipped.
+        static func ignoreRegions(
+            page: OMRPageLabels, transform: PageTransform, scale: Double,
+        ) -> [[Double]] {
+            let toPixel = pixelMap(page: page, transform: transform, scale: scale)
+            return page.glyphs.compactMap { glyph in
+                guard isIgnored(glyph.className), let box = glyph.bboxPt, box.count == 4 else { return nil }
+                let a = toPixel(CGPoint(x: box[0], y: box[1]))
+                let b = toPixel(CGPoint(x: box[2], y: box[3]))
+                return [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
+            }
+        }
+
+        static func glyphs(
+            page: OMRPageLabels, transform: PageTransform, scale: Double,
+        ) -> (glyphs: [OMRPrepPage.Glyph], droppedNoBBox: Int) {
+            let toPixel = pixelMap(page: page, transform: transform, scale: scale)
             var out: [OMRPrepPage.Glyph] = []
             var dropped = 0
             for glyph in page.glyphs where isTrainable(glyph.className) {

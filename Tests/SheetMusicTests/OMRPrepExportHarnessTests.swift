@@ -88,7 +88,8 @@
             let totals = result.totals
             print(
                 "[prep][SUMMARY] renders=\(result.renders) pages=\(totals.pages) "
-                    + "glyphs=\(totals.glyphs) dropped_no_bbox=\(totals.droppedNoBBox) "
+                    + "glyphs=\(totals.glyphs) ignore_regions=\(totals.ignoreRegions) "
+                    + "dropped_no_bbox=\(totals.droppedNoBBox) "
                     + "skipped_no_staff=\(totals.skippedNoStaff) "
                     + "skipped_implausible_scale=\(totals.skippedImplausibleScale) "
                     + "oversize=\(totals.oversize) "
