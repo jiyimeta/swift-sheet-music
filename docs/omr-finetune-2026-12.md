@@ -76,4 +76,31 @@ original score and both readings; nothing ships without the owner's go.
 
 ## Results
 
-(filled in as measured)
+### Data as built (2026-12-17)
+
+| Prep root | Pages | Glyphs | Ignore regions |
+| --- | --- | --- | --- |
+| real-Leland / Bravura / Petaluma / MScore | 1161 / 1168 / 1322 / 1404 | 284k / 295k / 319k / 370k | 1965 / 1518 / 1867 / 1963 |
+| real-MScore degraded (first two pages a render) | 164 | 37k | 285 |
+| rehearsal | 903 | 136k | 0 |
+| rehearsal degraded, two shards | 241 + 247 | 40k + 39k | 0 |
+
+Train 5679 pages (195,032 tiles), val 765 pages (26,463 tiles); the 166 test pages are rehearsal pages by page hash
+(real test groups were never rendered). Prep failures 0 in every root. Departures from the Data section, decided
+before training: the degraded rehearsal subset was frozen in two render shards, because a degraded raw page
+costs ~3.5 MB (noise does not compress) and all 489 at once hit the 3.5 GiB budget; eight continuous-view MScore
+pages over 60 MP were left out of the degraded subset (PIL refuses past 179 MP). Peak under `ft-data/`
+3.17 GB, 2.28 GB after the train raw renders were deleted.
+
+### run6, the baseline (exported through the same path as a candidate, `OMR_MODEL_ROOT`)
+
+- Detector seam, real val renders (41 renders, 608 pages): recall 0.9692, precision 0.9917, origin error
+  0.0356 sp.
+- Detector seam, rehearsal val pages (73): recall 0.8716, precision 0.8595. The adoption floor is therefore
+  recall 0.8666.
+- Full-note, val groups (67 scores with a PDF twin; 10 below 0.8 vector F1 are reported apart): raster micro F1
+  0.7925 over all, **0.8380 over the 57 clean ones** (macro 0.8369); vector 0.9221 / 0.9702. The adoption bar is
+  therefore clean raster micro F1 0.8480.
+- The five continuous-view pages that read empty before the normalization view all read now: full-note raster F1
+  0.899, 0.795, 0.784, 0.787, and 0.001 for 私らしく生きてみたい, whose own vector reading is 0.39 (a PDF/MSCZ
+  mismatch).
