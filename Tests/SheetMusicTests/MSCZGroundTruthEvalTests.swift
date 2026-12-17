@@ -39,10 +39,14 @@
                 Issue.record("OMR_MSCZ_EVAL=1 but OMR_MSCZ_ROOT / OMR_MSCZ_PDF_ROOT is unset")
                 return
             }
+            // `OMR_MSCZ_LIST_FILE`: one corpus-relative name per line — a song group split's population.
+            let listed = try Self.env("OMR_MSCZ_LIST_FILE").map { path in
+                try Set(String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init))
+            }
             let cases = MSCZGroundTruthSweep.cases(
                 msczRoot: URL(fileURLWithPath: msczRoot, isDirectory: true),
                 pdfRoot: URL(fileURLWithPath: pdfRoot, isDirectory: true),
-                limit: Self.limit(), matching: Self.env("OMR_MSCZ_ONLY"),
+                limit: Self.limit(), matching: Self.env("OMR_MSCZ_ONLY"), listed: listed,
             )
             guard !cases.isEmpty else {
                 Issue.record("no .mscz/.pdf pairs under \(msczRoot) + \(pdfRoot) — run the prep script")

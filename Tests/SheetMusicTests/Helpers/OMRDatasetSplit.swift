@@ -35,6 +35,45 @@
             return bucket < 90 ? .val : .test
         }
 
+        /// The split `train.py --split-map` gives a page: a source the map names takes the map's split for
+        /// every page (a real score's song group), any other the page hash.
+        static func of(
+            sourceId: String, pageIndex: Int, seed: Int, overrides: [String: OMRDatasetSplit],
+        ) -> OMRDatasetSplit {
+            overrides[sourceId] ?? of(sourceId: sourceId, pageIndex: pageIndex, seed: seed)
+        }
+
+        /// `OMR_SPLIT_MAP`, the JSON object (`source_id` -> `train`|`val`|`test`) the trainer read, loaded once.
+        /// Unset is no overrides. Set but unreadable, or naming a split that does not exist, stops the run: a
+        /// sweep that fell back to the hash would report real-score training pages as held out.
+        static let environmentOverrides: [String: OMRDatasetSplit] = {
+            guard let path = ProcessInfo.processInfo.environment["OMR_SPLIT_MAP"] else { return [:] }
+            do {
+                return try overrides(json: Data(contentsOf: URL(fileURLWithPath: path)))
+            } catch {
+                fatalError("OMR_SPLIT_MAP=\(path): \(error)")
+            }
+        }()
+
+        struct UnknownSplit: Error, CustomStringConvertible {
+            let sourceId: String
+            let value: String
+            var description: String {
+                "\(sourceId) names split \(value), not train / val / test"
+            }
+        }
+
+        static func overrides(json: Data) throws -> [String: OMRDatasetSplit] {
+            let raw = try JSONDecoder().decode([String: String].self, from: json)
+            return try raw.mapValues { value in
+                guard let split = OMRDatasetSplit(rawValue: value) else {
+                    let key = raw.first { $0.value == value }?.key ?? "?"
+                    throw UnknownSplit(sourceId: key, value: value)
+                }
+                return split
+            }
+        }
+
         /// The source a render was engraved from.
         ///
         /// A clean render records it (`render.json`'s

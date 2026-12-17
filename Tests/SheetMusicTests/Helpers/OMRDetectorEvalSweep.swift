@@ -223,7 +223,10 @@
                 let split: String
                 if let sourceId, let seed {
                     split = OMRDatasetSplit
-                        .of(sourceId: sourceId, pageIndex: page.page.index, seed: seed)
+                        .of(
+                            sourceId: sourceId, pageIndex: page.page.index, seed: seed,
+                            overrides: OMRDatasetSplit.environmentOverrides,
+                        )
                         .rawValue
                 } else {
                     split = "unattributed"

@@ -92,8 +92,12 @@
         /// reading one file's rows is otherwise an hour's wait — which is
         /// enough friction to make "look at the actual divergence" the step
         /// that gets skipped in favor of guessing from the summary row.
+        /// `listed`: corpus-relative names to keep — a song group's split (`Training/generate/score_groups.py`), named
+        /// from Python, whose Unicode normalization need not be the enumerator's. No conversion is needed for that:
+        /// `String` equality and hashing are canonical equivalence, so a decomposed name on disk is its composed
+        /// spelling in the list (`MSCZCaseListTests`).
         static func cases(
-            msczRoot: URL, pdfRoot: URL, limit: Int, matching: String? = nil,
+            msczRoot: URL, pdfRoot: URL, limit: Int, matching: String? = nil, listed: Set<String>? = nil,
         ) -> [Case] {
             let root = msczRoot.standardizedFileURL.path
             let walker = FileManager.default.enumerator(atPath: root)
@@ -102,6 +106,7 @@
                 if entry.hasSuffix(".mscz") { relatives.append(entry) }
             }
             if let matching { relatives = relatives.filter { $0.contains(matching) } }
+            if let listed { relatives = relatives.filter { listed.contains($0) } }
             var out: [Case] = []
             for relative in relatives.sorted() {
                 let pdf = pdfRoot.appendingPathComponent(
