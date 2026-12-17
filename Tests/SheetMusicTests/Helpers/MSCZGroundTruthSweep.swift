@@ -73,6 +73,11 @@
             var durPcts: [Double] = []
             var notesTruth = 0
             var notesRead = 0
+            /// `ScoreSemanticMetrics.FullNoteCounts` summed over every file whose truth loaded, a reading that
+            /// threw included as its truth notes with nothing read.
+            var fullNotes = ScoreSemanticMetrics.FullNoteCounts()
+            /// Per-file strict F1 over the same files: 0 for a failed or empty reading of a score with notes.
+            var fullNoteF1s: [Double] = []
         }
 
         /// Pair every `*.mscz` under `msczRoot` with the PDF the prep script
@@ -134,11 +139,19 @@
                     }
                     let percents = score(item, truth: truth, read: read, mode: mode, totals: &totals)
                     printReport(tag, collector, percents.pitch, percents.duration)
+                    recordFullNotes(
+                        ScoreSemanticMetrics.fullNoteCounts(truth: truth, read: read),
+                        tag: "[mscz-full][\(mode.tag)][\(item.name)]", failed: false, totals: &totals,
+                    )
                     if dumpDivergence { dump(item, truth: truth, read: read, mode: mode) }
                 } catch {
                     totals.failed += 1
                     print("[mscz-fail] mode=\(mode.tag) file=\(item.name) error=\(error)")
                     printReport(tag, collector, 0, 0) // a thrown parse is a real failure, not "nothing to compare"
+                    recordFullNotes(
+                        .init(truth: ScoreSemanticMetrics.fullNoteTotal(truth)),
+                        tag: "[mscz-full][\(mode.tag)][\(item.name)]", failed: true, totals: &totals,
+                    )
                 }
             }
             return totals
@@ -587,7 +600,9 @@
                 print("\(tag) class=\(name) vector=\(v[name] ?? 0) raster=\(r[name] ?? 0)")
             }
         }
+    }
 
+    extension MSCZGroundTruthSweep {
         /// `n/a` rather than `0.0000` over an empty population, for the
         /// reason `OMRDetectorEvalHarness.printScoreSummary` gives: a zero
         /// that means "nothing was scored" reads as a real, terrible score.
@@ -605,7 +620,34 @@
                 + "pitchMean=\(fmt(totals.pitchPcts, mean)) "
                 + "durP50=\(fmt(totals.durPcts) { OMRDetectorMetrics.percentile($0, 0.5) }) "
                 + "durMean=\(fmt(totals.durPcts, mean)) "
-                + "notesTruth=\(totals.notesTruth) notesRead=\(totals.notesRead)"
+                + "notesTruth=\(totals.notesTruth) notesRead=\(totals.notesRead) "
+                + fullNoteSummary(totals)
+        }
+
+        /// The full-note fields of the summary line. Micro ratios pool every note of every file; `fullMacroF1`
+        /// averages the per-file F1, so one long score cannot carry the corpus.
+        static func fullNoteSummary(_ totals: Totals) -> String {
+            func ratio(_ matched: Int, _ compared: Int) -> String {
+                compared > 0 ? String(format: "%.4f", Double(matched) / Double(compared)) : "n/a"
+            }
+            let full = totals.fullNotes
+            let macro = totals.fullNoteF1s.isEmpty
+                ? "n/a"
+                : String(format: "%.4f", totals.fullNoteF1s.reduce(0, +) / Double(totals.fullNoteF1s.count))
+            return "fullTruth=\(full.truth) fullRead=\(full.read) fullStrict=\(full.strict) "
+                + "fullOnset=\(full.onset) fullBag=\(full.bag) "
+                + "fullRecall=\(ratio(full.strict, full.truth)) fullPrecision=\(ratio(full.strict, full.read)) "
+                + "fullF1=\(ratio(2 * full.strict, full.truth + full.read)) fullMacroF1=\(macro)"
+        }
+
+        static func recordFullNotes(
+            _ counts: ScoreSemanticMetrics.FullNoteCounts, tag: String, failed: Bool, totals: inout Totals,
+        ) {
+            print(ScoreSemanticMetrics.fullNoteRow(tag: tag, counts: counts, failed: failed))
+            totals.fullNotes += counts
+            if let f1 = counts.strictF1 {
+                totals.fullNoteF1s.append(f1)
+            }
         }
     }
 
