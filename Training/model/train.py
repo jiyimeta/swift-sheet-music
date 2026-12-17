@@ -52,6 +52,19 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                               "held out of one root is held out of all of "
                               "them.")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--init-from", type=Path, default=None,
+                         help="A checkpoint.pt whose weights start the run "
+                              "(fine-tuning) instead of a fresh "
+                              "initialization. Its vocabulary must be this "
+                              "one: a head of another width is refused, "
+                              "never silently resized. The optimizer and "
+                              "schedule start fresh.")
+    parser.add_argument("--split-map", type=Path, default=None,
+                         help="JSON object source_id -> train|val|test. "
+                              "Overrides the page hash for the sources it "
+                              "names (real scores split by song group, "
+                              "generate.score_groups); a test source is "
+                              "then never trained or validated on.")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -219,7 +232,15 @@ def main(argv: list[str] | None = None) -> int:
         "weight_decay": _WEIGHT_DECAY, "tile": args.tile,
         "overlap": args.overlap, "seed": args.seed, "device": str(device),
         "limit": args.limit, "workers": workers, "augment": args.augment,
+        "init_from": str(args.init_from) if args.init_from else None,
+        "split_map": str(args.split_map) if args.split_map else None,
     }
+    split_map = None
+    if args.split_map is not None:
+        split_map = json.loads(args.split_map.read_text(encoding="utf-8"))
+        unknown = sorted({v for v in split_map.values()} - {"train", "val", "test"})
+        if unknown:
+            raise ValueError(f"--split-map names a split that does not exist: {unknown}")
     log_lines = [
         f"hyperparams {json.dumps(hyperparams, sort_keys=True)}",
         f"versions {json.dumps(_package_versions(), sort_keys=True)}",
@@ -231,9 +252,11 @@ def main(argv: list[str] | None = None) -> int:
 
     train_ds = dataset.SymbolTiles(index, "train", tile=args.tile,
                                     overlap=args.overlap, seed=args.seed,
-                                    augment=augment.from_name(args.augment))
+                                    augment=augment.from_name(args.augment),
+                                    split_map=split_map)
     val_ds = dataset.SymbolTiles(index, "val", tile=args.tile,
-                                  overlap=args.overlap, seed=args.seed)
+                                  overlap=args.overlap, seed=args.seed,
+                                  split_map=split_map)
     # An empty val split used to be tolerated: every epoch logged
     # `val_loss=nan`, no epoch ever beat `best_val = inf`, and the run
     # still wrote a checkpoint — the LAST epoch's weights, not the best
@@ -276,7 +299,13 @@ def main(argv: list[str] | None = None) -> int:
     train_loader = _make_loader(train_ds, args.batch, train_sampler, workers)
     val_loader = _make_loader(val_ds, args.batch, None, workers)
 
-    model = net.SymbolNet(num_classes=len(prep.VOCABULARY)).to(device)
+    model = net.SymbolNet(num_classes=len(prep.VOCABULARY))
+    if args.init_from is not None:
+        state = torch.load(args.init_from, map_location="cpu", weights_only=True)["model_state_dict"]
+        # `strict=True` refuses a missing or extra key; a head of another width is a shape mismatch, which
+        # `load_state_dict` raises on too — the vocabulary is frozen, and a resized head would be another model.
+        model.load_state_dict(state, strict=True)
+    model = model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr,
                                    weight_decay=_WEIGHT_DECAY)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(

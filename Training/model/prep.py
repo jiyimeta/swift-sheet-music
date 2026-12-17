@@ -79,6 +79,11 @@ class PrepPage:
     png_path: Path
     image: ImageInfo
     glyphs: list[Glyph]
+    #: Ink boxes `(x0, y0, x1, y1)`, normalized pixels like `glyphs`, of label glyphs that are no detector target
+    #: but are not background either — a tempo mark's note, a wavy glissando, any `unknown*` codepoint. The
+    #: heatmap loss neither rewards nor penalizes a prediction there (`dataset.SymbolTiles`). Absent in a prep
+    #: JSON written before the field existed, which reads as none.
+    ignore_regions: tuple[tuple[float, float, float, float], ...] = ()
 
     @staticmethod
     def from_json_file(path: Path) -> "PrepPage":
@@ -92,6 +97,7 @@ class PrepPage:
             png_path=path.parent / image.file,
             image=image,
             glyphs=[Glyph.from_json(g) for g in data["glyphs"]],
+            ignore_regions=tuple(tuple(box) for box in data.get("ignore_regions_px", [])),
         )
 
 

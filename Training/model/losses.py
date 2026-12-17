@@ -18,10 +18,14 @@ def focal(logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     false positive next to a real peak costs far less than one far from
     any peak — the class imbalance this exists for is extreme (§ dataset
     docstring: `noteheadBlack` 55,675 times vs. the rarest class 16, in a
-    600-page sample)."""
+    600-page sample).
+
+    A cell whose target is negative is IGNORED — neither positive nor negative. `dataset.SymbolTiles` writes -1
+    over a page's ignore regions: ink the label names but the vocabulary has no class for, which must not be
+    learned as background."""
     pred = torch.sigmoid(logits).clamp(1e-4, 1 - 1e-4)
     pos = target.eq(1).float()
-    neg = 1 - pos
+    neg = (1 - pos) * target.ge(0).float()
     pos_loss = -((1 - pred) ** 2) * torch.log(pred) * pos
     neg_loss = -((1 - target) ** 4) * (pred ** 2) * torch.log(1 - pred) * neg
     n = pos.sum().clamp(min=1)

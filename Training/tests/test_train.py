@@ -319,3 +319,68 @@ def test_samples_per_epoch_pins_the_step_count_across_differing_split_sizes(tmp_
     # Pinned, it does not.
     pinned = ["--samples-per-epoch", str(one_root_train)]
     assert steps([clean, degraded], pinned) == one_root_train
+
+
+def _three_page_root(tmp_path) -> Path:
+    root = tmp_path / "prep"
+    _write_page(root, "r_train_0", "src_0", 0)
+    _write_page(root, "r_train_1", "src_1", 0)
+    _write_page(root, "r_val_0", "src_10", 0)
+    return root
+
+
+def _base_args(root, out):
+    return ["--prep-root", str(root), "--out", str(out), "--epochs", "1", "--batch", "1",
+            "--tile", "128", "--overlap", "32", "--seed", "0", "--device", "cpu", "--workers", "0"]
+
+
+def test_init_from_starts_from_the_checkpoint_weights(tmp_path):
+    # lr 0 makes AdamW a no-op (weight decay is scaled by lr too), so the saved PARAMETERS are the starting ones.
+    # Buffers are not compared: BatchNorm's running statistics move in a train pass whatever the learning rate.
+    root = _three_page_root(tmp_path)
+    torch.manual_seed(123)
+    source = net.SymbolNet(num_classes=len(prep.VOCABULARY))
+    params = dict(source.named_parameters())
+    start = tmp_path / "start.pt"
+    torch.save({"model_state_dict": source.state_dict(), "epoch": 0, "val_loss": 1.0, "hyperparams": {}}, start)
+    out = tmp_path / "out"
+    assert train.main([*_base_args(root, out), "--lr", "0", "--init-from", str(start)]) == 0
+    saved = torch.load(out / "checkpoint_last.pt", map_location="cpu", weights_only=False)
+    for name, tensor in params.items():
+        assert torch.equal(saved["model_state_dict"][name], tensor), name
+    assert saved["hyperparams"]["init_from"] == str(start)
+    # The control: without --init-from the same seed does not reproduce those weights.
+    fresh = tmp_path / "fresh"
+    assert train.main([*_base_args(root, fresh), "--lr", "0"]) == 0
+    other = torch.load(fresh / "checkpoint_last.pt", map_location="cpu", weights_only=False)["model_state_dict"]
+    assert any(not torch.equal(other[n], t) for n, t in params.items())
+
+
+def test_init_from_refuses_another_vocabulary(tmp_path):
+    root = _three_page_root(tmp_path)
+    narrow = net.SymbolNet(num_classes=len(prep.VOCABULARY) - 1)
+    start = tmp_path / "narrow.pt"
+    torch.save({"model_state_dict": narrow.state_dict()}, start)
+    with pytest.raises(RuntimeError, match="size mismatch"):
+        train.main([*_base_args(root, tmp_path / "out"), "--init-from", str(start)])
+
+
+def test_a_split_map_moves_a_whole_source(tmp_path):
+    # src_0 hashes to train; the map sends it to val, and src_10 (val by hash) to test, out of both loaders.
+    root = _three_page_root(tmp_path)
+    _write_page(root, "r_train_0b", "src_0", 1)
+    index = prep.PrepIndex(root)
+    mapping = {"src_0": "val", "src_10": "test"}
+    train_ids = {p.source_id for p in dataset.SymbolTiles(index, "train", tile=128, overlap=32, seed=0,
+                                                           split_map=mapping).pages}
+    val_pages = dataset.SymbolTiles(index, "val", tile=128, overlap=32, seed=0, split_map=mapping).pages
+    assert train_ids == {"src_1"}
+    assert sorted((p.source_id, p.page_index) for p in val_pages) == [("src_0", 0), ("src_0", 1)]
+
+
+def test_a_split_map_naming_no_split_is_refused(tmp_path):
+    root = _three_page_root(tmp_path)
+    mapping = tmp_path / "map.json"
+    mapping.write_text(json.dumps({"src_0": "holdout"}))
+    with pytest.raises(ValueError, match="holdout"):
+        train.main([*_base_args(root, tmp_path / "out"), "--split-map", str(mapping)])

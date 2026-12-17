@@ -12,14 +12,16 @@ from model import augment, dataset, prep
 def _write_page(root: Path, render_id: str, source_id: str, page_index: int,
                  glyphs: list[dict], width_px: int = 100, height_px: int = 80,
                  staff_space_px: float = 12.0,
-                 face: str = "ms4/Bravura") -> Path:
+                 face: str = "ms4/Bravura",
+                 ignore_regions_px: list | None = None) -> Path:
     """Writes one prep page: the `.prep.json` sidecar plus a real
     (solid-gray) `.prep.png` beside it, so `SymbolTiles.__getitem__` has
-    an actual image to crop."""
+    an actual image to crop. `ignore_regions_px=None` writes a JSON
+    without the key, as an export older than the field did."""
     d = root / render_id
     d.mkdir(parents=True, exist_ok=True)
     png_name = f"page_{page_index}.prep.png"
-    (d / f"page_{page_index}.prep.json").write_text(json.dumps({
+    document = {
         "schema": 1, "render_id": render_id, "source_id": source_id,
         "face": face, "page_index": page_index,
         "image": {"file": png_name, "width_px": width_px,
@@ -28,7 +30,10 @@ def _write_page(root: Path, render_id: str, source_id: str, page_index: int,
                   "source_height_px": height_px * 2, "source_dpi": 300.0,
                   "deskew_degrees": 0.0},
         "glyphs": glyphs,
-    }))
+    }
+    if ignore_regions_px is not None:
+        document["ignore_regions_px"] = ignore_regions_px
+    (d / f"page_{page_index}.prep.json").write_text(json.dumps(document))
     Image.new("L", (width_px, height_px), color=200).save(d / png_name)
     return d / png_name
 
@@ -67,6 +72,40 @@ def test_a_glyph_becomes_a_peak_at_its_center(tmp_path):
     cls = prep.CLASS_INDEX["noteheadBlack"]
     assert hm[cls, 15, 10] == pytest.approx(1.0)
     assert off[:, 15, 10] == pytest.approx([0.0, 0.0])
+
+
+def test_an_ignore_region_is_minus_one_in_every_class_and_nowhere_else(tmp_path):
+    # Box (20, 24)-(36, 40) px covers cells x 5..8, y 6..9 at stride 4.
+    _write_page(tmp_path, "r_a", "src_a", 0, [], ignore_regions_px=[[20.0, 24.0, 36.0, 40.0]])
+    ds = dataset.SymbolTiles(prep.PrepIndex(tmp_path), "train", seed=0)
+    _image, hm, _off, _geom, mask = ds[0]
+    assert torch.all(hm[:, 6:10, 5:9] == -1.0)
+    assert int((hm == -1.0).sum()) == hm.shape[0] * 4 * 4
+    assert float(mask.sum()) == 0.0
+
+
+def test_a_target_inside_an_ignore_region_keeps_its_peak(tmp_path):
+    # The precedence rule: a real glyph wins over the ignore box it sits in, in its own class only. The glyph is
+    # large enough (40 px, 10 cells) for its Gaussian to reach the next cell.
+    _write_page(tmp_path, "r_a", "src_a", 0,
+                [_glyph("noteheadBlack", (40.0, 60.0), advance_px=40.0, rendered_size_px=40.0)],
+                ignore_regions_px=[[24.0, 44.0, 56.0, 76.0]])
+    ds = dataset.SymbolTiles(prep.PrepIndex(tmp_path), "train", seed=0)
+    _image, hm, _off, _geom, mask = ds[0]
+    cls = prep.CLASS_INDEX["noteheadBlack"]
+    other = prep.CLASS_INDEX["accidentalSharp"]
+    assert hm[cls, 15, 10] == pytest.approx(1.0)
+    assert float(hm[cls, 15, 11]) > 0.0
+    assert hm[other, 15, 10] == -1.0
+    assert mask[0, 15, 10] == 1.0
+
+
+def test_a_prep_page_without_the_field_has_no_ignore_regions(tmp_path):
+    _write_page(tmp_path, "r_a", "src_a", 0, [_glyph("noteheadBlack", (40.0, 60.0))])
+    page = prep.PrepIndex(tmp_path).pages[0]
+    assert page.ignore_regions == ()
+    _image, hm, *_ = dataset.SymbolTiles(prep.PrepIndex(tmp_path), "train", seed=0)[0]
+    assert float(hm.min()) >= 0.0
 
 
 def test_the_offset_head_carries_the_sub_pixel_remainder(tmp_path):

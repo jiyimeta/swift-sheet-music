@@ -141,7 +141,11 @@ class SymbolTiles(Dataset):
 
     def __init__(self, index: prep.PrepIndex, split: str, tile: int = 384,
                  overlap: int = 64, stride: int = 4, seed: int = 0,
-                 augment: "augment_mod.PhotometricAugment | None" = None):
+                 augment: "augment_mod.PhotometricAugment | None" = None,
+                 split_map: dict[str, str] | None = None):
+        """`split_map` (`source_id` -> split) overrides `prep.split_of` for the sources it names, every page of
+        them: a real score's versions are grouped by song (`generate.score_groups`) and a whole group goes to
+        one split, where the page hash would put one song's pages on both sides of the evaluation."""
         self.tile = tile
         self.overlap = overlap
         self.stride = stride
@@ -160,10 +164,12 @@ class SymbolTiles(Dataset):
                 "comparable across epochs")
         self.augment = augment
         self._rng: random.Random | None = None
-        self.pages: list[prep.PrepPage] = [
-            page for page in index.pages
-            if prep.split_of(page.source_id, page.page_index, seed) == split
-        ]
+        split_map = split_map or {}
+
+        def split_of(page: prep.PrepPage) -> str:
+            return split_map.get(page.source_id) or prep.split_of(page.source_id, page.page_index, seed)
+
+        self.pages: list[prep.PrepPage] = [page for page in index.pages if split_of(page) == split]
 
         self.tiles: list[tuple[int, int, int]] = []
         for page_idx, page in enumerate(self.pages):
@@ -174,10 +180,7 @@ class SymbolTiles(Dataset):
                     self.tiles.append((page_idx, x, y))
         self.tile_page: list[int] = [t[0] for t in self.tiles]
 
-        train_pages = [
-            page for page in index.pages
-            if prep.split_of(page.source_id, page.page_index, seed) == "train"
-        ]
+        train_pages = [page for page in index.pages if split_of(page) == "train"]
         freq = _class_frequencies(train_pages)
         page_weight = [_page_rarity_weight(page, freq) for page in self.pages]
         self.weights = torch.tensor(
@@ -224,6 +227,17 @@ class SymbolTiles(Dataset):
         offset = np.zeros((2, grid, grid), dtype=np.float32)
         geom = np.zeros((4, grid, grid), dtype=np.float32)
         mask = np.zeros((1, grid, grid), dtype=np.float32)
+
+        # Ignored cells are -1 in every class channel, drawn BEFORE the targets: `_draw_gaussian` combines by
+        # maximum, so a real glyph inside an ignore box still gets its peak and its own class's falloff, and only
+        # the cells no target reaches stay out of the loss (`losses.focal` skips target < 0).
+        for x0, y0, x1, y1 in page.ignore_regions:
+            gx0 = max(0, int(math.floor((x0 - ox) / self.stride)))
+            gy0 = max(0, int(math.floor((y0 - oy) / self.stride)))
+            gx1 = min(grid, int(math.ceil((x1 - ox) / self.stride)))
+            gy1 = min(grid, int(math.ceil((y1 - oy) / self.stride)))
+            if gx0 < gx1 and gy0 < gy1:
+                heatmap[:, gy0:gy1, gx0:gx1] = -1.0
 
         scale = page.image.staff_space_px
         for glyph in page.glyphs:

@@ -30,6 +30,21 @@ def test_focal_loss_punishes_a_false_positive_less_near_a_peak_than_far_from_one
             < float(losses.focal(logits, hard_background)))
 
 
+def test_focal_loss_does_not_see_an_ignored_cell():
+    # A confident false positive costs the same whether the ignored cell predicts ink or paper: the cell is out
+    # of the loss. Without the rule the -1 target would be a heavily weighted negative, (1 - -1) ** 4 = 16.
+    target = torch.zeros(1, 1, 4, 4)
+    target[0, 0, 2, 2] = 1.0
+    target[0, 0, 0, 0:2] = -1.0
+    quiet = torch.full_like(target, -20.0)
+    quiet[0, 0, 2, 2] = 20.0
+    loud = quiet.clone()
+    loud[0, 0, 0, 0:2] = 20.0
+    assert float(losses.focal(loud, target)) == pytest.approx(float(losses.focal(quiet, target)))
+    background = target.clamp(min=0)
+    assert float(losses.focal(loud, background)) > float(losses.focal(loud, target)) + 1.0
+
+
 def test_masked_l1_ignores_everything_outside_the_mask():
     # `pred` must differ INSIDE vs OUTSIDE the masked cell, or deleting
     # the masking entirely (comparing the whole tensor instead of just
