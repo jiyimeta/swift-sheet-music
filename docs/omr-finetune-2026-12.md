@@ -101,6 +101,16 @@ pages over 60 MP were left out of the degraded subset (PIL refuses past 179 MP).
 - Full-note, val groups (67 scores with a PDF twin; 10 below 0.8 vector F1 are reported apart): raster micro F1
   0.7925 over all, **0.8380 over the 57 clean ones** (macro 0.8369); vector 0.9221 / 0.9702. The adoption bar is
   therefore clean raster micro F1 0.8480.
+- Pilot epoch (100,000 tiles, then the 26,463-tile val pass): 1535 s, val loss 0.277. The compared run was sized
+  from it at 8 epochs of 100,000 tiles (about 3.4 h).
+- First attempt at the compared run, 2026-12-17: paused at 20:50 at the owner's request (memory and CPU were
+  needed for other work), still inside epoch 0, and killed at 00:15 by `run_bounded.py`'s 8 GiB free-space floor
+  while paused — swap grew under the memory pressure (8 of 9 GB in use) and took the free space down, though
+  `ft-data/` itself had not grown. No epoch had finished, so nothing carried over. `train.py` gained
+  `--stop-after N` and `--resume` so a run can be split across sessions and survive such a kill at the cost of at
+  most one epoch; with `--workers 0` a resumed run equals the uninterrupted one bit for bit (tested), with workers
+  the restarted workers draw fresh augmentation seeds. The compute budget counts training wall clock only, summed
+  over the sessions.
 - The five continuous-view pages that read empty before the normalization view all read now: full-note raster F1
   0.899, 0.795, 0.784, 0.787, and 0.001 for 私らしく生きてみたい, whose own vector reading is 0.39 (a PDF/MSCZ
   mismatch).

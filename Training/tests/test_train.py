@@ -384,3 +384,83 @@ def test_a_split_map_naming_no_split_is_refused(tmp_path):
     mapping.write_text(json.dumps({"src_0": "holdout"}))
     with pytest.raises(ValueError, match="holdout"):
         train.main([*_base_args(root, tmp_path / "out"), "--split-map", str(mapping)])
+
+
+def _distinct_root(tmp_path) -> Path:
+    # Two train pages that differ (in size, so in padding), so the ORDER the sampler draws them in shows in the
+    # weights; _three_page_root's two train pages are the same image.
+    root = tmp_path / "prep"
+    _write_page(root, "r_train_0", "src_0", 0)
+    _write_page(root, "r_train_1", "src_1", 0, width_px=100, height_px=70)
+    _write_page(root, "r_val_0", "src_10", 0)
+    return root
+
+
+def _three_epoch_args(root, out):
+    # Six draws at batch 1 is six optimizer steps an epoch, so AdamW's moments, the cosine schedule (it moves per
+    # epoch), the sampler's generator and the augmentation stream all carry state across the boundary a resume has
+    # to cross.
+    return ["--prep-root", str(root), "--out", str(out), "--epochs", "3", "--batch", "1", "--lr", "1e-3",
+            "--tile", "128", "--overlap", "32", "--seed", "0", "--device", "cpu", "--workers", "0",
+            "--samples-per-epoch", "6"]
+
+
+def _loss_rows(out):
+    # The per-epoch rows without their wall clock, which differs between any two runs.
+    return [" ".join(t for t in line.split() if not t.startswith("epoch_seconds="))
+            for line in (out / "train.log").read_text().splitlines() if line.startswith("epoch=")]
+
+
+def test_a_run_stopped_and_resumed_matches_an_uninterrupted_one(tmp_path):
+    # A multi-hour run gets stopped: the machine needs its memory back, or the free-space floor kills it. With no
+    # workers (the default augmentation draws in-process), a resume is the uninterrupted run, bit for bit.
+    root = _distinct_root(tmp_path)
+    straight = tmp_path / "straight"
+    assert train.main(_three_epoch_args(root, straight)) == 0
+
+    split = tmp_path / "split"
+    assert train.main([*_three_epoch_args(root, split), "--stop-after", "1"]) == 0
+    paused = torch.load(split / "checkpoint_last.pt", map_location="cpu", weights_only=True)
+    assert paused["epoch"] == 0
+    assert "done" not in (split / "train.log").read_text()
+    assert train.main([*_three_epoch_args(root, split), "--resume"]) == 0
+
+    expected = torch.load(straight / "checkpoint_last.pt", map_location="cpu", weights_only=True)
+    resumed = torch.load(split / "checkpoint_last.pt", map_location="cpu", weights_only=True)
+    assert resumed["epoch"] == 2
+    for name, tensor in expected["model_state_dict"].items():
+        assert torch.equal(resumed["model_state_dict"][name], tensor), name
+    assert _loss_rows(split) == _loss_rows(straight)
+    assert "resumed after epoch=0" in (split / "train.log").read_text()
+
+
+def test_a_resume_with_another_configuration_is_refused(tmp_path):
+    root = _three_page_root(tmp_path)
+    out = tmp_path / "out"
+    assert train.main([*_three_epoch_args(root, out), "--stop-after", "1"]) == 0
+    changed = [*_three_epoch_args(root, out), "--resume"]
+    changed[changed.index("--lr") + 1] = "5e-4"
+    with pytest.raises(ValueError, match="lr"):
+        train.main(changed)
+
+
+def test_a_resume_may_change_only_the_worker_count():
+    # Workers change how fast tiles arrive, not which (test_loader_batches_are_worker_count_invariant), so a run
+    # resumed on a busier machine may use fewer.
+    saved = {"lr": 1e-3, "workers": 8, "device": "mps"}
+    assert train._resume_mismatch(saved, {**saved, "workers": 2}) == []
+    assert train._resume_mismatch(saved, {**saved, "device": "cpu"}) == ["device"]
+
+
+def test_a_resume_without_a_resumable_checkpoint_is_refused(tmp_path):
+    root = _three_page_root(tmp_path)
+    with pytest.raises(ValueError, match="checkpoint_last"):
+        train.main([*_three_epoch_args(root, tmp_path / "empty"), "--resume"])
+    # A checkpoint from before resume support carries weights only.
+    old = tmp_path / "old"
+    assert train.main(_three_epoch_args(root, old)) == 0
+    state = torch.load(old / "checkpoint_last.pt", map_location="cpu", weights_only=True)
+    del state["resume"]
+    torch.save(state, old / "checkpoint_last.pt")
+    with pytest.raises(ValueError, match="resume state"):
+        train.main([*_three_epoch_args(root, old), "--resume"])
