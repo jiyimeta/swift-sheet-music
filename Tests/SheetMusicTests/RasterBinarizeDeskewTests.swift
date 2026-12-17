@@ -61,6 +61,29 @@
             #expect(abs(RasterPage.estimateSkewDegrees(mask)) <= 0.1)
         }
 
+        /// Exactly zero, not "about": the fine search used to step from −0.25° and never visit 0, so an upright page
+        /// came back as ±0.01° and was rotated by it.
+        @Test func anUprightPageIsNotRotatedAtAll() {
+            let mask = RasterPage.binarize(Self.skewedStaff(degrees: 0))
+            #expect(RasterPage.estimateSkewDegrees(mask) == 0)
+        }
+
+        /// A continuous score is tens of thousands of pixels wide, so an angle error a paper page never notices moves
+        /// its far edge by whole pixels. Measured on an 88288 px strip, ±0.01° tilted every staff line by 15 px. The
+        /// estimate must be good to about a pixel at the strip's edge. The lines stop short of the right edge so the
+        /// two sides of the angle cannot tie by symmetry.
+        @Test func aWideStripRecoversItsAngleToAPixelAtItsEdge() {
+            var strip = RasterTestBitmaps.blank(widthPx: 30000, heightPx: 300, dpi: 300)
+            for line in 0 ..< 5 {
+                RasterTestBitmaps.hLine(&strip, y: 110 + line * 20, x0: 1500, x1: 24000, thickness: 3)
+            }
+            let applied = 0.0175
+            let mask = RasterPage.binarize(RasterTestBitmaps.rotated(strip, degrees: applied))
+            let estimate = RasterPage.estimateSkewDegrees(mask)
+            let edgeErrorPx = abs(tan((estimate - applied) * .pi / 180)) * 15000
+            #expect(edgeErrorPx <= 1.5, "estimate \(estimate)° leaves \(edgeErrorPx) px at the edge")
+        }
+
         @Test(arguments: [-2.0, -1.25, 0.75, 1.5])
         func aSkewedPageRecoversItsAngle(applied: Double) {
             let mask = RasterPage.binarize(Self.skewedStaff(degrees: applied))
