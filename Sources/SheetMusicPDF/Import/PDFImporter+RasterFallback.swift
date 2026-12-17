@@ -46,22 +46,26 @@ extension PDFImporter {
         return options.omrRenderDPI
     }
 
-    /// A4's long edge in points, the paper size `omrRenderDPI` is tuned for.
-    static let referenceLongEdgePt: Double = 842
+    /// US Letter's short edge in points, the wider of the two papers `omrRenderDPI` is tuned for (A4's is 595).
+    static let referenceShortEdgePt: Double = 612
 
-    /// The resolution one page is rasterized at: `base`, unless the page is larger than A4, in which case its long edge
-    /// gets the pixels an A4 page's would at `base` and no more.
+    /// The resolution one page is rasterized at: `base`, unless the page's short edge is wider than Letter's, in which
+    /// case that edge gets the pixels Letter's would at `base` and no more.
     ///
     /// An image turned into a PDF often gets a page as large in points as the image is in pixels (`sips`,
     /// `PDFPage(image:)` and many "image to PDF" tools do this), so a 1696 × 2400 px scan of an A4 page arrives as a
     /// 1696 × 2400 pt page. At `base` it would render at 7067 × 10000 px: the image upscaled four times, which adds no
-    /// ink and costs time quadratically, and its staff spacing past the 40 px the staff estimator accepts as a
-    /// within-staff gap, so the page read as no staff at all. Real paper larger than A4 loses resolution in proportion,
-    /// which leaves its staff spacing near A4's at `base`.
+    /// ink and costs time quadratically. Real paper larger than Letter loses resolution in proportion, which leaves its
+    /// staff spacing near an ordinary page's at `base`.
+    ///
+    /// The SHORT edge decides, because a continuous score — MuseScore's continuous view, a scroll — is long on one axis
+    /// only. Capped on its long edge, a 21189 × 484 pt single-system page rendered at 12 dpi, 80 px tall, and read as
+    /// no staff, though its staves are engraved at ordinary size. A page's short edge spans one system's width or one
+    /// system's height, so it scales with the engraving on a paper page, an image-sized page and a scroll alike.
     static func rasterDPI(base: Double, pageSize: CGSize) -> Double {
-        let longEdge = Double(max(pageSize.width, pageSize.height))
-        guard longEdge > referenceLongEdgePt else { return base }
-        return base * referenceLongEdgePt / longEdge
+        let shortEdge = Double(min(pageSize.width, pageSize.height))
+        guard shortEdge > referenceShortEdgePt else { return base }
+        return base * referenceShortEdgePt / shortEdge
     }
 
     /// Reads every page the vector walker found no music on.
