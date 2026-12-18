@@ -64,7 +64,8 @@ def test_training_runs_two_steps_on_cpu(tmp_path):
     checkpoint = torch.load(checkpoint_path, map_location="cpu",
                              weights_only=False)
     assert set(checkpoint) == {"model_state_dict", "epoch", "val_loss",
-                                "hyperparams"}
+                                "hyperparams", "classes"}
+    assert checkpoint["classes"] == list(prep.VOCABULARY)
     # the val split is nonempty (src_10), so the checkpoint was saved via
     # the best-validation-loss path, not the empty-val fallback.
     assert checkpoint["val_loss"] is not None
@@ -356,11 +357,55 @@ def test_init_from_starts_from_the_checkpoint_weights(tmp_path):
     assert any(not torch.equal(other[n], t) for n, t in params.items())
 
 
-def test_init_from_refuses_another_vocabulary(tmp_path):
+def test_init_from_grows_an_older_vocabularys_head(tmp_path):
+    # A checkpoint from before the last class was appended: its rows are copied, the appended row starts fresh.
     root = _three_page_root(tmp_path)
+    torch.manual_seed(123)
     narrow = net.SymbolNet(num_classes=len(prep.VOCABULARY) - 1)
     start = tmp_path / "narrow.pt"
     torch.save({"model_state_dict": narrow.state_dict()}, start)
+    out = tmp_path / "out"
+    assert train.main([*_base_args(root, out), "--lr", "0", "--init-from", str(start)]) == 0
+    saved = torch.load(out / "checkpoint_last.pt", map_location="cpu", weights_only=False)
+    weight = saved["model_state_dict"]["heatmap_head.weight"]
+    bias = saved["model_state_dict"]["heatmap_head.bias"]
+    rows = len(prep.VOCABULARY) - 1
+    assert torch.equal(weight[:rows], narrow.heatmap_head.weight.detach())
+    assert torch.equal(bias[:rows], narrow.heatmap_head.bias.detach())
+    for name, tensor in narrow.named_parameters():
+        if not name.startswith("heatmap_head."):
+            assert torch.equal(saved["model_state_dict"][name], tensor.detach()), name
+    # The appended row is the fresh model's own: the empty prior, and weights that are not the copied rows'.
+    assert bias[rows].item() == pytest.approx(-2.19)
+    assert not any(torch.equal(weight[rows], weight[i]) for i in range(rows))
+    assert saved["classes"] == list(prep.VOCABULARY)
+
+
+def test_init_from_refuses_a_wider_head(tmp_path):
+    root = _three_page_root(tmp_path)
+    wide = net.SymbolNet(num_classes=len(prep.VOCABULARY) + 1)
+    start = tmp_path / "wide.pt"
+    torch.save({"model_state_dict": wide.state_dict()}, start)
+    with pytest.raises(RuntimeError, match="the vocabulary only grows"):
+        train.main([*_base_args(root, tmp_path / "out"), "--init-from", str(start)])
+
+
+def test_init_from_refuses_a_class_list_that_is_not_a_prefix(tmp_path):
+    root = _three_page_root(tmp_path)
+    narrow = net.SymbolNet(num_classes=len(prep.VOCABULARY) - 1)
+    classes = list(prep.VOCABULARY)[:-1]
+    classes[0], classes[1] = classes[1], classes[0]
+    start = tmp_path / "reordered.pt"
+    torch.save({"model_state_dict": narrow.state_dict(), "classes": classes}, start)
+    with pytest.raises(RuntimeError, match="not a prefix"):
+        train.main([*_base_args(root, tmp_path / "out"), "--init-from", str(start)])
+
+
+def test_init_from_still_refuses_another_architecture(tmp_path):
+    root = _three_page_root(tmp_path)
+    other = net.SymbolNet(num_classes=len(prep.VOCABULARY), width=16)
+    start = tmp_path / "other.pt"
+    torch.save({"model_state_dict": other.state_dict()}, start)
     with pytest.raises(RuntimeError, match="size mismatch"):
         train.main([*_base_args(root, tmp_path / "out"), "--init-from", str(start)])
 

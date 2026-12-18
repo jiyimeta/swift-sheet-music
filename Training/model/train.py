@@ -56,9 +56,14 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                          help="A checkpoint.pt whose weights start the run "
                               "(fine-tuning) instead of a fresh "
                               "initialization. Its vocabulary must be this "
-                              "one: a head of another width is refused, "
-                              "never silently resized. The optimizer and "
-                              "schedule start fresh.")
+                              "one or a prefix of it: the vocabulary is "
+                              "append-only, so a narrower head is an older "
+                              "vocabulary, whose rows are copied while the "
+                              "appended classes start from a fresh "
+                              "initialization. A wider head, or one whose "
+                              "stored class list is not a prefix, is "
+                              "refused. The optimizer and schedule start "
+                              "fresh.")
     parser.add_argument("--split-map", type=Path, default=None,
                          help="JSON object source_id -> train|val|test. "
                               "Overrides the page hash for the sources it "
@@ -233,10 +238,47 @@ def _save_checkpoint(path: Path, model: net.SymbolNet, epoch: int,
         "epoch": epoch,
         "val_loss": val_loss,
         "hyperparams": hyperparams,
+        # The class each heatmap row stands for, so a later run started from this one can check its rows.
+        "classes": list(prep.VOCABULARY),
     }
     if resume is not None:
         state["resume"] = resume
     torch.save(state, path)
+
+
+_HEATMAP_KEYS = ("heatmap_head.weight", "heatmap_head.bias")
+
+
+def _load_initial_weights(model: net.SymbolNet, checkpoint: dict) -> int:
+    """Loads `--init-from` weights into `model`, growing the heatmap head when the checkpoint predates classes
+    appended to the vocabulary since. Returns how many rows were appended (0 for the same vocabulary).
+
+    The vocabulary is append-only (`generate.vocabulary`), so a checkpoint with fewer heatmap rows was trained on
+    the first rows of this one: those rows are copied, and the appended rows keep the model's own initialization
+    (the empty prior every fresh class starts from). Every other tensor must match exactly. A checkpoint that
+    stores its class list must be a prefix of this vocabulary; an older one (run6) stores none and is taken on the
+    append-only rule.
+    """
+    state = dict(checkpoint["model_state_dict"])
+    current = model.heatmap_head.weight.shape[0]
+    rows = state[_HEATMAP_KEYS[0]].shape[0]
+    stored = checkpoint.get("classes")
+    if stored is not None and list(stored) != list(prep.VOCABULARY)[:len(stored)]:
+        raise RuntimeError("--init-from: the checkpoint's class list is not a prefix of this vocabulary")
+    if stored is not None and len(stored) != rows:
+        raise RuntimeError(f"--init-from: the checkpoint lists {len(stored)} classes for {rows} heatmap rows")
+    if rows > current:
+        raise RuntimeError(f"--init-from: the checkpoint's head has {rows} classes, more than this vocabulary's "
+                           f"{current}; the vocabulary only grows")
+    if rows < current:
+        grown = model.state_dict()
+        for key in _HEATMAP_KEYS:
+            tensor = grown[key].clone()
+            tensor[:rows] = state[key]
+            state[key] = tensor
+    # `strict=True` refuses a missing or extra key, and any other shape difference is a size mismatch it raises on.
+    model.load_state_dict(state, strict=True)
+    return current - rows
 
 
 #: Hyperparameters a resume may change: see `--resume`.
@@ -400,10 +442,9 @@ def main(argv: list[str] | None = None) -> int:
     model = net.SymbolNet(num_classes=len(prep.VOCABULARY))
     # A resume loads the run's own weights below, so the starting checkpoint is not read again (it may be gone).
     if args.init_from is not None and not args.resume:
-        state = torch.load(args.init_from, map_location="cpu", weights_only=True)["model_state_dict"]
-        # `strict=True` refuses a missing or extra key; a head of another width is a shape mismatch, which
-        # `load_state_dict` raises on too — the vocabulary is frozen, and a resized head would be another model.
-        model.load_state_dict(state, strict=True)
+        appended = _load_initial_weights(model, torch.load(args.init_from, map_location="cpu", weights_only=True))
+        if appended:
+            print(f"--init-from: {appended} appended classes start fresh", flush=True)
     model = model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr,
                                    weight_decay=_WEIGHT_DECAY)
