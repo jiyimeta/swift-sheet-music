@@ -143,8 +143,9 @@ pages over 60 MP were left out of the degraded subset (PIL refuses past 179 MP).
   (page 3 fixed, one extra on page 1). Painting the tempo mark out of page 1 and reading it again gives 90 staff
   measures with either model — the right count. Cause in training: `metNoteQuarterUp` and the other tempo-mark
   notes are written as ignore regions (`prep.PrepPage.ignore_regions`), so the fine-tune on the owner's scores,
-  where nearly every first page carries one, never penalized a notehead prediction on them; run6's synthetic
-  data had taught them as background. The detector seam cannot see this — a prediction inside an ignore region
-  counts neither way.
+  where nearly every first page carries one, never penalized a notehead prediction on them. run6 was not taught
+  them either way — its synthetic pages carry no tempo marks (none in the 176 rehearsal pages' labels) — it simply
+  did not fire on them. The detector seam cannot see this — a prediction inside an ignore region counts neither
+  way.
 - Not a measurement result, and not used for the decision: without those two files the paired clean F1 would be
   0.8444 → 0.8592. The test groups were not run, since val selected no candidate.
