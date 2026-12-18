@@ -29,6 +29,15 @@ CLASS_NAMES = [
     "segno", "coda", "dalSegno", "daCapo", "fine", "toCoda",
     "fermata",
     "dynamic", "articulation", "ornament",
+    # Appended 2026-12 (docs/omr-classes-2026-12.md). A model trained on
+    # the 64 rows above keeps working: its heatmap is a prefix of this one.
+    "metNoteQuarterUp", "metNoteHalfUp", "metNote8thUp", "metAugmentationDot",
+    "tuplet3", "tuplet5", "tuplet6",
+    "repeat1Bar",
+    "noteheadDiamondBlack", "noteheadTriangleDownBlack", "noteheadCircleX",
+    "dynamicPiano", "dynamicMezzo", "dynamicForte", "dynamicSforzando",
+    "dynamicZ",
+    "articStaccato", "articTenuto", "articAccent", "articTenutoStaccato",
 ]
 
 RESERVED = ["stem", "staff5Lines", "rest128th", "rest256th", "restOther"]

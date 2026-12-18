@@ -81,6 +81,10 @@ GRACE_TAGS = frozenset({
 #: the bar is, by definition. `NoteDuration.measure`.
 MEASURE_REST = "measure"
 
+#: A one-bar repeat, in the MuseScore 3 and the MuseScore 4 spelling. It
+#: fills its bar whatever the meter.
+MEASURE_REPEAT_TAGS = frozenset({"RepeatMeasure", "MeasureRepeat"})
+
 
 @dataclass(frozen=True)
 class MeasureProblem:
@@ -152,6 +156,10 @@ def _voice_problems(voice, expected: Fraction, staff_id: str,
         if element.tag == "endTuplet":
             if tuplet_stack:
                 tuplet_stack.pop()
+            continue
+        if element.tag in MEASURE_REPEAT_TAGS:
+            # A one-bar repeat fills its bar, like a measure rest.
+            total += expected
             continue
         if element.tag not in ("Chord", "Rest"):
             continue

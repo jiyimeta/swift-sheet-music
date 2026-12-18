@@ -28,7 +28,7 @@
         static let unreachable: Set = ["fine", "toCoda"]
 
         /// Label classes whose ink is neither a target nor background: a codepoint outside the vocabulary (a
-        /// tempo mark's note `metNoteQuarterUp`, a `wiggleGlissando`, …) and a rest whose duration the vocabulary
+        /// tempo mark's sixteenth `metNote16thUp`, a `wiggleGlissando`, …) and a rest whose duration the vocabulary
         /// cannot name. Training as background would teach the detector to suppress a notehead-shaped or
         /// rest-shaped mark; the loss skips their boxes instead. `stem` and `staff5Lines` are not here: they are
         /// on every page, and a notehead predicted on one is exactly the false positive the loss must see.

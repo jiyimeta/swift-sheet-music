@@ -446,6 +446,59 @@ def dynamic(subtype: str) -> str:
     )
 
 
+def tempo(text: str, beats_per_second: float, follow_text: bool = True) -> str:
+    """`<Tempo>`, a voice-level sibling of the chord it sits before, like
+    `<Dynamic>` (Tests/SheetMusicTests/Resources/own/tempo-texts.mscx).
+    `text` is inserted verbatim: a `<sym>metNoteQuarterUp</sym>` in it is
+    drawn as that SMuFL glyph, which is what lands in the glyph stream;
+    the digits and "=" are ordinary text. `beats_per_second` is quarter
+    notes per second (MuseScore's `<tempo>`), and is what plays: with
+    `follow_text` off, text that names no number (a metric modulation
+    such as "quarter = eighth") does not have to parse."""
+    follow = "            <followText>1</followText>\n" if follow_text else ""
+    return (
+        "          <Tempo>\n"
+        f"            <tempo>{beats_per_second:g}</tempo>\n"
+        f"{follow}"
+        f"            <text>{text}</text>\n"
+        "          </Tempo>"
+    )
+
+
+def tuplet_start(normal: int, actual: int, base_note: str) -> str:
+    """Opens a tuplet: the chords and rests up to `tuplet_end()` play
+    `normal / actual` of their written length. `<baseNote>` is required
+    -- without it MuseScore 3 divides by zero on file open -- and no
+    `<Number>` is written: MuseScore makes the number on layout. Both as
+    in this package's own encoder (`MSCXEncoder+Tuplet.swift`). The number
+    is drawn as TEXT, not as a SMuFL tuplet glyph."""
+    return (
+        "          <Tuplet>\n"
+        f"            <normalNotes>{normal}</normalNotes>\n"
+        f"            <actualNotes>{actual}</actualNotes>\n"
+        f"            <baseNote>{base_note}</baseNote>\n"
+        "          </Tuplet>"
+    )
+
+
+def tuplet_end() -> str:
+    return "          <endTuplet/>"
+
+
+def measure_repeat(n: int, d: int) -> str:
+    """A one-bar repeat filling an `n/d` bar, in the MuseScore 3 spelling
+    (`<RepeatMeasure><linkedMain/>`): a 3.x reader drops MuseScore 4's
+    `<MeasureRepeat>` as unknown (`MSCXEncoder+MeasureRepeat.swift`).
+    Drawn as `repeat1Bar` (U+E500) in the middle of the bar."""
+    return (
+        "          <RepeatMeasure>\n"
+        "            <linkedMain/>\n"
+        "            <durationType>measure</durationType>\n"
+        f"            <duration>{n}/{d}</duration>\n"
+        "          </RepeatMeasure>"
+    )
+
+
 def fermata(subtype: str = "fermataAbove") -> str:
     return (
         "          <Fermata>\n"

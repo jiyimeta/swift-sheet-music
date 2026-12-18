@@ -231,9 +231,9 @@ def _export_onnx(wrapped: torch.nn.Module, example: torch.Tensor, out: Path) -> 
 
 
 def _write_manifest(out: Path, args: argparse.Namespace, hyperparams: dict,
-                     checkpoint_arg: str) -> None:
+                     checkpoint_arg: str, classes: list[str]) -> None:
     manifest = {
-        "classes": list(prep.VOCABULARY),
+        "classes": classes,
         "staff_space_px": args.staff_space_px,
         "tile": args.tile,
         "overlap": args.overlap,
@@ -273,8 +273,27 @@ def main(argv: list[str] | None = None) -> int:
     compiled = _compile_mlpackage(args.out / "model.mlpackage")
     print(f"compiled Core ML model: {compiled}")
     _export_onnx(wrapped, example, args.out)
-    _write_manifest(args.out, args, hyperparams, args.checkpoint)
+    _write_manifest(args.out, args, hyperparams, args.checkpoint,
+                    _model_classes(model))
     return 0
+
+
+def _model_classes(model: net.SymbolNet) -> list[str]:
+    """The classes a model's heatmap names: the first rows of the frozen
+    vocabulary, as many as it has channels. A model trained before the
+    vocabulary last grew has fewer channels than the vocabulary has rows,
+    and its manifest must say so — the Swift loader refuses a manifest
+    whose class count disagrees with the model's channels, and accepts a
+    prefix of the vocabulary. A model with MORE channels than the
+    vocabulary has rows was trained against a vocabulary this checkout
+    does not know, and is refused here rather than exported with names
+    that run out."""
+    rows = model.heatmap_head.out_channels
+    if rows > len(prep.VOCABULARY):
+        raise ValueError(
+            f"checkpoint has {rows} heatmap channels but the vocabulary "
+            f"has only {len(prep.VOCABULARY)} classes")
+    return list(prep.VOCABULARY)[:rows]
 
 
 if __name__ == "__main__":

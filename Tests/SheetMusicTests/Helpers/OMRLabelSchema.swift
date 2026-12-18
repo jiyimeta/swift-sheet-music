@@ -107,12 +107,19 @@
         /// outline machinery on the export path; `{ _ in nil }` in unit
         /// tests and for reserved classes). Split into per-stream helpers
         /// below to stay under the 60-line function-body lint cap.
+        ///
+        /// `className` names each glyph's class. The export path passes one that also reads the glyph's codepoint,
+        /// which is the only thing that tells a split class (`OMRGlyphVocabulary.splitClassByCodepoint`) from the
+        /// older class sharing its semantic.
         static func pageLabels(
             walked: WalkedContent, pageIndex: Int, pageSize: CGSize,
             dpi: Int, imageFile: String,
             inkBBox: (ClassifiedGlyph) -> CGRect?,
+            className: (ClassifiedGlyph) -> String = { OMRLabelClassNames.className(for: $0.semantic) },
         ) -> OMRPageLabels {
-            let (glyphs, census) = glyphLabels(walked.glyphs, pageIndex: pageIndex, inkBBox: inkBBox)
+            let (glyphs, census) = glyphLabels(
+                walked.glyphs, pageIndex: pageIndex, inkBBox: inkBBox, className: className,
+            )
             let (paths, beams) = pathLabels(walked.paths, pageIndex: pageIndex)
             let curves = curveLabels(walked.curves, pageIndex: pageIndex)
             let texts = textLabels(walked.texts, pageIndex: pageIndex)
@@ -143,6 +150,7 @@
         private static func glyphLabels(
             _ source: [ClassifiedGlyph], pageIndex: Int,
             inkBBox: (ClassifiedGlyph) -> CGRect?,
+            className: (ClassifiedGlyph) -> String,
         ) -> (glyphs: [OMRPageLabels.Glyph], census: [String: Int]) {
             var glyphs: [OMRPageLabels.Glyph] = []
             var census: [String: Int] = [:]
@@ -150,7 +158,7 @@
                 census[name] = 0
             }
             for g in source where g.geometry.pageIndex == pageIndex {
-                let name = OMRLabelClassNames.className(for: g.semantic)
+                let name = className(g)
                 census[name, default: 0] += 1
                 let box = inkBBox(g).map {
                     [Double($0.minX), Double($0.minY), Double($0.maxX), Double($0.maxY)]

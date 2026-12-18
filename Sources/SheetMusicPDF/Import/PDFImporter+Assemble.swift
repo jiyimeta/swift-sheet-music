@@ -515,7 +515,21 @@ extension PDFImporter {
             measureIndex: measureIndexOffset + measureIndex,
             pageIndex: pageIndex,
         )
-        return Measure(voices: finalVoices)
+        return measure(finalVoices, repeatsPreviousBar: reconciled.isEmpty && importMeasure.holdsRepeatSign)
+    }
+
+    /// A one-bar repeat (`repeat1Bar`) in a bar with no notes or rests of its own: the bar plays the one before
+    /// it. Written the way MuseScore stores it — a `MeasureRepeat` element in the first voice after any clef, key
+    /// or time change, and `measureRepeatCount` 1 on the bar — which is the shape playback
+    /// (`MidiRenderer.groupRepeatMarker`) looks for. Before this the bar came out empty and played as silence.
+    /// A repeat sign in a bar that has notes of its own is a misread, and the notes win.
+    static func measure(_ voices: [Voice], repeatsPreviousBar: Bool) -> Measure {
+        guard repeatsPreviousBar else { return Measure(voices: voices) }
+        var out = voices.isEmpty ? [Voice(elements: [])] : voices
+        out[0] = Voice(
+            elements: out[0].elements.values + [.measureRepeat(MeasureRepeat(numMeasures: 1, duration: .measure))],
+        )
+        return Measure(voices: out, measureRepeatCount: 1)
     }
 
     /// Prepend the score-state elements (clef → key → time order) into the
@@ -603,5 +617,12 @@ extension PDFImporter {
     private static func staffMidline(_ ys: [CGFloat]) -> CGFloat {
         guard let lo = ys.first, let hi = ys.last else { return 0 }
         return (lo + hi) / 2
+    }
+}
+
+extension ImportMeasure {
+    /// Whether a one-bar repeat sign stands in this bar (see `PDFImporter.measure(_:repeatsPreviousBar:)`).
+    var holdsRepeatSign: Bool {
+        glyphs.contains { $0.semantic == .measureRepeat }
     }
 }

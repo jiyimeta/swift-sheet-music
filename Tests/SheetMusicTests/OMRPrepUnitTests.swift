@@ -291,10 +291,13 @@
 
         @Test func vocabularyIsReachableFromSourcesAndStillFrozen() {
             let table = OMRGlyphVocabulary.trainable
-            #expect(table.count == 62)
+            #expect(table.count == 82)
             #expect(table.first == "brace")
-            #expect(table.last == "ornament")
-            // Hand-pasting 62 entries can duplicate one and drop another while
+            // The 62 classes run6 was trained on end at "ornament"; the 20 appended in docs/omr-classes-2026-12.md
+            // follow it.
+            #expect(table[61] == "ornament")
+            #expect(table.last == "articTenutoStaccato")
+            // Hand-pasting 82 entries can duplicate one and drop another while
             // keeping the count right; a Set comparison catches exactly that.
             #expect(Set(table).count == table.count, "the table has a duplicate entry")
             // Spot-check interior indices, because count/first/last are all blind

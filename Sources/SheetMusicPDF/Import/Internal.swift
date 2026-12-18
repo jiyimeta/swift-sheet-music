@@ -150,6 +150,12 @@ enum SMuFLSemantic: Equatable, Hashable {
     case segno, coda, dalSegno, daCapo, fine, toCoda
     case fermata // out of scope but classified so it can be ignored cleanly
     case dynamic, articulation, ornament // out of scope buckets
+    /// SMuFL `repeat1Bar` U+E500: the bar repeats the one before it.
+    case measureRepeat
+    /// A tuplet's number. The vector walk never yields it (MuseScore draws the number as TEXT, which
+    /// `detectTupletMarks` reads from the text stream); the detector does, and the raster front-end hands it on as
+    /// a `TextGlyph` so the same tuplet code reads both.
+    case tupletDigit(Int)
     case unknown(UInt32) // emits info-diagnostic
 }
 

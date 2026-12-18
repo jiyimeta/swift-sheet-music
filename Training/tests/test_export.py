@@ -5,6 +5,7 @@ from pathlib import Path
 
 import coremltools as ct
 import onnx
+import pytest
 import torch
 
 from model import export, net, prep
@@ -27,6 +28,31 @@ def _write_checkpoint(path: Path, num_classes: int, width: int,
         "hyperparams": {"prep_root": prep_root, "seed": seed, "tile": 384,
                          "overlap": 64, "epochs": 4},
     }, path)
+
+
+def test_a_checkpoint_from_before_the_vocabulary_grew_exports_its_own_classes(tmp_path):
+    # run6 was trained on the first 62 classes. Its manifest must list
+    # those 62, not the grown vocabulary: the Swift loader checks the
+    # class count against the model's channels.
+    rows = 62
+    assert rows < len(prep.VOCABULARY)
+    checkpoint = tmp_path / "checkpoint.pt"
+    _write_checkpoint(checkpoint, num_classes=rows, width=4)
+    out = tmp_path / "out"
+
+    exit_code = export.main([
+        "--checkpoint", str(checkpoint), "--out", str(out),
+        "--tile", "384", "--staff-space-px", "12.0", "--overlap", "64",
+    ])
+    assert exit_code == 0
+    meta = json.loads((out / "model.json").read_text())
+    assert meta["classes"] == list(prep.VOCABULARY)[:rows]
+
+
+def test_a_checkpoint_wider_than_the_vocabulary_is_refused():
+    wide = net.SymbolNet(num_classes=len(prep.VOCABULARY) + 1, width=4)
+    with pytest.raises(ValueError, match="only"):
+        export._model_classes(wide)
 
 
 def test_model_json_records_everything_swift_needs(tmp_path):

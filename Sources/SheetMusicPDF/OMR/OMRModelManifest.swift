@@ -63,16 +63,18 @@ public struct OMRModelManifest: Decodable, Sendable {
         try checkNumerics()
     }
 
+    /// The model's classes must be the frozen vocabulary, or a prefix of it: the vocabulary is append-only, so a
+    /// model trained before the last append names the first rows in the same order, and decode reads the model's own
+    /// `classes`, never the table's length. Anything longer, or differing at any row, is refused.
     private func checkVocabulary() throws {
         let expected = OMRGlyphVocabulary.trainable
-        guard classes != expected else { return }
-        if classes.count != expected.count {
+        if classes.isEmpty || classes.count > expected.count {
             throw fault(
                 "model class list (\(classes.count) classes) does not match the frozen "
                     + "trainable vocabulary (\(expected.count) classes)",
             )
         }
-        let index = classes.indices.first { classes[$0] != expected[$0] } ?? 0
+        guard let index = classes.indices.first(where: { classes[$0] != expected[$0] }) else { return }
         throw fault(
             "model class list disagrees with the frozen trainable vocabulary at index "
                 + "\(index): model has \"\(classes[index])\", expected \"\(expected[index])\"",

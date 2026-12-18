@@ -256,6 +256,25 @@ def _count_articulation(roots, names):
                if art.findtext("subtype") in names)
 
 
+def _count_tuplets(roots, actual):
+    return sum(1 for root in roots.values() for t in root.iter("Tuplet")
+               if t.findtext("actualNotes") == str(actual))
+
+
+def _count_dynamic_letter(roots, letter):
+    """MuseScore draws a dynamic one glyph per letter, so a letter's class
+    count is how often the letter occurs across the subtypes."""
+    return sum((d.findtext("subtype") or "").count(letter)
+               for root in roots.values() for d in root.iter("Dynamic"))
+
+
+def _count_tempo_sym(roots, sym):
+    """A `<sym>` inside a tempo mark's text is drawn as that glyph."""
+    return sum(ET.tostring(t.find("text"), encoding="unicode")
+               .count(f"<sym>{sym}</sym>")
+               for root in roots.values() for t in root.iter("Tempo"))
+
+
 def _count_clef(roots, token):
     """Clefs reaching the page from mid-score `<Clef>` changes. The
     per-clef `<defaultClef>` sources add a few more per render, which
@@ -362,10 +381,30 @@ _DENSITY = {
     "dalSegno": lambda r: _count_jump_sym(r, "dalSegno"),
     "daCapo": lambda r: _count_jump_sym(r, "daCapo"),
     "fermata": lambda r: sum(len(root.findall(".//Fermata")) for root in r.values()),
-    "dynamic": lambda r: sum(len(root.findall(".//Dynamic")) for root in r.values()),
-    "articulation": lambda r: _count_articulation(r, set(gen_coverage._ARTICULATIONS)),
     "ornament": lambda r: _count_articulation(r, set(gen_coverage._ORNAMENTS)),
+    "tuplet3": lambda r: _count_tuplets(r, actual=3),
+    "tuplet5": lambda r: _count_tuplets(r, actual=5),
+    "tuplet6": lambda r: _count_tuplets(r, actual=6),
+    "repeat1Bar": lambda r: sum(len(root.findall(".//RepeatMeasure"))
+                                for root in r.values()),
 }
+_DENSITY.update({
+    name: (lambda tokens: (lambda r: _count_articulation(r, set(tokens))))(tokens)
+    for name, tokens in gen_coverage._ARTICULATION_CLASSES.items()
+})
+_DENSITY.update({
+    name: (lambda letter: (lambda r: _count_dynamic_letter(r, letter)))(letter)
+    for letter, name in gen_coverage.DYNAMIC_LETTER_CLASSES.items()
+})
+_DENSITY.update({
+    name: (lambda group: (lambda r: _count_chords(r, head=group)))(group)
+    for group, name in gen_coverage._DRUM_HEADS.items()
+})
+_DENSITY.update({
+    name: (lambda sym: (lambda r: _count_tempo_sym(r, sym)))(name)
+    for name in ("metNoteQuarterUp", "metNoteHalfUp", "metNote8thUp",
+                 "metAugmentationDot")
+})
 _DENSITY.update({
     f"clef{token.replace('C3', 'C')}":
         (lambda t: (lambda r: _count_clef(r, t)))(token)

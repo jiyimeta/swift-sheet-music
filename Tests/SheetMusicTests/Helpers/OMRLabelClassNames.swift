@@ -28,8 +28,19 @@
             OMRGlyphVocabulary.detectorVocabulary
         }
 
-        private static let nameBySemantic: [SMuFLSemantic: String] =
-            Dictionary(uniqueKeysWithValues: OMRGlyphVocabulary.detectorTable.map { ($0.semantic, $0.className) })
+        /// First row wins: since the 2026-12 split rows share a semantic with an older row, a semantic names the
+        /// OLDER class, and only a codepoint (`className(for:codepoint:)`) reaches a split one.
+        private static let nameBySemantic: [SMuFLSemantic: String] = Dictionary(
+            OMRGlyphVocabulary.detectorTable.map { ($0.semantic, $0.className) },
+            uniquingKeysWith: { first, _ in first },
+        )
+
+        /// The label class of a walked glyph: a split class when its codepoint is one
+        /// (`OMRGlyphVocabulary.splitClassByCodepoint`), else the class its semantic names.
+        static func className(for semantic: SMuFLSemantic, codepoint: UInt32?) -> String {
+            if let codepoint, let split = OMRGlyphVocabulary.splitClassByCodepoint[codepoint] { return split }
+            return className(for: semantic)
+        }
 
         /// Total: every `SMuFLSemantic` value has a name. Non-detector
         /// cases get reserved names so a label file can carry ANY walked

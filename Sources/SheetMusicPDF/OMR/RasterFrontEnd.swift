@@ -79,9 +79,37 @@ enum RasterFrontEnd {
         let glyphs = try scored?.map(\.glyph) ?? detector.glyphs(
             pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics,
         )
-        // texts and curves stay empty: no OCR, no curve detector. A raster page
-        // therefore carries no title, lyrics, tempo text or ties.
-        let walked = WalkedContent(glyphs: glyphs, texts: [], paths: analysis.paths, curves: [])
+        // No OCR and no curve detector: a raster page carries no title, lyrics, tempo text or ties. The one text
+        // it does carry is a tuplet number, which the detector finds as a glyph (see `splittingTupletDigits`).
+        let (musicGlyphs, texts) = splittingTupletDigits(glyphs)
+        let walked = WalkedContent(glyphs: musicGlyphs, texts: texts, paths: analysis.paths, curves: [])
         return (walked, analysis.pageSizePt, scored?.count ?? 0, scored?.reduce(0) { $0 + $1.score } ?? 0)
+    }
+
+    /// A tuplet number reaches the importer as TEXT on a vector page — MuseScore draws it in a text font — and
+    /// `detectTupletMarks` reads it from there. The detector finds it as a `.tupletDigit` glyph, so it is handed
+    /// over the same way: as a one-character text at the detected origin and em size, which is all
+    /// `digitExtent` reads.
+    static func splittingTupletDigits(
+        _ glyphs: [ClassifiedGlyph],
+    ) -> (glyphs: [ClassifiedGlyph], texts: [TextGlyph]) {
+        var music: [ClassifiedGlyph] = []
+        var texts: [TextGlyph] = []
+        for glyph in glyphs {
+            guard case let .tupletDigit(digit) = glyph.semantic else {
+                music.append(glyph)
+                continue
+            }
+            texts.append(TextGlyph(
+                text: String(digit),
+                fontName: "",
+                fontSize: glyph.geometry.renderedSize,
+                renderedSize: glyph.geometry.renderedSize,
+                origin: glyph.geometry.origin,
+                bbox: .zero,
+                pageIndex: glyph.geometry.pageIndex,
+            ))
+        }
+        return (music, texts)
     }
 }

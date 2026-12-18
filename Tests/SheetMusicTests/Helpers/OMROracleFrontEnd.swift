@@ -33,16 +33,20 @@
             return Replay(walked: walked, pageSizes: pageSizes, pageCount: maxIndex + 1)
         }
 
+        /// A tuplet number's label is dropped here: the label file also carries the digit as a TEXT, which is what
+        /// the importer reads it from, so replaying both would hand it over twice. The raster front-end does the
+        /// mirror image, turning a `.tupletDigit` detection into a text.
         private static func glyphs(
             _ source: [OMRPageLabels.Glyph], pageIndex: Int,
         ) throws -> [ClassifiedGlyph] {
-            try source.map { g in
+            try source.compactMap { g in
                 guard let semantic = OMRGlyphVocabulary.semantic(forClassName: g.className) else {
                     throw SheetMusicError.malformedScore(ScoreFault(
                         code: "omr.oracle",
                         message: "OMR labels: unknown class \(g.className)",
                     ))
                 }
+                if case .tupletDigit = semantic { return nil }
                 return try ClassifiedGlyph(
                     geometry: GlyphGeometry(
                         origin: point(g.originPt, what: "glyph origin_pt"),

@@ -102,7 +102,23 @@ extension PDFImporter {
         case 0xE4F4: return .rest(.whole)
         case 0xE4F5: return .rest(.half)
         default:
-            return rangeSemantic(codepoint: cp)
+            return drumHeadOrRepeatSemantic(codepoint: cp) ?? rangeSemantic(codepoint: cp)
+        }
+    }
+
+    /// More single glyphs, split out of `smuflSemantic` only for the function-length limit.
+    ///
+    /// The drum kit's black heads are read like the shape-note heads above: a MuseScore drumset draws ride bell
+    /// and tambourine with `diamond`, cowbell with `triangle-down` and an open hi-hat with `xcircle` (GMDrumset),
+    /// and each was `.unknown`, so the note was dropped. The circled X is an X head like the closed hi-hat's. A
+    /// one-bar repeat makes its bar play the one before it (`PDFImporter.measure(_:repeatsPreviousBar:)`).
+    private static func drumHeadOrRepeatSemantic(codepoint cp: UInt32) -> SMuFLSemantic? {
+        switch cp {
+        case 0xE0DB: .noteheadBlack // noteheadDiamondBlack ("diamond" head)
+        case 0xE0C7: .noteheadBlack // noteheadTriangleDownBlack ("triangle-down" head)
+        case 0xE0B3: .noteheadXBlack // noteheadCircleX ("xcircle" head)
+        case 0xE500: .measureRepeat // repeat1Bar
+        default: nil
         }
     }
 
