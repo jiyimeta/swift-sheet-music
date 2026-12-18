@@ -114,3 +114,37 @@ pages over 60 MP were left out of the degraded subset (PIL refuses past 179 MP).
 - The five continuous-view pages that read empty before the normalization view all read now: full-note raster F1
   0.899, 0.795, 0.784, 0.787, and 0.001 for 私らしく生きてみたい, whose own vector reading is 0.39 (a PDF/MSCZ
   mismatch).
+
+### ft8, the compared run (2026-12-18)
+
+- Trained 8 epochs of 100,000 tiles from run6, as planned, in three sessions: epoch 0 with 8 loader workers
+  (1902 s); stopped right after it and resumed with 4 workers because the machine's memory was short (the run's
+  footprint went from 14 GB to 11 GB, the epoch time from about 1900 s to about 2000 s); killed once more at 13:04
+  two minutes into epoch 7 by the free-space floor (an outside dip to 4.3 GB free; `ft-data/` peaked at 2.30 GB)
+  and resumed. Epoch times 1805–2746 s, **16,786 s in all: about 4.7 h, over the 4 h compute budget** by about
+  40 minutes — the pilot's 1535 s epoch was measured on a quiet machine; this run shared it with other work, and
+  spent part of epoch 4 on battery with the lid shut. Val loss 0.2725 after epoch 0, best 0.2673 after epoch 6,
+  0.2754 after epoch 7; the candidate is `checkpoint_last.pt` (epoch 7), per the plan.
+- Early-stop check after epoch 1: real-val recall 0.9743 against run6's 0.9692 — improved, so training went on.
+- **Detector seam, epoch 7** (same binary, `OMR_MODEL_ROOT` = `ft-models/ft8-e7`):
+  - real val renders (608 pages): recall **0.9767** (run6 0.9692), precision 0.9920 (0.9917), origin error 0.0254
+    (0.0356);
+  - rehearsal val pages (73): recall **0.9526** (run6 0.8716; floor 0.8666), precision 0.9771 (0.8595) — no
+    forgetting on what run6 was trained on.
+- **Full-note, val groups, clean 57**: raster micro F1 **0.8174 against run6's 0.8380 (−2.1 points)**; macro
+  0.8249 (0.8369). The candidate misses the adoption bar (0.8480) and is **not adopted**. Over all 67: 0.7763
+  (0.7925). Order-free note recall (bag) rose, 0.9561 against 0.9447; onset recall fell, 0.8331 against 0.8554.
+- Files that moved by 5 points or more: four better (BGM_20250522, ニコニコ動画流星群（仮）v1.6, 未来へ, 花瓶の花) and
+  two worse, both versions of one song — Now_Is_the_Time_plus2 0.709 → 0.097 and アイデア#1594 0.747 → 0.103.
+  Explained: on page 1 the candidate reads the tempo mark's note (♩ = 124, above the first staff, level with the
+  time signature) as a quarter note at pitch 72, placed before the first measure's content in that one staff;
+  the reading gains a leading measure (127 → 128) and every later onset in all six parts shifts by it. Per page,
+  run6 reads 761 staff measures (one missing on page 3, which the score assembly absorbs) and the candidate 763
+  (page 3 fixed, one extra on page 1). Painting the tempo mark out of page 1 and reading it again gives 90 staff
+  measures with either model — the right count. Cause in training: `metNoteQuarterUp` and the other tempo-mark
+  notes are written as ignore regions (`prep.PrepPage.ignore_regions`), so the fine-tune on the owner's scores,
+  where nearly every first page carries one, never penalized a notehead prediction on them; run6's synthetic
+  data had taught them as background. The detector seam cannot see this — a prediction inside an ignore region
+  counts neither way.
+- Not a measurement result, and not used for the decision: without those two files the paired clean F1 would be
+  0.8444 → 0.8592. The test groups were not run, since val selected no candidate.
