@@ -187,13 +187,20 @@ extension PDFImporter {
         return (mark.normal, mark.actual)
     }
 
-    /// The contiguous sub-run of `window` that scales cleanly and whose
-    /// x-midpoint sits nearest the digit's centre.
+    /// The contiguous sub-run of `window` that scales cleanly and whose x-midpoint sits nearest the digit's centre,
+    /// preferring a run of exactly `mark.actual` members over any other.
+    ///
+    /// A sextuplet of sixteenths holds clean sub-runs: any three of its members scale to an eighth. Nearest-centre
+    /// alone then picks the middle three, because a stem-up note's origin sits a notehead left of its stem, which puts
+    /// the whole run's midpoint left of the digit — and the bar comes out a sixteenth long, for the reconciler to cut
+    /// from some other note. When the members are equal, the run as long as the printed number is the tuplet itself.
+    /// A run of that length that does not scale cleanly is never taken, and a tuplet of unequal members (an eighth
+    /// and two sixteenths under a "3") still falls back to nearest-centre.
     private static func bestRun(
         _ window: [Int], in elements: [RhythmElement],
         mark: TupletMark, spatium: CGFloat,
     ) -> [Int]? {
-        var best: (run: [Int], distance: CGFloat)?
+        var best: (run: [Int], exact: Bool, distance: CGFloat)?
         for start in window.indices {
             for end in (start + 1) ..< window.count {
                 let run = Array(window[start ... end])
@@ -204,10 +211,15 @@ extension PDFImporter {
                 let distance = abs((lo + hi) / 2 - mark.digitCenterX)
                 guard distance <= tupletRunCentreTolSpatia * spatium
                 else { continue }
-                if let current = best {
-                    if distance < current.distance { best = (run, distance) }
-                } else {
-                    best = (run, distance)
+                let candidate = (run: run, exact: run.count == mark.actual, distance: distance)
+                guard let current = best else {
+                    best = candidate
+                    continue
+                }
+                if candidate.exact != current.exact {
+                    if candidate.exact { best = candidate }
+                } else if distance < current.distance {
+                    best = candidate
                 }
             }
         }

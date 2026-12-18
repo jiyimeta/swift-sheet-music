@@ -91,6 +91,12 @@ extension PDFImporter {
     /// anchor tests carry, so one constant covers both.
     static let tupletDigitWidthPerEm: CGFloat = 0.551
 
+    /// Height of one engraved digit's ink above its baseline, as a fraction of the page-space em.
+    ///
+    /// MEASURED from the font outlines of 178 tuplet numbers MuseScore 4 engraved (three scores, Bravura,
+    /// Petaluma and MScore music faces, all with the Edwin italic tuplet face): 0.676–0.704 em.
+    static let tupletDigitInkHeightPerEm: CGFloat = 0.7
+
     /// The digit's horizontal extent in PAGE space.
     ///
     /// WHY THIS EXISTS: `TextGlyph.bbox` is `.zero` at its only construction
@@ -181,18 +187,30 @@ extension PDFImporter {
         var marks: [TupletMark] = []
         for glyph in texts where glyph.pageIndex == pageIndex {
             guard let ratio = tupletRatio(forDigit: glyph.text) else { continue }
-            let y = glyph.origin.y
-            // Outside the five lines, but not far outside.
-            guard (y > topY && y <= topY + band)
-                || (y < bottomY && y >= bottomY - band) else { continue }
             guard xRange.contains(glyph.origin.x) else { continue }
-            let bracket = bracketSpan(
+            let y = glyph.origin.y
+            // Outside the five lines, but not far outside, measured from the digit's edge nearer the staff: its
+            // baseline above the staff, its top below it.
+            let inkTop = y + tupletDigitInkHeightPerEm * glyph.renderedSize
+            let baselineInBand = (y > topY && y <= topY + band) || (y < bottomY && y >= bottomY - band)
+            let inBand = baselineInBand || (y < bottomY && inkTop >= bottomY - band)
+            let span: ClosedRange<CGFloat>
+            let anchor: TupletMark.Anchor
+            if inBand, let bracket = bracketSpan(
                 digit: glyph, paths: paths, spatium: spatium, pageIndex: pageIndex,
-            )
-            let anchor: TupletMark.Anchor = bracket == nil ? .beam : .bracket
-            guard let span = bracket ?? beamWindow(
+            ) ?? slopedBracketSpan(digit: glyph, paths: paths, spatium: spatium, pageIndex: pageIndex) {
+                (span, anchor) = (bracket, .bracket)
+            } else if baselineInBand, let window = beamWindow(
                 digit: glyph, paths: paths, spatium: spatium, pageIndex: pageIndex,
-            ) else { continue }
+            ) {
+                (span, anchor) = (window, .beam)
+            } else if !baselineInBand, let window = outerBeamWindow(
+                digit: glyph, paths: paths, staffYLines: staffYLines, spatium: spatium, pageIndex: pageIndex,
+            ) {
+                (span, anchor) = (window, .beam)
+            } else {
+                continue
+            }
             marks.append(TupletMark(
                 xRange: span,
                 normal: ratio.normal, actual: ratio.actual,
