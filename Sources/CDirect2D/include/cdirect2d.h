@@ -269,8 +269,9 @@ int32_t cd2d_pdf_page_size(cd2d_pdf *pdf, uint32_t page, float *width, float *he
 /// and again after a recreate. Device loss reports CD2D_E_RECREATE, as every band draw does.
 int32_t cd2d_band_draw_pdf(
     cd2d_surface *surface, cd2d_pdf *pdf, uint32_t page, float scale, float offset_x, float offset_y);
-/// Page `page` drawn whole on white at `scale` pixels per DIP, on a device of its own (hardware, or WARP), into
-/// `pixels` (BGRA premultiplied, `width` x `height`, rows of `width * 4` bytes) — tests and thumbnails.
+/// Page `page` drawn whole on white at `scale` pixels per DIP, on a WARP device of its own (cdirect2d_pdf.cpp says
+/// why not the GPU), into `pixels` (BGRA premultiplied, `width` x `height`, rows of `width * 4` bytes) — tests and
+/// thumbnails.
 int32_t cd2d_pdf_render_pixels(
     cd2d_pdf *pdf, uint32_t page, float scale, uint8_t *pixels, uint32_t width, uint32_t height);
 /// `cd2d_pdf_render_pixels`, written as PNG to `path` (UTF-16, NUL-terminated).
@@ -278,8 +279,9 @@ int32_t cd2d_pdf_write_png(cd2d_pdf *pdf, uint32_t page, float scale, const uint
 
 typedef struct cd2d_pdf_renderer cd2d_pdf_renderer;
 
-/// A device of its own for drawing PDF pages away from the UI thread: hardware, or WARP where there is none. Create it,
-/// draw with it and destroy it on one thread, which it joins to the multithreaded apartment if that thread has none.
+/// A device of its own for drawing PDF pages away from the UI thread: WARP, never the GPU (cdirect2d_pdf.cpp says why).
+/// Create it, draw with it and destroy it on one thread, which it joins to the multithreaded apartment if that thread
+/// has none.
 int32_t cd2d_pdf_renderer_create(cd2d_pdf_renderer **renderer);
 void cd2d_pdf_renderer_destroy(cd2d_pdf_renderer *renderer);
 /// `width` x `height` pixels of page `page` at `scale` pixels per DIP, starting (`offset_x`, `offset_y`) pixels into

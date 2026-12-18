@@ -7,6 +7,24 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- **`SheetMusicRenderWindows`: PDF pages drawn off screen use WARP, Direct3D's software rasterizer, never the GPU.**
+  `ScorePDF.pixels` / `cd2d_pdf_render_pixels` and the PDF pages worker (`cd2d_pdf_renderer_*`) each made a hardware
+  D3D11 device on a thread other than the UI's, so two of the GPU driver's devices could work at once in one process,
+  beside the surface's. Intel's D3D11 driver on an Iris 540 (igd10um64gen11.DLL 31.0.101.2112) crashes the process
+  when they do: 0xc0000005 at offset 0x34434d. folino's tests drawing pages two at a time crashed 2 runs in 72; one at
+  a time, none in 72. Every call that reaches the GPU driver now comes from the UI thread, and the surface keeps its
+  hardware device. WARP draws the same pages: at most 2.2% of a page's pixels differ by more than 8 of 255
+  (antialiasing at edges), and its ink by under 0.4%, so no line is drawn thicker or thinner. The cost on that machine,
+  as medians:
+  - Creating a device, drawing on it and releasing it per call (`ScorePDF.pixels`) is faster on WARP: a 400 px
+    wordmark in 7.9 ms (hardware 30.8), a 1920 px page in 41.1 ms (57.0), a 3840 px page in 96.4 ms (126.8).
+  - On one device kept for many pages, as the worker draws, a 1920 px page takes about the same on either.
+  - A dense 3840 px page takes up to a fifth longer on WARP (157 ms against 150).
+  - WARP spends 1.5 to 3 times the process CPU.
+  A fast discrete GPU would draw these pages sooner, but the work stays off the UI thread.
+
 ## [4.54.0] - 2026-12-14
 
 ### Added
