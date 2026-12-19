@@ -283,12 +283,7 @@
             return out
         }
 
-        /// One page's seam-level match: the detector's own output
-        /// against the label glyphs, reframed into the front-end's frame
-        /// and restricted to the detector vocabulary — exactly the
-        /// `vocabulary` `OMRHybridFrontEnd.compose` builds internally
-        /// for `.detectorGlyphs` before reframing, recomputed here since
-        /// `compose` does not expose it to a caller.
+        /// One page's seam-level match: the detector's own output against `seamTruth`.
         private static func evaluateSeam(
             page: OMRPageLabels, analysis: RasterPageAnalysis,
             detector: any OMRGlyphDetecting, matchSp: Double, split: String,
@@ -297,13 +292,7 @@
             totals.pages += 1
             totals.bySplit[split, default: Totals.SplitCounts()].pages += 1
             if analysis.staffSpacingPt <= 0 { totals.noStaffPages += 1 }
-            let oracle = try OMRDetectTiming.shared.measure("oracleReplay") {
-                try OMROracleFrontEnd.replay(pages: [page])
-            }
-            let vocabulary = OMRHybridFrontEnd.detectorVocabularyGlyphs(
-                oracle.walked.glyphs.filter { $0.geometry.pageIndex == page.page.index },
-            )
-            let truth = OMRHybridFrontEnd.reframe(vocabulary, page: page, transform: analysis.transform)
+            let truth = try seamTruth(page: page, transform: analysis.transform)
             let predicted = try OMRDetectTiming.shared.measure("detect") {
                 try detector.glyphs(pageIndex: page.page.index, analysis: analysis, diagnostics: nil)
             }
@@ -332,6 +321,21 @@
                 }
             }
             return predicted
+        }
+
+        /// One page's truth for the seam match: the label glyphs, reframed into the front-end's frame and restricted
+        /// to the detector vocabulary — the `vocabulary` `OMRHybridFrontEnd.compose` builds internally for
+        /// `.detectorGlyphs` before reframing, recomputed here since `compose` does not expose it to a caller — plus
+        /// the tuplet-number labels the oracle replay leaves out. Without them every `tuplet3` / `5` / `6` detection
+        /// counted as a false positive and no tuplet number could ever be missed.
+        static func seamTruth(page: OMRPageLabels, transform: PageTransform) throws -> [ClassifiedGlyph] {
+            let oracle = try OMRDetectTiming.shared.measure("oracleReplay") {
+                try OMROracleFrontEnd.replay(pages: [page])
+            }
+            let labelled = try oracle.walked.glyphs.filter { $0.geometry.pageIndex == page.page.index }
+                + OMROracleFrontEnd.tupletDigitGlyphs(page)
+            let vocabulary = OMRHybridFrontEnd.detectorVocabularyGlyphs(labelled)
+            return OMRHybridFrontEnd.reframe(vocabulary, page: page, transform: transform)
         }
 
         /// The render's score-level number: `.detectorGlyphs` composed

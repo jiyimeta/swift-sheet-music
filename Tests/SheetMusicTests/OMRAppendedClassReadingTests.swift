@@ -135,6 +135,20 @@
             #expect(replay.walked.glyphs.map(\.semantic) == [.noteheadBlack, .measureRepeat])
         }
 
+        @MainActor
+        @Test func theDetectorSeamTruthKeepsTheTupletNumberTheReplayDrops() throws {
+            // The detector learns `tuplet3` from the label glyph, so the seam metric has to hold it as truth: without
+            // it a correct tuplet detection scores as a false positive and a missed one is never counted.
+            let page = OMRPrepTestPages.cleanWithClasses(
+                ["noteheadBlack", "tuplet3", "repeat1Bar"], widthPt: 200, heightPt: 100, dpi: 300,
+            )
+            #expect(try OMROracleFrontEnd.tupletDigitGlyphs(page).map(\.semantic) == [.tupletDigit(3)])
+            let transform = PageTransform(dpi: 300, widthPx: 833, heightPx: 417, deskewDegrees: 0)
+            let truth = try OMRDetectorEvalSweep.seamTruth(page: page, transform: transform)
+            #expect(truth.map(\.semantic).sorted { "\($0)" < "\($1)" }
+                == [.measureRepeat, .noteheadBlack, .tupletDigit(3)])
+        }
+
         @Test func aPageWithoutTupletDigitsKeepsEveryGlyph() {
             let glyphs = [
                 Self.glyph(.noteheadBlack, x: 210, y: 420),

@@ -39,14 +39,31 @@
         private static func glyphs(
             _ source: [OMRPageLabels.Glyph], pageIndex: Int,
         ) throws -> [ClassifiedGlyph] {
-            try source.compactMap { g in
+            try labelGlyphs(source, pageIndex: pageIndex).filter { !isTupletDigit($0) }
+        }
+
+        /// The page's tuplet-number labels, which `replay` leaves out, for a caller that measures a detector against
+        /// its labels rather than reading a score from them: the detector learns `tuplet3` / `5` / `6` from exactly
+        /// these glyphs.
+        static func tupletDigitGlyphs(_ page: OMRPageLabels) throws -> [ClassifiedGlyph] {
+            try labelGlyphs(page.glyphs, pageIndex: page.page.index).filter(isTupletDigit)
+        }
+
+        private static func isTupletDigit(_ glyph: ClassifiedGlyph) -> Bool {
+            if case .tupletDigit = glyph.semantic { return true }
+            return false
+        }
+
+        private static func labelGlyphs(
+            _ source: [OMRPageLabels.Glyph], pageIndex: Int,
+        ) throws -> [ClassifiedGlyph] {
+            try source.map { g in
                 guard let semantic = OMRGlyphVocabulary.semantic(forClassName: g.className) else {
                     throw SheetMusicError.malformedScore(ScoreFault(
                         code: "omr.oracle",
                         message: "OMR labels: unknown class \(g.className)",
                     ))
                 }
-                if case .tupletDigit = semantic { return nil }
                 return try ClassifiedGlyph(
                     geometry: GlyphGeometry(
                         origin: point(g.originPt, what: "glyph origin_pt"),
