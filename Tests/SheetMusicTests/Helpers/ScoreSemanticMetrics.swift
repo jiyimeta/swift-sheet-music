@@ -68,26 +68,36 @@ enum ScoreSemanticMetrics {
     /// partGainNotes (B side, spurious content). When neither side has
     /// a zero-note part and part counts are equal (exactly the curated
     /// 6), this reduces to the previous index pairing bit-for-bit.
+    ///
+    /// When one side has more noteful parts, the ones left unpaired are those holding the fewest notes, moved to the
+    /// tail; the paired ones keep their score order. Leaving the LAST ones unpaired let two phantom notes in an
+    /// otherwise empty piano staff take the pairing from the drum part after it, and score all 423 drum notes as wrong
+    /// (ガラクタDIAMOND_パーカス, 2026-12-19). With equal counts nothing moves.
     static func alignNotefulParts(
         scoreA: Score, scoreB: Score,
     ) -> PartAlignment {
-        let aNoteful = scoreA.parts.filter { partNoteCount($0) > 0 }
-        let bNoteful = scoreB.parts.filter { partNoteCount($0) > 0 }
-        let paired = min(aNoteful.count, bNoteful.count)
+        let aIndices = Array(scoreA.parts.indices).filter { partNoteCount(scoreA.parts[$0]) > 0 }
+        let bIndices = Array(scoreB.parts.indices).filter { partNoteCount(scoreB.parts[$0]) > 0 }
+        let paired = min(aIndices.count, bIndices.count)
+        let aOrder = pairedFirst(aIndices, keeping: paired, in: scoreA)
+        let bOrder = pairedFirst(bIndices, keeping: paired, in: scoreB)
         var out = PartAlignment(scoreA: scoreA, scoreB: scoreB)
-        out.scoreA.parts = IdentifiedArray(scoreA.parts.indices.compactMap { index in
-            let part = scoreA.parts[index]
-            return partNoteCount(part) > 0 ? (scoreA.parts.eid(at: index), part) : nil
-        })
-        out.scoreB.parts = IdentifiedArray(scoreB.parts.indices.compactMap { index in
-            let part = scoreB.parts[index]
-            return partNoteCount(part) > 0 ? (scoreB.parts.eid(at: index), part) : nil
-        })
-        out.partLossNotes = aNoteful.dropFirst(paired)
-            .reduce(0) { $0 + partNoteCount($1) }
-        out.partGainNotes = bNoteful.dropFirst(paired)
-            .reduce(0) { $0 + partNoteCount($1) }
+        out.scoreA.parts = IdentifiedArray(aOrder.map { (scoreA.parts.eid(at: $0), scoreA.parts[$0]) })
+        out.scoreB.parts = IdentifiedArray(bOrder.map { (scoreB.parts.eid(at: $0), scoreB.parts[$0]) })
+        out.partLossNotes = aOrder.dropFirst(paired)
+            .reduce(0) { $0 + partNoteCount(scoreA.parts[$1]) }
+        out.partGainNotes = bOrder.dropFirst(paired)
+            .reduce(0) { $0 + partNoteCount(scoreB.parts[$1]) }
         return out
+    }
+
+    /// The `keeping` parts of `indices` with the most notes (an earlier part wins a tie), in score order, followed by
+    /// the rest in score order.
+    private static func pairedFirst(_ indices: [Int], keeping: Int, in score: Score) -> [Int] {
+        let ranked = indices.map { (index: $0, notes: partNoteCount(score.parts[$0])) }
+            .sorted { $0.notes != $1.notes ? $0.notes > $1.notes : $0.index < $1.index }
+        let kept = Set(ranked.prefix(keeping).map(\.index))
+        return indices.filter { kept.contains($0) } + indices.filter { !kept.contains($0) }
     }
 
     // MARK: - Census
