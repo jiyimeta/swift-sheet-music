@@ -7,6 +7,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.55.0] - 2026-12-19
+
 ### Fixed
 
 - **`SheetMusicRenderWindows`: PDF pages drawn off screen use WARP, Direct3D's software rasterizer, never the GPU.**
