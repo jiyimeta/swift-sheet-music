@@ -60,6 +60,22 @@
             #expect(abs(detection.centerPx.y - 12) < 1e-5)
         }
 
+        /// A per-class threshold lowers the bar for its own class only: the same 0.2 cell is kept in class 0, whose
+        /// threshold is 0.1, and dropped in class 1, which stays at τ.
+        @Test func aClassThresholdAppliesToItsOwnClassOnly() {
+            var heatmap = [Float](repeating: 0, count: 2 * 8 * 8)
+            heatmap[0 * 64 + 3 * 8 + 4] = 0.2
+            heatmap[1 * 64 + 5 * 8 + 2] = 0.2
+            let offset = [Float](repeating: 0, count: 2 * 8 * 8)
+            let geom = [Float](repeating: 0, count: 4 * 8 * 8)
+            let out = OMRDetectorDecode.decode(
+                heatmap: heatmap, offset: offset, geom: geom, classes: 2,
+                width: 8, height: 8, stride: 4, staffSpacePx: 12,
+                threshold: 0.3, topK: 10, classThresholds: [0.1, 0.3],
+            )
+            #expect(out.map(\.classIndex) == [0])
+        }
+
         /// Verified by deletion: with the `guard value > threshold` line
         /// removed, this test fails — 10 detections (the `topK` cap) leak
         /// through instead of 0.

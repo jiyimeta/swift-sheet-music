@@ -59,10 +59,13 @@ enum OMRDetectorDecode {
     /// `staffSpacePx`. `origin = centre + geom[:2] * staffSpacePx`.
     ///
     /// Returns detections sorted by descending score.
+    ///
+    /// `classThresholds`, when given, replaces `threshold` per class (one entry per class, each > 0) — how the
+    /// detector also decodes the clef reserve (`OMRGlyphDetector.clefReserveThreshold`).
     static func decode(
         heatmap: [Float], offset: [Float], geom: [Float], classes: Int,
         width: Int, height: Int, stride: Int, staffSpacePx: Double,
-        threshold: Double, topK: Int,
+        threshold: Double, topK: Int, classThresholds: [Double]? = nil,
     ) -> [Detection] {
         let plane = height * width
         var candidates: [(score: Double, classIndex: Int, iy: Int, ix: Int)] = []
@@ -73,6 +76,7 @@ enum OMRDetectorDecode {
         heatmap.withUnsafeBufferPointer { hm in
             for cls in 0 ..< classes {
                 let base = cls * plane
+                let classThreshold = classThresholds.map { $0[cls] } ?? threshold
                 for iy in 0 ..< height {
                     let rowBase = base + iy * width
                     let y0 = max(0, iy - 1), y1 = min(height - 1, iy + 1)
@@ -87,7 +91,7 @@ enum OMRDetectorDecode {
                         // `OMRModelManifest.validate`) — a
                         // suppressed cell scores 0, which is never
                         // above a positive threshold.
-                        guard Double(value) > threshold else { continue }
+                        guard Double(value) > classThreshold else { continue }
                         let x0 = max(0, ix - 1), x1 = min(width - 1, ix + 1)
                         var isPeak = true
                         neighbourhood: for ny in y0 ... y1 {

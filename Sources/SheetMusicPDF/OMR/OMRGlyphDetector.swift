@@ -77,7 +77,13 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
             ))
             return []
         }
-        let detections = try tiles(over: normalized)
+        // Clefs are decoded down to the reserve's floor; those under τ wait in `reserve` for `OMRClefReserve`, and
+        // everything else — the tap included — sees only what cleared τ, as before.
+        let decoded = try tiles(over: normalized, clefFloor: OMRClefReserve.floor)
+        let inReserve = decoded.map {
+            manifest.classes[$0.classIndex].hasPrefix("clef") && Double($0.score) <= manifest.threshold
+        }
+        let detections = decoded.indices.filter { !inReserve[$0] }.map { decoded[$0] }
         if detections.isEmpty {
             diagnostics?(PDFImportDiagnostic(
                 severity: .warning, location: "page \(pageIndex)",
@@ -93,10 +99,19 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
         // The tap sees everything the decode produced, siblings included:
         // that is the measurement. What leaves is one clef per position.
         observer?(pageIndex, scored)
-        return Self.oneClefPerPosition(
+        let kept = Self.oneClefPerPosition(
             scored, detections: detections,
             isClef: detections.map { manifest.classes[$0.classIndex].hasPrefix("clef") },
             radiusPx: manifest.nmsRadiusSp * manifest.staffSpacePx,
+        )
+        let reserve = try decoded.indices.filter { inReserve[$0] }.map {
+            try ScoredGlyph(
+                glyph: classify(decoded[$0], pageIndex: pageIndex, analysis: analysis, scale: normalized.scale),
+                score: decoded[$0].score,
+            )
+        }
+        return kept + OMRClefReserve.admit(
+            reserve, kept: kept.map(\.glyph), paths: analysis.paths, staffSpacingPt: analysis.staffSpacingPt,
         )
     }
 
@@ -137,9 +152,16 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
         try tiles(over: OMRPrepNormalize.View(identity: bitmap))
     }
 
-    func tiles(over bitmap: OMRPrepNormalize.View) throws -> [OMRDetectorDecode.Detection] {
+    /// `clefFloor`, when below τ, decodes the clef classes down to it (`OMRClefReserve`); every other class stays at τ.
+    func tiles(
+        over bitmap: OMRPrepNormalize.View, clefFloor: Double? = nil,
+    ) throws -> [OMRDetectorDecode.Detection] {
         let xs = OMRTiling.origins(extent: bitmap.width, tile: manifest.tile, overlap: manifest.overlap)
         let ys = OMRTiling.origins(extent: bitmap.height, tile: manifest.tile, overlap: manifest.overlap)
+        let classThresholds = clefFloor.flatMap { floor -> [Double]? in
+            guard floor > 0, floor < manifest.threshold else { return nil }
+            return manifest.classes.map { $0.hasPrefix("clef") ? floor : manifest.threshold }
+        }
         var perTile: [(origin: CGPoint, detections: [OMRDetectorDecode.Detection])] = []
         for oy in ys {
             for ox in xs {
@@ -158,7 +180,7 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
                         heatmap: heads.heatmap, offset: heads.offset, geom: heads.geom,
                         classes: channels, width: heads.width, height: heads.height,
                         stride: manifest.stride, staffSpacePx: manifest.staffSpacePx,
-                        threshold: manifest.threshold, topK: manifest.topK,
+                        threshold: manifest.threshold, topK: manifest.topK, classThresholds: classThresholds,
                     ),
                 ))
             }
