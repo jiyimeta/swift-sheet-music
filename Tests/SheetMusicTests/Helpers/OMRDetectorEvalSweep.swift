@@ -84,6 +84,12 @@
                 var fn = 0
                 var originErrSumSp = 0.0
                 var originErrCount = 0
+                /// Per class within the split: an adoption check reads the val pages' recall over a subset of
+                /// classes (docs/omr-classes-2026-12.md), which neither the all-split class rows nor this split's
+                /// totals give.
+                var tpByClass: [String: Int] = [:]
+                var fpByClass: [String: Int] = [:]
+                var fnByClass: [String: Int] = [:]
 
                 mutating func merge(_ other: SplitCounts) {
                     pages += other.pages
@@ -92,6 +98,9 @@
                     fn += other.fn
                     originErrSumSp += other.originErrSumSp
                     originErrCount += other.originErrCount
+                    tpByClass.merge(other.tpByClass, uniquingKeysWith: +)
+                    fpByClass.merge(other.fpByClass, uniquingKeysWith: +)
+                    fnByClass.merge(other.fnByClass, uniquingKeysWith: +)
                 }
             }
 
@@ -311,6 +320,9 @@
                 totals.bySplit[split, default: Totals.SplitCounts()].tp += counts.tp
                 totals.bySplit[split, default: Totals.SplitCounts()].fp += counts.fp
                 totals.bySplit[split, default: Totals.SplitCounts()].fn += counts.fn
+                totals.bySplit[split, default: Totals.SplitCounts()].tpByClass[cls, default: 0] += counts.tp
+                totals.bySplit[split, default: Totals.SplitCounts()].fpByClass[cls, default: 0] += counts.fp
+                totals.bySplit[split, default: Totals.SplitCounts()].fnByClass[cls, default: 0] += counts.fn
                 for err in counts.originErrSp {
                     totals.originErrBuckets[Int((err * 4).rounded(.down)), default: 0] += 1
                     totals.originErrSumSp += err
