@@ -36,6 +36,16 @@
             #expect(Self.verticals(bmp).isEmpty)
         }
 
+        /// A beamed stem the beam meets early is shorter than a free one:
+        /// on the MuseScore scans it reads 2.375–2.625 staff spaces, and the
+        /// old 2.5 floor dropped it, leaving its eighth a quarter. 2.3 sp
+        /// (28px at spacing 12) must arrive.
+        @Test func aShortBeamedStemStillBecomesAVertical() {
+            var bmp = RasterTestBitmaps.blank(widthPx: 300, heightPx: 200, dpi: 300)
+            RasterTestBitmaps.vLine(&bmp, x: 100, y0: 40, y1: 68, thickness: 2)
+            #expect(Self.verticals(bmp).count == 1)
+        }
+
         /// Stems (~3.5 staff spaces) and barlines (exactly the 4.0-space
         /// staff height) overlap in length — measured on this dataset the
         /// distribution peaks at 3.0sp with 8,036 samples and at 4.0sp

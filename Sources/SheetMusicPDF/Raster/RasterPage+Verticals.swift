@@ -65,11 +65,37 @@ extension RasterPage {
     /// Identical to the decimal below 3.0, and 3.0 is WORSE — raising it
     /// to cut false positives (which it does: seam fp 3739 -> 852) costs
     /// real beamed stems for nothing, because the gate has already
-    /// rejected the junk the floor was aimed at. 2.5 stays.
+    /// rejected the junk the floor was aimed at. 2.5 stayed.
+    ///
+    /// **Moved to 2.25 on the MuseScore corpus**, where it is not flat.
+    /// v2-eval had no stems in the band; the mscz scans do: probed on the
+    /// eighths that read as quarters, ~4,900 had no stem at all, and on
+    /// four of the worst songs 790 of 853 had their stem in the pixels as a
+    /// run of 2.375–2.625 sp — a beamed stem that the beam meets early —
+    /// just under the floor. Each one costs its note and, because the beam
+    /// then spans one stem, leaves it a stub that gives the neighbour no
+    /// level either. Swept with both floors moved together (82-class
+    /// epoch 7, clean raster full-note F1, change against 2.5):
+    ///
+    ///     floor   val       test      songs down >= 5pt
+    ///     2.5     0         0         -
+    ///     2.375   +1.40     +2.31     none
+    ///     2.25    +1.57     +2.37     none
+    ///     2.125   +1.90     +2.60     1 (test)
+    ///     2.0     -0.40     +2.55     2 (val)
+    ///     1.75    -0.40     +2.54     2 (val)
+    ///
+    /// At 2.0 the two val songs each gain one empty measure in their first
+    /// system, so every later measure pairs one index late (0.76 -> 0.16
+    /// on one). Which ink in the [2.0, 2.25) band makes that measure is not
+    /// traced yet. 2.25 is the lowest value clear of it, with nothing down 5 points
+    /// on either split and the vector rows identical (204 of 204) — the
+    /// floor is raster-only. Going lower waits on finding which ink makes
+    /// that measure.
     ///
     /// `OMR_VERTICAL_MIN_SP` overrides it for a sweep — see
     /// `sweepOverride` below.
-    static let verticalMinLengthInSpaces = sweepOverride("OMR_VERTICAL_MIN_SP") ?? 2.5
+    static let verticalMinLengthInSpaces = sweepOverride("OMR_VERTICAL_MIN_SP") ?? 2.25
 
     /// Shortest column run kept when it TOUCHES A DETECTED BEAM, in staff
     /// spaces.
@@ -119,12 +145,15 @@ extension RasterPage {
     /// reaches every stem. Left in place rather than deleted: it is the
     /// only discriminator here that survives on a page whose noteheads
     /// were missed, and this value is still live as the column-run filter
-    /// (`minLengthPx`) even while the branch is not.
+    /// (`minLengthPx`) even while the branch is not. It moved to 2.25 with
+    /// the plain floor, and has to: as the column-run filter it would
+    /// otherwise still cut the short beamed stems the plain floor now
+    /// admits.
     ///
     /// `OMR_VERTICAL_BEAMED_MIN_SP` overrides it for a sweep — see
     /// `sweepOverride` below.
     static let verticalBeamedMinLengthInSpaces =
-        sweepOverride("OMR_VERTICAL_BEAMED_MIN_SP") ?? 2.5
+        sweepOverride("OMR_VERTICAL_BEAMED_MIN_SP") ?? 2.25
 
     /// A threshold's sweep value, read once from the environment.
     ///
