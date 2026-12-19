@@ -44,7 +44,8 @@ extension PDFImporter {
             noteheads: noteheads,
             into: &staves,
         )
-        return staves.sorted { midline($0.yLines) < midline($1.yLines) }
+        return droppingTimeSignatureStrokes(staves, classified: classified, pageIndex: pageIndex)
+            .sorted { midline($0.yLines) < midline($1.yLines) }
     }
 
     // `midline(_:)` is shared from PDFImporter+Layout (internal static).

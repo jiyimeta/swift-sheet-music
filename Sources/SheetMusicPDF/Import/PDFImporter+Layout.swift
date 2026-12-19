@@ -79,6 +79,7 @@ extension PDFImporter {
         _ system: ImportSystem, classified: [ClassifiedGlyph],
     ) -> ImportSystem {
         let unionMidXs = systemBarlineUnion(system)
+        let opening = openingBarline(of: system, unionMidXs: unionMidXs, classified: classified)
         var parts = system.parts
         // Every staff band (outer-line y span) in the system, so each staff's
         // vertical glyph-capture band can be clamped at the MIDPOINT to its
@@ -93,7 +94,15 @@ extension PDFImporter {
         for p in 0 ..< parts.count {
             for s in 0 ..< parts[p].staves.count {
                 let staff = parts[p].staves[s].staff
-                let xs = splitPoints(staff: staff, unionMidXs: unionMidXs)
+                // Only an overshoot `coalesceCloseSplits` would keep as a cell of its own is cut back; a vector
+                // staff starts within a point of its opening barline and is left as it is.
+                var splitStaff = staff
+                if let opening, opening - staff.xRange.lowerBound >= minCellWidth,
+                   opening < staff.xRange.upperBound
+                {
+                    splitStaff.xRange = opening ... staff.xRange.upperBound
+                }
+                let xs = splitPoints(staff: splitStaff, unionMidXs: unionMidXs)
                 parts[p].staves[s].measures = makeMeasures(
                     staff: staff, splitXs: xs, classified: classified,
                     bandClamp: neighborBandClamp(
