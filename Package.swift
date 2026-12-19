@@ -444,6 +444,20 @@ if isWasm {
         ]
     }
 
+    // The OMR evaluation harnesses (MSCZGroundTruthEvalHarness, OMRDetectorEvalHarness) need the LIBRARIES optimized —
+    // a debug importer reads a scan page in ~35 s — but not this test module. `swift test -c release` otherwise
+    // compiles all of SheetMusicTests as one -O whole-module job: one compiler process, ~90 min and 12-13 GB on a
+    // MacBook Air (measured 2026-12-19). This compiles the test module unoptimized and file by file instead, leaving
+    // every library target as release builds it. Opt in only for an evaluation run, and pass the same env to every
+    // `swift test` against that build tree, or the next run rebuilds the test module:
+    //   SWIFT_SHEET_MUSIC_FAST_TEST_MODULE=1 swift test -c release -debug-info-format none --filter …EvalHarness
+    // Env-gated like the spike above, so a consumer resolving this package by version never sees `.unsafeFlags`.
+    if ProcessInfo.processInfo.environment["SWIFT_SHEET_MUSIC_FAST_TEST_MODULE"] == "1" {
+        sheetMusicTestsSwiftSettings += [
+            .unsafeFlags(["-Onone", "-no-whole-module-optimization"], .when(configuration: .release)),
+        ]
+    }
+
     // The Apple-free test shape. The JNI bridge joins it on Android only: Windows declares no such target.
     let appleFreeTestDependencies: [Target.Dependency] = [
         "SheetMusic",
