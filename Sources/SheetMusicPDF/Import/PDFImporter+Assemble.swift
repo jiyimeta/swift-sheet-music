@@ -42,9 +42,14 @@ extension PDFImporter {
         // a typed sentence spans several measures' x-cells. See
         // `removeColonAnnotations`. Uses the reference ensemble's median staff
         // line-spacing as the row-grouping tolerance.
+        //
+        // A tuplet number the raster detector found is not page text: it goes to the measures, where the tuplet
+        // reader takes it, and nowhere else — not to the title, the tempo or this sentence grouping.
+        let rasterTupletDigits = texts.filter(\.detectedFromRaster)
         let texts = removeColonAnnotations(
-            texts, lineSpacing: referenceLineSpacing(referenceSystem),
+            texts.filter { !$0.detectedFromRaster }, lineSpacing: referenceLineSpacing(referenceSystem),
         )
+        let measureTexts = texts + rasterTupletDigits
         var stavesContent: [[Measure]] = Array(
             repeating: [], count: shape.totalStaffSlots,
         )
@@ -72,7 +77,7 @@ extension PDFImporter {
                 isLastInPage: pageBoundaries.contains(sysIndex),
                 isLastSystem: sysIndex == systems.count - 1,
                 shape: shape,
-                texts: texts,
+                texts: measureTexts,
                 paths: paths,
                 tieMarks: tieMarks,
                 graceSizeThreshold: graceSizeThreshold,

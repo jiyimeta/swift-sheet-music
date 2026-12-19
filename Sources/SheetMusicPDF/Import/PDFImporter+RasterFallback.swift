@@ -157,6 +157,9 @@ extension PDFImporter {
             walked.curves.removeAll { $0.pageIndex == index }
             walked.glyphs += result.walked.glyphs
             walked.paths += result.walked.paths
+            // The tuplet numbers the detector found, as text (`RasterFrontEnd.splittingTupletDigits`). Added to, not
+            // replacing, whatever text the vector walk found here: a scan's OCR layer stays as it was.
+            walked.texts += result.walked.texts
             // The analysis's own frame, never the mediaBox: on a resampled page
             // they differ, and mixing them shifts paths relative to glyphs.
             pageSizes[index] = result.pageSize

@@ -221,6 +221,10 @@ struct TextGlyph {
     /// on changes those detectors' output and needs its own corpus gate.
     var bbox: CGRect
     var pageIndex: Int
+    /// A tuplet number the raster detector found (`RasterFrontEnd.splittingTupletDigits`), not text a PDF carries.
+    /// The importer hands these to the tuplet reader only: a raster page has no OCR, so one is never a lyric
+    /// syllable, a title or a tempo marking.
+    var detectedFromRaster = false
 }
 
 /// Output of stage [4]. One staff (5-line band) on a page.

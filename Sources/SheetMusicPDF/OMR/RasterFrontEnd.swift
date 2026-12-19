@@ -111,6 +111,7 @@ enum RasterFrontEnd {
                 origin: glyph.geometry.origin,
                 bbox: .zero,
                 pageIndex: glyph.geometry.pageIndex,
+                detectedFromRaster: true,
             ))
         }
         return (music, texts)
