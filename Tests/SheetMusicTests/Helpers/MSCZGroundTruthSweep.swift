@@ -144,9 +144,10 @@
                     }
                     let percents = score(item, truth: truth, read: read, mode: mode, totals: &totals)
                     printReport(tag, collector, percents.pitch, percents.duration)
+                    let evaluation = ScoreSemanticMetrics.fullNoteEvaluation(truth: truth, read: read)
                     recordFullNotes(
-                        ScoreSemanticMetrics.fullNoteCounts(truth: truth, read: read),
-                        tag: "[mscz-full][\(mode.tag)][\(item.name)]", failed: false, totals: &totals,
+                        evaluation.counts, tag: "[mscz-full][\(mode.tag)][\(item.name)]", failed: false,
+                        detail: evaluation.detail, totals: &totals,
                     )
                     if dumpDivergence { dump(item, truth: truth, read: read, mode: mode) }
                 } catch {
@@ -233,14 +234,16 @@
         /// them apart, and the measure dump can.
         ///
         /// Prints the staff layout of both sides too, since a part/staff
-        /// regrouping is the alignment hypothesis's own signature.
+        /// regrouping is the alignment hypothesis's own signature. Each staff carries its note count (`65m:201n`), so
+        /// which read part the pairing set against which truth part can be followed by eye.
         private static func dump(_ item: Case, truth: Score, read: Score, mode: Mode) {
             let tag = "[mscz-diverge][\(mode.tag)][\(item.name)]"
             for (label, score) in [("A(truth)", truth), ("B(read)", read)] {
                 let shape = score.parts.map { part in
                     part.staves.map { staff in
-                        "\(ScoreSemanticMetrics.staffIsPercussion(staff) ? "perc" : "pitched")"
-                            + ":\(staff.measures.count)m"
+                        let notes = staff.measures.reduce(0) { $0 + ScoreSemanticMetrics.fullNotes($1).count }
+                        return "\(ScoreSemanticMetrics.staffIsPercussion(staff) ? "perc" : "pitched")"
+                            + ":\(staff.measures.count)m:\(notes)n"
                     }.joined(separator: "+")
                 }.joined(separator: " | ")
                 print("\(tag) \(label) parts=[\(shape)]")
@@ -464,10 +467,16 @@
             var inForce: [String: Int] = [:]
             var accidentalsPerStaff: [Int] = []
             for page in 0 ..< pageCount {
-                for system in PDFImporter.layoutSystems(
+                let systems = PDFImporter.layoutSystems(
                     staves: stavesByPage[page], paths: walked.paths,
                     classified: walked.glyphs, pageIndex: page, ensembleSize: ensembleSize,
-                ) {
+                )
+                // One line per page: each system's staves per part (`1+2+1`), so a dropped or regrouped staff can be
+                // found by page without a measure dump.
+                let layout = systems.map { $0.parts.map { "\($0.staves.count)" }.joined(separator: "+") }
+                print("[mscz-layout][\(mode)][\(item.name)] page=\(page) detected=\(stavesByPage[page].count) "
+                    + "systems=[\(layout.joined(separator: " | "))]")
+                for system in systems {
                     for part in system.parts {
                         for staff in part.staves {
                             staves += 1
@@ -646,9 +655,10 @@
         }
 
         static func recordFullNotes(
-            _ counts: ScoreSemanticMetrics.FullNoteCounts, tag: String, failed: Bool, totals: inout Totals,
+            _ counts: ScoreSemanticMetrics.FullNoteCounts, tag: String, failed: Bool, detail: String = "",
+            totals: inout Totals,
         ) {
-            print(ScoreSemanticMetrics.fullNoteRow(tag: tag, counts: counts, failed: failed))
+            print(ScoreSemanticMetrics.fullNoteRow(tag: tag, counts: counts, failed: failed, detail: detail))
             totals.fullNotes += counts
             if let f1 = counts.strictF1 {
                 totals.fullNoteF1s.append(f1)

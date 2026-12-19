@@ -19,6 +19,56 @@
             return Score(division: 480, parts: [part])
         }
 
+        /// One part per inner array; `parts[part][staff]` is that staff's single measure.
+        static func parts(_ parts: [[[VoiceElement]]]) -> Score {
+            var ids = EIDAllocator(actor: 42)
+            var built: [Part] = []
+            for (index, staves) in parts.enumerated() {
+                let staffList = staves.map { Staff(measures: [Measure(voices: [Voice(elements: $0)])]) }
+                built.append(Part(
+                    id: "\(index)", instrument: Instrument(id: "x\(index)"), staves: IdentifiedArray(staffList),
+                ))
+            }
+            var score = Score(division: 480, parts: IdentifiedArray(built))
+            score.assignMissingIDs(using: &ids)
+            return score
+        }
+
+        /// Two parts braced together and read as one two-staff part: the notes are all there, and the grouping is
+        /// the summary row's business, not this metric's.
+        @Test func twoPartsReadAsOneGrandStaffLoseNoNotes() {
+            let truth = Self.parts([[[Self.chord([72])]], [[Self.chord([67])]], [[Self.chord([48])]]])
+            let read = Self.parts([[[Self.chord([72])], [Self.chord([67])]], [[Self.chord([48])]]])
+            let evaluation = ScoreSemanticMetrics.fullNoteEvaluation(truth: truth, read: read)
+            #expect(evaluation.counts == .init(truth: 3, read: 3, strict: 3, onset: 3, bag: 3))
+            #expect(evaluation.detail.hasSuffix("staves=3/3 pairing=index"))
+        }
+
+        /// A staff lost from the middle is skipped, not paired with its neighbor — whichever part holds the fewest
+        /// notes. Part pairing leaves the truth's sparsest part out (here the first) and shifts the rest.
+        @Test func aLostStaffInTheMiddleDoesNotShiftTheStavesAfterIt() {
+            let truth = Self.parts([
+                [[Self.chord([72])]],
+                [[Self.chord([67]), Self.chord([65]), Self.chord([64])]],
+                [[Self.chord([48]), Self.chord([50])]],
+            ])
+            let read = Self.parts([[[Self.chord([72])]], [[Self.chord([48]), Self.chord([50])]]])
+            let evaluation = ScoreSemanticMetrics.fullNoteEvaluation(truth: truth, read: read)
+            #expect(evaluation.counts == .init(truth: 6, read: 3, strict: 3, onset: 3, bag: 3))
+            #expect(evaluation.pairing == [.init(truth: 0, read: 0), .init(truth: 2, read: 1)])
+            #expect(evaluation.partPaired.strict == 2)
+            #expect(evaluation.detail == "partStrict=2 partF1=0.4444 staves=3/2 pairing=0:0,2:1")
+        }
+
+        /// Notes in a staff the truth leaves empty cost precision there and nowhere else.
+        @Test func strayNotesInAnEmptyStaffCostOnlyPrecision() {
+            let truth = Self.parts([[[Self.chord([72])]], [[]], [[Self.chord([48])]]])
+            let read = Self.parts([[[Self.chord([72])]], [[Self.chord([60])]], [[Self.chord([48])]]])
+            let evaluation = ScoreSemanticMetrics.fullNoteEvaluation(truth: truth, read: read)
+            #expect(evaluation.counts == .init(truth: 2, read: 3, strict: 2, onset: 2, bag: 2))
+            #expect(evaluation.detail.hasSuffix("pairing=index"))
+        }
+
         @Test func aDroppedChordMemberCostsRecallWhereTheFirstNoteMetricSeesNothing() {
             let truth = Self.score([[[Self.chord([60, 64, 67]), Self.chord([62])]]])
             let read = Self.score([[[Self.chord([60]), Self.chord([62])]]])
