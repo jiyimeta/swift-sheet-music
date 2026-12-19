@@ -319,8 +319,23 @@ extension PDFImporter {
             guard coverage >= staffHeight * 0.85 else { return false }
             // Endpoints must straddle the staff: top reaches near the upper
             // line, bottom reaches near the lower line.
-            let reachesTop = p.rect.maxY >= yRange.upperBound - tol
-            let reachesBottom = p.rect.minY <= yRange.lowerBound + tol
+            //
+            // A RASTER vertical must reach closer: half a staff space. The
+            // raster front-end assembles a vertical from the column runs of
+            // adjacent columns, so a slanted stroke made of short runs comes
+            // out as one blob as tall as their union — the treble clef's
+            // spine, once the length floor admits 2.0 sp runs, stands 4.1 sp
+            // tall in every treble staff of a system, ~6pt right of its
+            // opening barline, 0.88 sp above the bottom line and 1.06 sp over
+            // the top one. Inside the one-space reach it became a candidate
+            // in enough staves to clear `systemBarlineUnion`'s quorum, and the
+            // system gained an empty measure that set every later one an
+            // index late (Now_is_the_time 0.76 -> 0.16). Raster barlines on
+            // the same pages end within 0.17 sp of both lines. Vector paths
+            // keep the old reach, so the vector path is unchanged.
+            let reach = p.detectedFromRaster ? spatium * 0.5 : tol
+            let reachesTop = p.rect.maxY >= yRange.upperBound - reach
+            let reachesBottom = p.rect.minY <= yRange.lowerBound + reach
             guard reachesTop, reachesBottom else { return false }
             // Reject if a notehead abuts this vertical (⇒ it is a note stem).
             let x = p.rect.midX

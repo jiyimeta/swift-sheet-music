@@ -48,6 +48,27 @@
             #expect(staves.count == 1)
         }
 
+        /// The treble clef's spine as the raster front-end assembles it from short slanted runs: as tall as the staff,
+        /// but standing 0.88 sp above the bottom line and 1.06 sp over the top one. A raster barline must reach within
+        /// half a space of both lines; the same geometry from a vector path keeps the one-space reach.
+        @Test func aRasterVerticalOffTheOuterLinesIsNoBarline() {
+            let lines = horizontals(at: [100, 110, 120, 130, 140], xRange: 50 ... 500)
+            func vertical(raster: Bool, from y0: CGFloat, to y1: CGFloat) -> PathSegment {
+                PathSegment(
+                    kind: .vertical, rect: CGRect(x: 200, y: y0, width: 0, height: y1 - y0),
+                    lineWidth: 0.5, pageIndex: 0, detectedFromRaster: raster,
+                )
+            }
+            func candidates(_ v: PathSegment) -> Int? {
+                let staves = PDFImporter.detectStaves(paths: lines + [v], classified: [], pageIndex: 0)
+                return staves.first?.barlineCandidates.count
+            }
+            #expect(candidates(vertical(raster: true, from: 108.8, to: 150.6)) == 0)
+            #expect(candidates(vertical(raster: false, from: 108.8, to: 150.6)) == 1)
+            // A raster barline as the scans draw it: within 0.17 sp of both lines.
+            #expect(candidates(vertical(raster: true, from: 98.3, to: 140.9)) == 1)
+        }
+
         @Test func collectsBarlineCandidates() {
             var paths = horizontals(at: [100, 110, 120, 130, 140], xRange: 50 ... 500)
             paths.append(PathSegment(
