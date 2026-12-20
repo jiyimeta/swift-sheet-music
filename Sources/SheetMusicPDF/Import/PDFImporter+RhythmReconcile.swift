@@ -44,10 +44,14 @@ extension PDFImporter {
     /// per voice re-valued (see file header for invariants). Operates on the
     /// post-lyric `[RhythmElement]` list, before voice assignment, so the
     /// confidence flags set during the geometry decode are still available.
+    ///
+    /// `staffMidY` must be the midline `assignVoices` is given, so the voices balanced here are the voices the
+    /// measure ends up with. `nil` (only for callers with no staff) falls back to the mean y of the elements.
     static func reconcileMeasureDurations(
         elements: [RhythmElement],
         timeSignature: TimeSignature,
         spatium: CGFloat,
+        staffMidY: CGFloat? = nil,
         diagnostics: ((PDFImportDiagnostic) -> Void)? = nil,
         report: PDFImportReportCollector? = nil,
         location: String = "",
@@ -82,7 +86,8 @@ extension PDFImporter {
         // (coincident x onset ⇒ two voices) so each group is reconciled
         // against the bar length independently. A single melodic line is a
         // single group.
-        let groups = voicePartition(elements)
+        let meanY = elements.map(\.y).reduce(0, +) / CGFloat(elements.count)
+        let groups = voicePartition(elements, staffMidY: staffMidY ?? meanY)
         var repaired = elements
         var anyRepaired = false
         var anyUnreconciled = false
@@ -108,46 +113,23 @@ extension PDFImporter {
         return repaired
     }
 
-    // MARK: - Voice partition (mirrors assignVoices)
+    // MARK: - Voice partition (assignVoices' own)
 
-    /// Indices of `elements` grouped by voice. Single voice (no two
-    /// elements share an x onset) ⇒ one group of every index. Two
-    /// coincident onsets ⇒ split by `voiceFor`-equivalent placement
-    /// (stem-up / above-midline ⇒ voice 1, else voice 2). Mirrors
-    /// `assignVoices` so reconciliation sees the same per-voice partition
-    /// the final `Measure` will carry.
-    private static func voicePartition(_ elements: [RhythmElement]) -> [[Int]] {
-        let xs = elements.map(\.x).sorted()
-        var coincident = false
-        for i in 1 ..< max(xs.count, 1) where i < xs.count {
-            if abs(xs[i] - xs[i - 1]) < 3 { coincident = true; break }
+    /// Indices of `elements` grouped by voice, in input order, taken from `voiceAssignment` — the permutation
+    /// `assignVoices` applies — so reconciliation balances exactly the voices the final `Measure` carries.
+    ///
+    /// A local copy used to split a two-voice measure at the MEAN y of its elements instead of the staff midline.
+    /// On a drum staff the two disagree for an upper-voice rest: the hi-hats above the staff lift the mean over the
+    /// rest, the copy counted it in the lower voice, and the pass then "repaired" both voices against the wrong
+    /// sums — the upper voice's last eighth stretched to a quarter or dotted quarter and a kick quarter cut to an
+    /// eighth, while `assignVoices` put the rest back where it belongs. Raster `どれにしようかな`: 58 of the drum staff's
+    /// 80 measures, against none in the vector read of the same pages.
+    private static func voicePartition(_ elements: [RhythmElement], staffMidY: CGFloat) -> [[Int]] {
+        var groups: [[Int]] = [[], []]
+        for (i, placement) in voiceAssignment(elements: elements, staffMidY: staffMidY).enumerated() {
+            groups[placement.voice].append(i)
         }
-        guard coincident else { return [Array(elements.indices)] }
-        let midY = elements.map(\.y).reduce(0, +) / CGFloat(elements.count)
-        var v1: [Int] = []
-        var v2: [Int] = []
-        for (i, el) in elements.enumerated() {
-            if reconcileVoiceIsUpper(el, staffMidY: midY) {
-                v1.append(i)
-            } else {
-                v2.append(i)
-            }
-        }
-        return [v1, v2].filter { !$0.isEmpty }
-    }
-
-    /// Voice placement predicate mirroring `voiceFor`: a rest above the
-    /// staff midline, or a stem-up / above-midline note, is the upper
-    /// voice. Kept local so the reconciliation file is self-contained.
-    private static func reconcileVoiceIsUpper(
-        _ element: RhythmElement, staffMidY: CGFloat,
-    ) -> Bool {
-        if element.isRest { return element.y > staffMidY }
-        switch element.stemDirection {
-        case .up: return true
-        case .down: return false
-        case .none: return element.y > staffMidY
-        }
+        return groups.filter { !$0.isEmpty }
     }
 
     // MARK: - Per-voice repair

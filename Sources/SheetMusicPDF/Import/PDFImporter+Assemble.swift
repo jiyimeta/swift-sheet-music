@@ -489,15 +489,16 @@ extension PDFImporter {
         // durations don't total the bar length by re-valuing exactly one
         // low-confidence note. Conservative + monotonic — a voice already at
         // the bar length is untouched. See PDFImporter+RhythmReconcile.
+        let staffMidY = staffMidline(importMeasure.staffYLines)
         let reconciled = reconcileMeasureDurations(
             elements: withTuplets,
             timeSignature: ts,
             spatium: staffSpatium(importMeasure.staffYLines),
+            staffMidY: staffMidY,
             diagnostics: options.diagnostics,
             report: options.report,
             location: "\(location), measure \(measureIndex)",
         )
-        let staffMidY = staffMidline(importMeasure.staffYLines)
         let voices = assignVoices(
             elements: reconciled,
             measureXRange: importMeasure.xRange,
