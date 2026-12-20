@@ -54,19 +54,29 @@ extension PDFImporter {
         var out = elements
         var claimed = Set<Int>()
         for mark in marks {
-            let widened = windowIndices(
-                mark: mark, in: out, claimed: claimed, widen: true, spatium: spatium,
-            )
-            guard widened.count >= 2 else { continue }
-            if mark.anchor == .bracket {
-                applyBracket(mark, widened: widened, elements: &out, claimed: &claimed, spatium: spatium)
-            } else if let run = bestRun(widened, in: out, mark: mark, spatium: spatium),
-                      let scale = cleanScale(run, in: out, mark: mark)
-            {
-                apply(run, scale: scale, to: &out, claimed: &claimed)
+            let before = claimed.count
+            applyMark(mark, elements: &out, claimed: &claimed, spatium: spatium)
+            if claimed.count == before, let window = mark.fallbackWindow {
+                var wide = mark
+                (wide.xRange, wide.anchor, wide.fallbackWindow) = (window, .beam, nil)
+                applyMark(wide, elements: &out, claimed: &claimed, spatium: spatium)
             }
         }
         return out
+    }
+
+    private static func applyMark(
+        _ mark: TupletMark, elements: inout [RhythmElement], claimed: inout Set<Int>, spatium: CGFloat,
+    ) {
+        let widened = windowIndices(mark: mark, in: elements, claimed: claimed, widen: true, spatium: spatium)
+        guard widened.count >= 2 else { return }
+        if mark.anchor == .bracket {
+            applyBracket(mark, widened: widened, elements: &elements, claimed: &claimed, spatium: spatium)
+        } else if let run = bestRun(widened, in: elements, mark: mark, spatium: spatium),
+                  let scale = cleanScale(run, in: elements, mark: mark)
+        {
+            apply(run, scale: scale, to: &elements, claimed: &claimed)
+        }
     }
 
     /// A `.bracket` mark's span is authoritative, so the widened window is

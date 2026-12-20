@@ -6,7 +6,7 @@ import SheetMusicCore
 
 /// TUPLET NUMBERS THE LEVEL-BRACKET AND IN-BAND-BEAM ANCHORS DO NOT REACH (see PDFImporter+TupletMark): a bracket
 /// MuseScore sloped to follow its notes, and a beam so far outside the staff that its number stands past the band.
-/// Both are read from vector paths only.
+/// Both are read from vector paths only. A raster page has no bracket at all; its numbers search `rasterDigitWindow`.
 extension PDFImporter {
     /// How far (in spatia) the line through a sloped bracket's two arm ends may pass from the digit's middle.
     ///
@@ -111,5 +111,22 @@ extension PDFImporter {
         }
         guard let nearest = owned.map(\.gap).min(), nearest <= tupletOuterBeamGapSpatia * spatium else { return nil }
         return owned.map(\.span).min { ($0.upperBound - $0.lowerBound) < ($1.upperBound - $1.lowerBound) }
+    }
+
+    /// The search window of a number the raster detector found: as far each side of the digit as a bracket arm can
+    /// reach, inside the measure cell.
+    ///
+    /// A raster page carries no bracket — its only horizontal paths are staff lines — so a bracketed tuplet's number
+    /// anchors to nothing, or to a beam over only some of its members, whose run cannot scale cleanly. On the clean
+    /// raster of `Memory_0914` both read straight: a "3" over two eighth rests and an eighth, and a "3" over an eighth
+    /// rest and two beamed eighths. The detector already says the glyph is a tuplet number, so the run is taken the
+    /// way a beam's is: the clean run nearest the digit's centre, preferring one as long as the number.
+    static func rasterDigitWindow(
+        _ digit: TextGlyph, xRange: ClosedRange<CGFloat>, spatium: CGFloat,
+    ) -> ClosedRange<CGFloat> {
+        let centre = digitCenterX(digit)
+        let reach = tupletBracketArmMaxSpatia * spatium
+        let lower = max(xRange.lowerBound, centre - reach)
+        return lower ... max(lower, min(xRange.upperBound, centre + reach))
     }
 }

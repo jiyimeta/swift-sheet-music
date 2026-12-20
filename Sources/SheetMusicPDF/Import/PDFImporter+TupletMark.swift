@@ -33,6 +33,9 @@ extension PDFImporter {
         var digitCenterX: CGFloat
         var digitOrigin: CGPoint
         var anchor: Anchor
+        /// A raster number's wider search window, tried when the run its anchor bounds does not scale cleanly. See
+        /// `rasterDigitWindow`.
+        var fallbackWindow: ClosedRange<CGFloat>?
     }
 
     /// How far outside the staff (in spatia) a tuplet number may sit.
@@ -194,6 +197,8 @@ extension PDFImporter {
             let inkTop = y + tupletDigitInkHeightPerEm * glyph.renderedSize
             let baselineInBand = (y > topY && y <= topY + band) || (y < bottomY && y >= bottomY - band)
             let inBand = baselineInBand || (y < bottomY && inkTop >= bottomY - band)
+            let fallback = glyph.detectedFromRaster && inBand
+                ? rasterDigitWindow(glyph, xRange: xRange, spatium: spatium) : nil
             let span: ClosedRange<CGFloat>
             let anchor: TupletMark.Anchor
             if inBand, let bracket = bracketSpan(
@@ -208,6 +213,8 @@ extension PDFImporter {
                 digit: glyph, paths: paths, staffYLines: staffYLines, spatium: spatium, pageIndex: pageIndex,
             ) {
                 (span, anchor) = (window, .beam)
+            } else if let fallback {
+                (span, anchor) = (fallback, .beam)
             } else {
                 continue
             }
@@ -217,6 +224,7 @@ extension PDFImporter {
                 digitCenterX: digitCenterX(glyph),
                 digitOrigin: glyph.origin,
                 anchor: anchor,
+                fallbackWindow: fallback == span ? nil : fallback,
             ))
         }
         return marks.sorted { $0.xRange.lowerBound < $1.xRange.lowerBound }
