@@ -138,7 +138,7 @@ extension PDFImporter {
         var i = 0
         while i + 4 < lineYs.count {
             let ys = Array(lineYs[i ... (i + 4)])
-            if gapCV(ys) < 0.1 {
+            if gapCV(ys) < 0.1, linesSpanOneSystem(clusters[i ... (i + 4)]) {
                 let segs = (i ... (i + 4)).flatMap { clusters[$0] }
                 let xMin = segs.map(\.rect.minX).min() ?? 0
                 let xMax = segs.map(\.rect.maxX).max() ?? 0
@@ -159,6 +159,27 @@ extension PDFImporter {
             }
         }
         return staves
+    }
+
+    /// Least horizontal extent, as a fraction of the widest of the five, that every line of a staff must reach.
+    static let staffLineMinExtentFractionOfStaff: CGFloat = 0.5
+
+    /// True when no line of a five-line window is much shorter than the others: a staff's lines all span its system.
+    ///
+    /// Evenly spaced is not enough. A row of ledger lines one space below a staff, bridged by the raster front-end
+    /// into one run, is evenly spaced with the staff's own lines, and the window that takes it — the first one, since
+    /// the walk runs up the page from its lowest y — moves every pitch on the staff two steps and leaves the staff's
+    /// real top line over. Measured on the clean raster once split staff lines were recovered
+    /// (`RasterPage.binarizeWithStaffLineInk`): such rows came out 92–106pt wide against staff lines of 477–510pt
+    /// (`Just The Way You Are_ⅲ`, `然らば`), over the page-relative floor
+    /// `RasterPage.staffLineMinWidthFractionOfWidest` and under half their staff. The vector walk never sees one — its
+    /// ledger lines are short segments `lineClusterWidthGate` drops.
+    private static func linesSpanOneSystem(_ window: ArraySlice<[PathSegment]>) -> Bool {
+        let extents = window.map { cluster -> CGFloat in
+            (cluster.map(\.rect.maxX).max() ?? 0) - (cluster.map(\.rect.minX).min() ?? 0)
+        }
+        guard let widest = extents.max(), widest > 0 else { return false }
+        return extents.allSatisfy { $0 >= widest * staffLineMinExtentFractionOfStaff }
     }
 
     /// Coefficient of variation of pairwise gaps in a y-sequence.

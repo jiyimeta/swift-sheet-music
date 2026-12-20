@@ -13,6 +13,17 @@
             #expect(staves.first?.xRange == 50 ... 500)
         }
 
+        /// A row of ledger lines one space below a staff, bridged into one 105pt run as the raster front-end does, is
+        /// evenly spaced with the staff's lines and comes first in the walk. It is not a staff line: the staff keeps
+        /// its own five.
+        @Test func aBridgedRowOfLedgerLinesIsNotAStaffLine() {
+            let lines = horizontals(at: [100, 110, 120, 130, 140], xRange: 50 ... 500)
+            let ledgerRow = horizontals(at: [90], xRange: 120 ... 225)
+            let staves = PDFImporter.detectStaves(paths: ledgerRow + lines, classified: [], pageIndex: 0)
+            #expect(staves.count == 1)
+            #expect(staves.first?.yLines == [100, 110, 120, 130, 140])
+        }
+
         @Test func ignoresFourLineBand() {
             let paths = horizontals(at: [100, 110, 120, 130], xRange: 50 ... 500)
             let staves = PDFImporter.detectStaves(paths: paths, classified: [], pageIndex: 0)

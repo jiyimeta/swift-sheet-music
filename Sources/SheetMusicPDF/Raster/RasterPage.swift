@@ -62,7 +62,7 @@ extension RasterPage {
     static func analyze(_ bitmap: GrayBitmap, pageIndex: Int, keepDeskewed: Bool = false) -> RasterPageAnalysis {
         let angle = estimateSkewDegrees(binarize(bitmap))
         let straight = rotate(bitmap, degrees: -angle)
-        let mask = binarize(straight)
+        let (mask, staffLineMask) = binarizeWithStaffLineInk(straight)
         let transform = PageTransform(
             dpi: straight.dpi, widthPx: straight.width, heightPx: straight.height,
             deskewDegrees: angle,
@@ -75,7 +75,7 @@ extension RasterPage {
             )
         }
         var paths = staffLineSegments(
-            mask, spacingPx: spacingPx, transform: transform, pageIndex: pageIndex,
+            staffLineMask, spacingPx: spacingPx, transform: transform, pageIndex: pageIndex,
         )
         // Beams FIRST: a beamed note's stem is shortened to meet its
         // beam, so the vertical pass needs the beams to tell such a stem
