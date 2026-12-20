@@ -13,7 +13,10 @@ extension PDFImporter {
     /// none. Scans left-to-right and stops at the first CONTENT glyph — a
     /// signature past it is the courtesy announcing the NEXT measure's
     /// change, not this measure's own (see `isLeadingRegionTerminator`).
-    static func readTime(from glyphs: [ClassifiedGlyph]) -> TimeSignature? {
+    ///
+    /// Digits off the staff (`isOffStaffDigit`) are not read; an empty `staffYLines` keeps every digit.
+    static func readTime(from glyphs: [ClassifiedGlyph], staffYLines: [CGFloat] = []) -> TimeSignature? {
+        let glyphs = glyphs.filter { !isOffStaffDigit($0, staffYLines: staffYLines) }
         for glyph in glyphs {
             if isLeadingRegionTerminator(glyph.semantic) { return nil }
             switch glyph.semantic {
@@ -77,6 +80,27 @@ extension PDFImporter {
             }
             return nil
         }
+    }
+
+    /// How far past the outer staff line, in staff spaces, a time-signature digit's origin may sit.
+    static let timeSignatureDigitReachInSpaces: CGFloat = 1
+
+    /// True for a time-signature digit whose origin lies more than `timeSignatureDigitReachInSpaces` outside the
+    /// staff. A signature's digits are engraved on the staff — their origins sit about 1 and 3 spaces above the
+    /// bottom line, in the vector walk and the detector alike — while the detector also reads a MEASURE NUMBER
+    /// above a system's first bar as a digit. Such a lone digit read as `n/4` (`parseStackedDigits`' fallback)
+    /// re-metered the staff from there on, and reconciliation then stretched one note in every bar to fill the
+    /// phantom 5/4. Measured on five raster songs: every one of the 9 phantom signatures was a single digit 6.5–7.7
+    /// spaces above the bottom line, and every real one sat within 0.9–3.0. Raster `ランデブー`: 69 of the top
+    /// staff's 122 measures differed from the vector read. The vector walk sees measure numbers as text, not digits.
+    static func isOffStaffDigit(_ glyph: ClassifiedGlyph, staffYLines: [CGFloat]) -> Bool {
+        guard case .timeSignatureDigit = glyph.semantic,
+              staffYLines.count >= 2,
+              let top = staffYLines.max(), let bottom = staffYLines.min(), top > bottom
+        else { return false }
+        let reach = (top - bottom) / CGFloat(staffYLines.count - 1) * timeSignatureDigitReachInSpaces
+        let y = glyph.geometry.origin.y
+        return y > top + reach || y < bottom - reach
     }
 
     private static func clusterDigitsByX(

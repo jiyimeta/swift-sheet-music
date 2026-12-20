@@ -121,6 +121,39 @@
             #expect(result?.0 == TimeSignature(numerator: 6, denominator: 8))
         }
 
+        /// A measure number above a system's first bar, read by the detector as a time-signature digit, sits well
+        /// above the staff (6.5–7.7 spaces over the bottom line on the corpus); the signature's own digits sit on it.
+        private func measureOnStaff(glyphs: [ClassifiedGlyph]) -> ImportMeasure {
+            ImportMeasure(
+                xRange: 50 ... 550, glyphs: glyphs,
+                leadingBarline: nil, trailingBarline: nil,
+                staffYLines: [490, 495, 500, 505, 510],
+            )
+        }
+
+        @Test func aLoneDigitAboveTheStaffIsNoTimeSignature() {
+            let m0 = measureOnStaff(glyphs: [classified(.timeSignatureDigit(5), x: 52, y: 523.5)])
+            let events = PDFImporter.scoreStateEvents(staff: importStaff(measures: [m0]), texts: [])
+            #expect(timeSig(events) == nil)
+        }
+
+        @Test func aDigitAboveTheStaffDoesNotPairWithTheSignature() {
+            // Left of the real 4/4, the stray 5 used to form its own x-cluster and read as 5 over 4.
+            let m0 = measureOnStaff(glyphs: [
+                classified(.timeSignatureDigit(5), x: 52, y: 523.5),
+                classified(.timeSignatureDigit(4), x: 80, y: 505),
+                classified(.timeSignatureDigit(4), x: 80, y: 495),
+            ])
+            let events = PDFImporter.scoreStateEvents(staff: importStaff(measures: [m0]), texts: [])
+            #expect(timeSig(events)?.0 == TimeSignature(numerator: 4, denominator: 4))
+        }
+
+        @Test func aLoneDigitOnTheStaffStillReads() {
+            let m0 = measureOnStaff(glyphs: [classified(.timeSignatureDigit(3), x: 80, y: 500)])
+            let events = PDFImporter.scoreStateEvents(staff: importStaff(measures: [m0]), texts: [])
+            #expect(timeSig(events)?.0 == TimeSignature(numerator: 3, denominator: 4))
+        }
+
         @Test func extractsKeySignatureFourSharps() {
             let m0 = measure(50 ... 550, glyphs: [
                 classified(.clefG, x: 60, y: 500),

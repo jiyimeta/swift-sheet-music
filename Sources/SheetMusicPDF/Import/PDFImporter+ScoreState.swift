@@ -49,7 +49,7 @@ extension PDFImporter {
                 runningKey = key
                 events.append(.keySignature(key, atMeasureIndex: i))
             }
-            if let timeSig = readTime(from: sorted) {
+            if let timeSig = readTime(from: sorted, staffYLines: measure.staffYLines) {
                 // Validate before the signature enters the score state: a PDF
                 // is hostile input, and stray digit glyphs (e.g. a horizontal
                 // "90" from a metronome number engraved with SMuFL time-sig
