@@ -37,6 +37,18 @@
             #expect(abs(fourth - 114.1) < 0.5)
         }
 
+        /// One line carried 11pt further left than the other four — the middle line of `365日`'s first system on the
+        /// clean raster — does not move where the staff starts: that 11pt would otherwise become a measure of its own.
+        @Test func oneLineReachingFurtherDoesNotMoveTheStaffEdge() {
+            let ys: [CGFloat] = [100, 110, 120, 130, 140]
+            let lines = horizontals(at: [100, 110, 130, 140], xRange: 58 ... 552)
+                + horizontals(at: [120], xRange: 47 ... 552)
+            let staves = PDFImporter.detectStaves(paths: lines, classified: [], pageIndex: 0)
+            #expect(staves.count == 1)
+            #expect(staves.first?.yLines.sorted() == ys)
+            #expect(abs((staves.first?.xRange.lowerBound ?? 0) - 58) < 0.5)
+        }
+
         @Test func ignoresFourLineBand() {
             let paths = horizontals(at: [100, 110, 120, 130], xRange: 50 ... 500)
             let staves = PDFImporter.detectStaves(paths: paths, classified: [], pageIndex: 0)

@@ -137,11 +137,8 @@ extension PDFImporter {
         while i + 4 < lineYs.count {
             let ys = Array(lineYs[i ... (i + 4)])
             if gapCV(ys) < 0.1, linesSpanOneSystem(clusters[i ... (i + 4)]) {
-                let segs = (i ... (i + 4)).flatMap { clusters[$0] }
-                let xMin = segs.map(\.rect.minX).min() ?? 0
-                let xMax = segs.map(\.rect.maxX).max() ?? 0
                 let xRange = extendXRangeWithNarrowSegments(
-                    xMin ... xMax, lineYs: ys, spacing: spacing,
+                    staffXRange(clusters[i ... (i + 4)]), lineYs: ys, spacing: spacing,
                     pageHoriz: pageHoriz, contentGlyphs: contentGlyphs,
                 )
                 staves.append(makeStaff(
@@ -157,6 +154,19 @@ extension PDFImporter {
             }
         }
         return staves
+    }
+
+    /// Where a staff starts and ends: the middle of its five lines' starts, and of their ends.
+    ///
+    /// A staff's lines start and end together, so the outermost of them is not the staff's edge when ink beside one
+    /// line carried it further. Measured on the clean raster of `365日` (page 0): the first system's middle line ran
+    /// 11pt left of the other four, the staff started there, the system's opening barline then fell inside it, and the
+    /// 11pt before it became a measure of its own that put that staff a measure behind every other for the whole score.
+    /// A vector staff's lines share their ends, so the middle is the outermost.
+    private static func staffXRange(_ window: ArraySlice<[PathSegment]>) -> ClosedRange<CGFloat> {
+        let starts = window.map { $0.map(\.rect.minX).min() ?? 0 }.sorted()
+        let ends = window.map { $0.map(\.rect.maxX).max() ?? 0 }.sorted()
+        return starts[starts.count / 2] ... ends[ends.count / 2]
     }
 
     /// Least horizontal extent, as a fraction of the widest of the five, that every line of a staff must reach.
