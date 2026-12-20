@@ -163,21 +163,55 @@ extension PDFImporter {
         let shift = 2 - anchor.bottomStep
         let ladder = (outgoing > 0 ? trebleSharpLadder : trebleFlatLadder)
             .map { $0 + shift }
-        let n = ladderPrefixCount(
-            naturalAccs.map { (sa: $0.sa, x: $0.x) },
-            ladder: ladder, lineSpacing: anchor.lineSpacing,
-        )
+        let naturals = naturalAccs.map { (sa: $0.sa, x: $0.x) }
+        let full = abs(outgoing)
+        let n = ladderPrefixCount(naturals, ladder: ladder, lineSpacing: anchor.lineSpacing)
         // A naturals-only cancellation cancels the WHOLE running key — a
         // partial naturals block would leave residual accidentals that are
         // shown as sharps/flats (handled by the block path), never as bare
         // naturals. Requiring the full count also makes a stray single
         // courtesy natural (which only reaches count 1 when |runningKey|==1)
         // fall to the hug guard below rather than firing spuriously.
-        guard n == abs(outgoing) else { return nil }
+        //
+        // The one exception is a block of three or more short by one: a detector packs the naturals of a
+        // cancellation tightly and loses one of them (`SHINY_DAYS_long`'s 3♯→C, read as ♮ at F and C on one staff
+        // and at F and G on another, so two staves stayed in A major for fifteen bars each). Two or more naturals
+        // in the running key's own ladder order, with nothing drawn but naturals, cancel nothing else.
+        let oneLost = full >= 3
+            && ladderCountSkippingOne(naturals, ladder: Array(ladder.prefix(full)), lineSpacing: anchor.lineSpacing)
+            == full - 1
+        guard n == full || oneLost else { return nil }
         if n == 1, pairsWithFollowingNotehead(at: naturalAccs[0].index, in: sorted) {
             return nil
         }
         return KeySignature(concertKey: 0)
+    }
+
+    /// `ladderPrefixCount` that may pass over one ladder position, whose neighbors then sit up to twice the usual
+    /// gap apart.
+    private static func ladderCountSkippingOne(
+        _ accs: [(sa: Int, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
+    ) -> Int {
+        let maxGap = lineSpacing * 1.6
+        var n = 0
+        var next = 0
+        var skipped = false
+        var prevX: CGFloat?
+        for acc in accs {
+            if next < ladder.count, acc.sa == ladder[next] {
+                if let prevX, acc.x - prevX > maxGap { break }
+                next += 1
+            } else if !skipped, next + 1 < ladder.count, acc.sa == ladder[next + 1] {
+                if let prevX, acc.x - prevX > maxGap * 2 { break }
+                skipped = true
+                next += 2
+            } else {
+                break
+            }
+            n += 1
+            prevX = acc.x
+        }
+        return n
     }
 
     /// A naturals-only cancellation engraved as a COURTESY at the END of a

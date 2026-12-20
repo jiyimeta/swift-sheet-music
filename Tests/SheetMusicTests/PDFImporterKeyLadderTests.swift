@@ -174,5 +174,57 @@
             ]
             #expect(Self.diagnostics(glyphs).isEmpty)
         }
+
+        // MARK: - Naturals cancellation
+
+        /// Treble sharps engrave at `sa` 8, 5, 9 (F, C, G) for three sharps.
+        static let sharpLadder = [8, 5, 9]
+
+        /// A three-sharp measure, then a measure that opens on naturals at `naturals` (positions in
+        /// `sharpLadder`'s order) and a note.
+        static func cancellingStaff(naturals: [Int]) -> ImportStaff {
+            let first = [glyph(.clefG, x: 60, sa: 4)]
+                + sharpLadder.enumerated().map { glyph(.accidentalSharp, x: 80 + CGFloat($0) * 6, sa: $1) }
+                + [glyph(.noteheadBlack, x: 120, sa: 2)]
+            let second = naturals.map { glyph(.accidentalNatural, x: 310 + CGFloat($0) * 4, sa: sharpLadder[$0]) }
+                + [glyph(.noteheadBlack, x: 340, sa: 2)]
+            let staff = SheetMusicPDF.Staff(pageIndex: 0, yLines: yLines, xRange: 50 ... 550, barlineCandidates: [])
+            return ImportStaff(staff: staff, measures: [
+                ImportMeasure(
+                    xRange: 50 ... 300, glyphs: first, leadingBarline: nil, trailingBarline: nil, staffYLines: yLines,
+                ),
+                ImportMeasure(
+                    xRange: 300 ... 550, glyphs: second, leadingBarline: nil, trailingBarline: nil,
+                    staffYLines: yLines,
+                ),
+            ])
+        }
+
+        static func keys(_ events: [ScoreStateEvent]) -> [Int: Int] {
+            var keys: [Int: Int] = [:]
+            for event in events {
+                if case let .keySignature(k, atMeasureIndex: index) = event { keys[index] = k.concertKey }
+            }
+            return keys
+        }
+
+        @Test func allThreeNaturalsCancelToC() {
+            let events = PDFImporter.scoreStateEvents(staff: Self.cancellingStaff(naturals: [0, 1, 2]), texts: [])
+            #expect(Self.keys(events) == [0: 3, 1: 0])
+        }
+
+        /// A detector loses one natural of a tightly packed cancellation — the last on one staff of
+        /// `SHINY_DAYS_long`, the middle on another. The two left are still the cancellation.
+        @Test(arguments: [[0, 1], [0, 2], [1, 2]])
+        func aCancellationShortOneNaturalStillCancelsToC(naturals: [Int]) {
+            let events = PDFImporter.scoreStateEvents(staff: Self.cancellingStaff(naturals: naturals), texts: [])
+            #expect(Self.keys(events) == [0: 3, 1: 0])
+        }
+
+        /// One natural of three is a local accidental, not a cancellation.
+        @Test func aSingleNaturalUnderThreeSharpsKeepsTheKey() {
+            let events = PDFImporter.scoreStateEvents(staff: Self.cancellingStaff(naturals: [0]), texts: [])
+            #expect(Self.keys(events) == [0: 3])
+        }
     }
 #endif
