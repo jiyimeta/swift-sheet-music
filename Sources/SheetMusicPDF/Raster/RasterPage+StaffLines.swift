@@ -82,6 +82,8 @@ extension RasterPage {
     ///
     /// The cost is that a genuinely narrow staff — an ossia beside
     /// full-width systems — is discarded. Recorded rather than hidden.
+    /// A short final system is spared by where it starts — see
+    /// `staffLineSystemEdgeToleranceInSpaces`.
     ///
     /// 0.20 is measured, and the window is NARROW at both ends. The
     /// ledger row this exists to reject sits at 91/500 = 0.182, so
@@ -98,6 +100,17 @@ extension RasterPage {
     /// does not show the damage, which is why the structural columns are
     /// recorded beside it.
     static let staffLineMinWidthFractionOfWidest = 0.20
+
+    /// How near, in staff spaces, a run under `staffLineMinWidthFractionOfWidest` must start to the page's system edge
+    /// to be kept anyway.
+    ///
+    /// The narrow staff every score can have is its last system: MuseScore leaves a final system unjustified when it
+    /// would fill under a third of the width. Measured on the clean raster: six of the ten songs that read fewer staves
+    /// than their vector PDF lost exactly that system, its lines 81–102pt against about 510pt (`君とParadiso`,
+    /// `メフィスト`, `Masquerlady`, `virtual insanity`, `ニコニコ動画流星群`, `Choco_crunch`). Such a system starts where
+    /// every other one does; a row of ledger lines starts at a note, past the clef and the signatures. Two spaces take
+    /// in a bracket bridged into the left end of a line (5pt on `君とParadiso`).
+    static let staffLineSystemEdgeToleranceInSpaces = 2.0
 
     /// How wide a row of a line blob has to be, against the blob's widest
     /// row, to count as part of the LINE rather than as ink that merged
@@ -266,6 +279,16 @@ extension RasterPage {
     static func staffLineSegments(
         _ mask: InkMask, spacingPx: Double, transform: PageTransform, pageIndex: Int,
     ) -> [PathSegment] {
+        lineBlobs(mask, spacingPx: spacingPx, transform: transform)
+            .map { segment(from: $0, spacingPx: spacingPx, transform: transform, pageIndex: pageIndex) }
+    }
+
+    /// The blobs that are staff-line candidates: gap-tolerant runs merged into blobs, a blob holding two lines split
+    /// (`lineBlobs(splitting:spacingPx:)`), then gated on width against the page — unless the blob starts at the
+    /// page's system edge (`staffLineSystemEdgeToleranceInSpaces`).
+    private static func lineBlobs(
+        _ mask: InkMask, spacingPx: Double, transform: PageTransform,
+    ) -> [LineBlob] {
         let gapTolerance = max(1, Int((staffLineGapToleranceInSpaces * spacingPx).rounded()))
         let minWidthPx = max(1, Int((staffLineMinWidthPt * transform.dpi / 72.0).rounded()))
         var runsByRow: [[(x0: Int, x1: Int)]] = []
@@ -275,11 +298,17 @@ extension RasterPage {
                 mask, y: y, gapTolerance: gapTolerance, minWidthPx: minWidthPx,
             ))
         }
-        let found = blobs(runsByRow)
-        let floor = referenceWidth(found) * staffLineMinWidthFractionOfWidest
-        return found
-            .filter { Double($0.x1 - $0.x0 + 1) >= floor }
-            .map { segment(from: $0, transform: transform, pageIndex: pageIndex) }
+        let found = blobs(runsByRow).flatMap { lineBlobs(splitting: $0, spacingPx: spacingPx) }
+        let reference = widestQuarter(found)
+        guard !reference.isEmpty else { return [] }
+        let floor = Double(reference[reference.count / 2].x1 - reference[reference.count / 2].x0 + 1)
+            * staffLineMinWidthFractionOfWidest
+        let edges = reference.map(\.x0).sorted()
+        let edge = Double(edges[edges.count / 2])
+        let edgeTolerance = staffLineSystemEdgeToleranceInSpaces * spacingPx
+        return found.filter { blob in
+            Double(blob.x1 - blob.x0 + 1) >= floor || abs(Double(blob.x0) - edge) <= edgeTolerance
+        }
     }
 
     /// The same blobs `staffLineSegments` emits, with the row-width
@@ -303,30 +332,18 @@ extension RasterPage {
     static func staffLineBlobProfiles(
         _ mask: InkMask, spacingPx: Double, transform: PageTransform, pageIndex: Int,
     ) -> [BlobProfile] {
-        let gapTolerance = max(1, Int((staffLineGapToleranceInSpaces * spacingPx).rounded()))
-        let minWidthPx = max(1, Int((staffLineMinWidthPt * transform.dpi / 72.0).rounded()))
-        var runsByRow: [[(x0: Int, x1: Int)]] = []
-        runsByRow.reserveCapacity(mask.height)
-        for y in 0 ..< mask.height {
-            runsByRow.append(rowRuns(
-                mask, y: y, gapTolerance: gapTolerance, minWidthPx: minWidthPx,
-            ))
+        lineBlobs(mask, spacingPx: spacingPx, transform: transform).map {
+            BlobProfile(
+                segment: segment(from: $0, spacingPx: spacingPx, transform: transform, pageIndex: pageIndex),
+                yTop: $0.yTop, yBottom: $0.yBottom,
+                centerRow: centerRow($0, spacingPx: spacingPx), rowWidths: $0.rowWidths,
+            )
         }
-        let found = blobs(runsByRow)
-        let floor = referenceWidth(found) * staffLineMinWidthFractionOfWidest
-        return found
-            .filter { Double($0.x1 - $0.x0 + 1) >= floor }
-            .map {
-                BlobProfile(
-                    segment: segment(from: $0, transform: transform, pageIndex: pageIndex),
-                    yTop: $0.yTop, yBottom: $0.yBottom,
-                    centerRow: centerRow($0), rowWidths: $0.rowWidths,
-                )
-            }
     }
 
-    /// The page's "a staff line is about this wide" reference: the median
-    /// width of the widest quarter of the runs.
+    /// The page's "a staff line is about this wide" reference: the widest
+    /// quarter of the runs, widest first. The floor is its median width and
+    /// the system edge its median left end.
     ///
     /// NOT the maximum. A single full-page-width run — a page border, a
     /// frame rule — becomes the maximum and lifts the floor above the
@@ -334,11 +351,9 @@ extension RasterPage {
     /// fewer renders with exact note counts. The widest quarter is a
     /// staff's own lines on any page that has a staff at all, and one
     /// outlier cannot move its median.
-    private static func referenceWidth(_ found: [LineBlob]) -> Double {
-        let widths = found.map { $0.x1 - $0.x0 + 1 }.sorted(by: >)
-        guard !widths.isEmpty else { return 0 }
-        let top = widths.prefix(max(1, widths.count / 4))
-        return Double(top[top.count / 2])
+    private static func widestQuarter(_ found: [LineBlob]) -> [LineBlob] {
+        let sorted = found.sorted { $0.x1 - $0.x0 > $1.x1 - $1.x0 }
+        return Array(sorted.prefix(max(1, sorted.count / 4)))
     }
 
     /// Inked stretches of one row, with gaps up to `gapTolerance`

@@ -78,6 +78,57 @@ extension RasterPage {
         return closed + open
     }
 
+    /// Thickest, in staff spaces, that the half-width core of a blob may be and still be only the line.
+    ///
+    /// A staff line is about a tenth of a space thick, and a flat beam is half a space. A beam that hangs from a line
+    /// joins the line's blob, and once it runs over half the line's width its rows clear
+    /// `staffLineCoreRowWidthFraction` and the core takes them as line. Measured on the clean raster of `DESIRE`
+    /// (page index 5, 21px a space): a 274pt beam under a staff's second line made a core of 11 rows and put the line
+    /// 1pt low against a 5pt spacing, and the evenness gate dropped the staff. A core thicker than this keeps only its
+    /// rows as wide as the widest — see `staffLineFullRowWidthFraction`. 0.35 sits between a degraded line's third of a
+    /// space and a beam's half.
+    static let staffLineMaxCoreThicknessInSpaces = 0.35
+
+    /// How wide a row must be, against its blob's widest, to be taken for a staff line by its width alone: where the
+    /// half-width core is too thick to be only line (`staffLineMaxCoreThicknessInSpaces`), and where a blob holds two
+    /// lines (`lineBlobs(splitting:spacingPx:)`). Foreign ink reaches it only by spanning nearly the whole system,
+    /// which a beam, a rest or a chord does not.
+    static let staffLineFullRowWidthFraction = 0.9
+
+    /// Least gap, in staff spaces, between two groups of full-width rows of one blob for them to be two lines rather
+    /// than one line with an eroded row. Lines lie a space apart; a line's own rows lie within a few pixels.
+    static let staffLineSplitGapInSpaces = 0.5
+
+    /// The lines inside one blob: one per group of full-width rows, when the groups lie apart.
+    ///
+    /// A blob is the rows whose runs touch, and ink between two staff lines can make them touch. Measured on the clean
+    /// raster of `Groovynight_ソロ追加ver` (page index 8): a multimeasure rest's bar joined a staff's second and middle
+    /// lines into one blob, the blob became one segment at the second line, and the staff, a line short, was dropped.
+    /// Two groups of rows as wide as the line, half a space or more apart, can only be two lines; each keeps only its
+    /// own rows, and the ink between them goes with neither.
+    static func lineBlobs(splitting blob: LineBlob, spacingPx: Double) -> [LineBlob] {
+        guard let widest = blob.rowWidths.max(), widest > 0 else { return [blob] }
+        let floor = Double(widest) * staffLineFullRowWidthFraction
+        let minGap = staffLineSplitGapInSpaces * spacingPx
+        var groups: [ClosedRange<Int>] = []
+        for (row, width) in blob.rowWidths.enumerated() where Double(width) >= floor {
+            if let last = groups.last, Double(row - last.upperBound - 1) < minGap {
+                groups[groups.count - 1] = last.lowerBound ... row
+            } else {
+                groups.append(row ... row)
+            }
+        }
+        guard groups.count > 1 else { return [blob] }
+        return groups.map { rows in
+            LineBlob(
+                x0: blob.rowX0[rows].min() ?? blob.x0, x1: blob.rowX1[rows].max() ?? blob.x1,
+                yTop: blob.yTop + rows.lowerBound, yBottom: blob.yTop + rows.upperBound,
+                rowWidths: Array(blob.rowWidths[rows]),
+                rowX0: Array(blob.rowX0[rows]), rowX1: Array(blob.rowX1[rows]),
+            )
+        }
+    }
+
     /// Where the LINE is inside its blob: the width-weighted centroid of
     /// the rows contiguous with the widest one that are themselves at
     /// least `staffLineCoreRowWidthFraction` of it.
@@ -86,9 +137,9 @@ extension RasterPage {
     /// line — see `staffLineCoreRowWidthFraction`. Weighted rather than
     /// snapped to the widest row alone so a line whose ink covers an even
     /// number of rows still reports the half-row centre between them.
-    static func centerRow(_ blob: LineBlob) -> Double {
+    static func centerRow(_ blob: LineBlob, spacingPx: Double) -> Double {
         let midpoint = Double(blob.yTop + blob.yBottom) / 2
-        guard let core = coreRows(of: blob) else { return midpoint }
+        guard let core = coreRows(of: blob, spacingPx: spacingPx) else { return midpoint }
         var weight = 0.0
         var moment = 0.0
         for row in core {
@@ -101,12 +152,21 @@ extension RasterPage {
 
     /// The rows of a blob that are the LINE: those contiguous with the
     /// widest row and themselves at least `staffLineCoreRowWidthFraction`
-    /// of it. Indices into `rowWidths` / `rowX0` / `rowX1`.
-    private static func coreRows(of blob: LineBlob) -> ClosedRange<Int>? {
+    /// of it — or, when those are too many rows to be only a line
+    /// (`staffLineMaxCoreThicknessInSpaces`), at least
+    /// `staffLineFullRowWidthFraction` of it. Indices into `rowWidths` /
+    /// `rowX0` / `rowX1`.
+    private static func coreRows(of blob: LineBlob, spacingPx: Double) -> ClosedRange<Int>? {
         guard let widest = blob.rowWidths.max(), widest > 0,
               let peak = blob.rowWidths.firstIndex(of: widest)
         else { return nil }
-        let floor = Double(widest) * staffLineCoreRowWidthFraction
+        let core = rows(of: blob, around: peak, atLeast: Double(widest) * staffLineCoreRowWidthFraction)
+        guard Double(core.count) > staffLineMaxCoreThicknessInSpaces * spacingPx else { return core }
+        return rows(of: blob, around: peak, atLeast: Double(widest) * staffLineFullRowWidthFraction)
+    }
+
+    /// The rows contiguous with `peak` whose width is at least `floor`.
+    private static func rows(of blob: LineBlob, around peak: Int, atLeast floor: Double) -> ClosedRange<Int> {
         var first = peak
         while first > 0, Double(blob.rowWidths[first - 1]) >= floor {
             first -= 1
@@ -146,9 +206,9 @@ extension RasterPage {
     /// erosion eats a row's ends, and there the widest row is the truest
     /// one and the intersection throws away real line. `staffLineCoreSpanFloor`
     /// is the line between the two regimes.
-    private static func coreSpan(of blob: LineBlob) -> (x0: Int, x1: Int) {
+    private static func coreSpan(of blob: LineBlob, spacingPx: Double) -> (x0: Int, x1: Int) {
         let box = (x0: blob.x0, x1: blob.x1)
-        guard let core = coreRows(of: blob) else { return box }
+        guard let core = coreRows(of: blob, spacingPx: spacingPx) else { return box }
         var x0 = blob.rowX0[core.lowerBound]
         var x1 = blob.rowX1[core.lowerBound]
         for row in core {
@@ -162,10 +222,10 @@ extension RasterPage {
     }
 
     static func segment(
-        from blob: LineBlob, transform: PageTransform, pageIndex: Int,
+        from blob: LineBlob, spacingPx: Double, transform: PageTransform, pageIndex: Int,
     ) -> PathSegment {
-        let midRow = centerRow(blob)
-        let span = coreSpan(of: blob)
+        let midRow = centerRow(blob, spacingPx: spacingPx)
+        let span = coreSpan(of: blob, spacingPx: spacingPx)
         let left = transform.point(x: Double(span.x0), y: midRow)
         let right = transform.point(x: Double(span.x1 + 1), y: midRow)
         let thicknessPt = Double(blob.yBottom - blob.yTop + 1) * (72.0 / transform.dpi)
