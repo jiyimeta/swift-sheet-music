@@ -132,9 +132,7 @@ extension PDFImporter {
         }
         let spacing = medianLineSpacing(pageHoriz)
         var staves: [Staff] = []
-        let lineYs: [CGFloat] = clusters.map { c in
-            c.map(\.rect.midY).reduce(0, +) / CGFloat(c.count)
-        }
+        let lineYs = clusters.map(lineY)
         var i = 0
         while i + 4 < lineYs.count {
             let ys = Array(lineYs[i ... (i + 4)])
@@ -180,6 +178,19 @@ extension PDFImporter {
         }
         guard let widest = extents.max(), widest > 0 else { return false }
         return extents.allSatisfy { $0 >= widest * staffLineMinExtentFractionOfStaff }
+    }
+
+    /// Where one line of a cluster is: its segments' midY, weighted by their width.
+    ///
+    /// Not their plain mean. A cluster takes every wide segment within `lineMergeTolerance`, and on the raster that
+    /// includes ink that only lies along a line: measured on the clean raster of `Love Again(download)` (page index 2),
+    /// the flat top of a 109pt slur a third of a space above a staff's fourth line came out as its own segment, the
+    /// mean put the line 0.7pt off against a 4.7pt spacing, and the evenness gate dropped the staff. Weighted, a 527pt
+    /// line outvotes it. A vector line's dashes share one y, so their weights do not move it.
+    static func lineY(_ cluster: [PathSegment]) -> CGFloat {
+        let width = cluster.map(\.rect.width).reduce(0, +)
+        guard width > 0 else { return cluster.map(\.rect.midY).reduce(0, +) / CGFloat(max(1, cluster.count)) }
+        return cluster.map { $0.rect.midY * $0.rect.width }.reduce(0, +) / width
     }
 
     /// Coefficient of variation of pairwise gaps in a y-sequence.

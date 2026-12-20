@@ -24,6 +24,19 @@
             #expect(staves.first?.yLines == [100, 110, 120, 130, 140])
         }
 
+        /// A 100pt segment 1.7pt above a staff's fourth line, within the merge tolerance — the flat top of a slur the
+        /// raster front-end emitted on `Love Again(download)` — joins that line's cluster. It does not move the line:
+        /// averaged plainly it would, by 0.85pt against a 4.7pt spacing, and the staff would fail the evenness gate.
+        @Test func aShortSegmentBesideALineDoesNotMoveIt() {
+            let ys: [CGFloat] = [100, 104.7, 109.4, 114.1, 118.8]
+            let lines = horizontals(at: ys, xRange: 50 ... 500)
+            let slurTop = horizontals(at: [115.8], xRange: 200 ... 300)
+            let staves = PDFImporter.detectStaves(paths: lines + slurTop, classified: [], pageIndex: 0)
+            #expect(staves.count == 1)
+            let fourth = staves.first?.yLines.sorted()[3] ?? 0
+            #expect(abs(fourth - 114.1) < 0.5)
+        }
+
         @Test func ignoresFourLineBand() {
             let paths = horizontals(at: [100, 110, 120, 130], xRange: 50 ... 500)
             let staves = PDFImporter.detectStaves(paths: paths, classified: [], pageIndex: 0)
