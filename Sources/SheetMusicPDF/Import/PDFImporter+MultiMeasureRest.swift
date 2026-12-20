@@ -124,9 +124,10 @@ extension PDFImporter {
         let lines = cell.staffYLines
         guard lines.count >= 2 else { return nil }
         let cutoff = staffTopLine(lines) + countDigitMargin(lines)
+        let ceiling = staffTopLine(lines) + countDigitMargin(lines) * 2 * countDigitCeilingInSpaces
         let digits = cell.glyphs.compactMap { g -> (x: CGFloat, d: Int)? in
             guard case let .timeSignatureDigit(d) = g.semantic,
-                  g.geometry.origin.y > cutoff else { return nil }
+                  g.geometry.origin.y > cutoff, g.geometry.origin.y <= ceiling else { return nil }
             return (g.geometry.origin.x, d)
         }
         guard !digits.isEmpty, digits.count <= 4 else { return nil }
@@ -136,6 +137,12 @@ extension PDFImporter {
         }
         return value >= 2 ? value : nil
     }
+
+    /// How far above the top line, in staff spaces, a count digit can sit. MuseScore sets the count 1.5 spaces up; a
+    /// digit much higher is other text. Measured on the clean raster of `アイデア#0043` (page 0): the detector read a
+    /// digit of the tempo mark 4.3 spaces above the top staff as an 8, it tied with the 2 read on the bottom staff, the
+    /// tie went to the larger, and every measure after the rest moved six bars late.
+    private static let countDigitCeilingInSpaces: CGFloat = 3
 
     private static func hasNotehead(_ cell: ImportMeasure) -> Bool {
         cell.glyphs.contains { isNotehead($0.semantic) }
