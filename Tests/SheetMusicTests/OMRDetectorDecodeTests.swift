@@ -34,6 +34,25 @@
             #expect(abs(detection.advancePx - 12) < 1e-5)
         }
 
+        /// A detection becomes a glyph in page points, and its advance is the vector walker's — two staff spaces —
+        /// not the ink width the model predicted, which the importer's dot and staccato windows were never measured
+        /// against. Normalized at 2× a 300 dpi page with a 20 px staff space: one space is 10 deskewed px = 2.4 pt.
+        @Test func aDetectedGlyphTakesTheWalkersAdvanceNotItsInkWidth() {
+            let detection = OMRDetectorDecode.Detection(
+                classIndex: 0, score: 0.9, centerPx: CGPoint(x: 126, y: 80), originPx: CGPoint(x: 120, y: 80),
+                advancePx: 13, renderedSizePx: 10,
+            )
+            let transform = PageTransform(dpi: 300, widthPx: 800, heightPx: 1000, deskewDegrees: 0)
+            let geometry = OMRGlyphDetector.geometry(
+                of: detection, pageIndex: 3, transform: transform, scale: 2, staffSpacePx: 20,
+            )
+            #expect(abs(geometry.advance - 4.8) < 1e-6)
+            #expect(abs(geometry.origin.x - 14.4) < 1e-6)
+            #expect(abs(geometry.origin.y - 230.4) < 1e-6)
+            #expect(abs(geometry.renderedSize - 1.2) < 1e-6)
+            #expect(geometry.pageIndex == 3)
+        }
+
         /// Two cells of the SAME class, one cell apart, both inside each
         /// other's 3x3 neighbourhood: only the higher-scoring one may
         /// survive. Skipping the NMS step and going straight to

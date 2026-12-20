@@ -25,8 +25,7 @@ extension PDFImporter {
         let spans = noteheads
             .filter { g in
                 guard isNotehead(g.semantic) else { return false }
-                let width = g.geometry.advance > 0 ? g.geometry.advance : spatium * 1.18
-                return x >= g.geometry.origin.x && x <= g.geometry.origin.x + width
+                return x >= g.geometry.origin.x && x <= g.geometry.origin.x + spatium * noteheadWidthInSpaces
             }
             .map { (lo: $0.geometry.origin.y - halfHeight, hi: $0.geometry.origin.y + halfHeight) }
             .sorted { $0.lo < $1.lo }
@@ -41,4 +40,10 @@ extension PDFImporter {
 
     /// How far past the nominal half-space a stacked notehead's ink may reach, in staff spaces.
     static let noteheadStackSlopInSpaces: CGFloat = 0.25
+
+    /// A notehead's ink width, in staff spaces — the x-extent a stacked head's column must fall inside. Not the
+    /// glyph's `advance`, which is two staff spaces on both front-ends (`OMRGlyphDetector.advanceInSpaces`) and
+    /// would reach into the next column; 1.3 is the black notehead's width the detector predicted when this test
+    /// was measured.
+    static let noteheadWidthInSpaces: CGFloat = 1.3
 }

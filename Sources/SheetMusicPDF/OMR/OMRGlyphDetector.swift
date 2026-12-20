@@ -235,19 +235,46 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
                     + "validate() should have caught this at load time",
             ))
         }
-        let deskewedX = Double(detection.originPx.x) / scale
-        let deskewedY = Double(detection.originPx.y) / scale
-        let origin = analysis.transform.point(x: deskewedX, y: deskewedY)
-        let perPixel = 72.0 / analysis.transform.dpi
         return ClassifiedGlyph(
-            geometry: GlyphGeometry(
-                origin: origin,
-                advance: CGFloat(Double(detection.advancePx) / scale * perPixel),
-                renderedSize: CGFloat(Double(detection.renderedSizePx) / scale * perPixel),
-                pageIndex: pageIndex,
-                fontSize: 0,
+            geometry: Self.geometry(
+                of: detection, pageIndex: pageIndex, transform: analysis.transform, scale: scale,
+                staffSpacePx: manifest.staffSpacePx,
             ),
             semantic: semantic,
+        )
+    }
+
+    /// A glyph's `advance` in staff spaces, as the importer reads it.
+    ///
+    /// The vector walker does not measure a glyph's width: it records half the font's em for every glyph
+    /// (`glyphAdvance`, `fontSize * 0.5`), and a SMuFL em is four staff spaces, so the advance is two staff
+    /// spaces whatever the glyph. The importer uses it as the staff size and calibrated against it, in advances:
+    /// an augmentation dot sits 0.5–1.35 advances right of its notehead (`dotOwnerMaxAdvances`), a staccato
+    /// within 0.4 across and 0.32–0.9 above or below.
+    ///
+    /// The detector's advance is a different length — the ink box's width it was trained on (`prep.Glyph`),
+    /// about 1.3 staff spaces for a black notehead. Passed through, it put a dot 1.3–1.9 advances from its
+    /// notehead, past the 1.35 ceiling, and on four mscz songs 362 of 715 dots attached to nothing (vector:
+    /// 0 of 722) — the dotted eighths read as eighths. So a raster glyph is given the walker's convention, and
+    /// the predicted width is not used.
+    static let advanceInSpaces = 2.0
+
+    /// One detection's geometry in PDF page points: divide by the normalization scale to reach deskewed pixels,
+    /// then `PageTransform.point` to reach page points. The advance is `advanceInSpaces` of the page's staff
+    /// space (`staffSpacePx` is the normalized one the detector ran at), never the predicted ink width.
+    static func geometry(
+        of detection: OMRDetectorDecode.Detection, pageIndex: Int, transform: PageTransform, scale: Double,
+        staffSpacePx: Double,
+    ) -> GlyphGeometry {
+        let deskewedX = Double(detection.originPx.x) / scale
+        let deskewedY = Double(detection.originPx.y) / scale
+        let perPixel = 72.0 / transform.dpi
+        return GlyphGeometry(
+            origin: transform.point(x: deskewedX, y: deskewedY),
+            advance: CGFloat(advanceInSpaces * staffSpacePx / scale * perPixel),
+            renderedSize: CGFloat(Double(detection.renderedSizePx) / scale * perPixel),
+            pageIndex: pageIndex,
+            fontSize: 0,
         )
     }
 }
