@@ -419,6 +419,9 @@ extension PDFImporter {
         // measurement. Tuplet-bracket hooks, phantom verticals from thin
         // filled quads and stem fragments would all change verdict under
         // it, and each deserves its own corpus run before the gate goes.
+        if path.detectedFromRaster, liesWithinStackedNoteheads(path, noteheads: noteheads, spatium: spatium) {
+            return false
+        }
         return noteheads.contains { g in
             guard isNoteheadSemantic(g.semantic),
                   abs(g.geometry.origin.x - x) <= window

@@ -38,11 +38,12 @@
 
         /// A beamed stem the beam meets early is shorter than a free one:
         /// on the MuseScore scans it reads 2.375–2.625 staff spaces, and the
-        /// old 2.5 floor dropped it, leaving its eighth a quarter. 2.3 sp
-        /// (28px at spacing 12) must arrive.
+        /// old 2.5 floor dropped it, leaving its eighth a quarter; a drum
+        /// stem from an x-head to its beam runs 2.15–2.2, under the 2.25
+        /// floor that followed. 2.17 sp (26px at spacing 12) must arrive.
         @Test func aShortBeamedStemStillBecomesAVertical() {
             var bmp = RasterTestBitmaps.blank(widthPx: 300, heightPx: 200, dpi: 300)
-            RasterTestBitmaps.vLine(&bmp, x: 100, y0: 40, y1: 68, thickness: 2)
+            RasterTestBitmaps.vLine(&bmp, x: 100, y0: 40, y1: 66, thickness: 2)
             #expect(Self.verticals(bmp).count == 1)
         }
 
