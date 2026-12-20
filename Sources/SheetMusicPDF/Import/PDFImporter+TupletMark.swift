@@ -22,7 +22,8 @@ extension PDFImporter {
     /// One detected tuplet mark: the x-span its members occupy, the ratio
     /// its digit names, and how the span was anchored.
     struct TupletMark: Equatable {
-        enum Anchor { case bracket, beam }
+        /// `.window`: a raster number nothing anchors, whose span is its own `rasterDigitWindow`.
+        enum Anchor { case bracket, beam, window }
         /// For `.bracket` this is the authoritative member span (the outer
         /// edges of the two arms). For `.beam` it is a SEARCH WINDOW —
         /// `applyTupletMarks` picks the member run inside it, because a
@@ -214,7 +215,7 @@ extension PDFImporter {
             ) {
                 (span, anchor) = (window, .beam)
             } else if let fallback {
-                (span, anchor) = (fallback, .beam)
+                (span, anchor) = (fallback, .window)
             } else {
                 continue
             }

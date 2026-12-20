@@ -479,16 +479,15 @@ extension PDFImporter {
             nextStaffTopY: nextStaffTopY,
             excludingOrigins: tupletMarks.map(\.digitOrigin),
         )
-        let withTuplets = applyTupletMarks(
-            elements: withLyrics,
-            marks: tupletMarks,
-            spatium: staffSpatium(importMeasure.staffYLines),
+        let staffMidY = staffMidline(importMeasure.staffYLines)
+        let withTuplets = applyTupletMarksCheckingBar(
+            elements: withLyrics, marks: tupletMarks, spatium: staffSpatium(importMeasure.staffYLines),
+            timeSignature: ts, staffMidY: staffMidY,
         )
         // Metric-sum reconciliation (③): repair a voice whose note + rest
         // durations don't total the bar length by re-valuing exactly one
         // low-confidence note. Conservative + monotonic — a voice already at
         // the bar length is untouched. See PDFImporter+RhythmReconcile.
-        let staffMidY = staffMidline(importMeasure.staffYLines)
         let reconciled = reconcileMeasureDurations(
             elements: withTuplets,
             timeSignature: ts,

@@ -15,10 +15,10 @@
         static let cell: ClosedRange<CGFloat> = 50 ... 300
         static let spatium: CGFloat = 5
 
-        /// A "3" 1.4 spaces above the top line, its middle at `centre`.
-        static func digit(centre: CGFloat, fromRaster: Bool = true) -> TextGlyph {
-            let probe = Base.digit("3", x: 0, y: 147, em: 10)
-            var glyph = Base.digit("3", x: centre - PDFImporter.digitCenterX(probe), y: 147, em: 10)
+        /// A "3" whose baseline is at `baseline` (1.4 spaces above the top line by default), its middle at `centre`.
+        static func digit(centre: CGFloat, baseline: CGFloat = 147, fromRaster: Bool = true) -> TextGlyph {
+            let probe = Base.digit("3", x: 0, y: baseline, em: 10)
+            var glyph = Base.digit("3", x: centre - PDFImporter.digitCenterX(probe), y: baseline, em: 10)
             glyph.detectedFromRaster = fromRaster
             return glyph
         }
@@ -55,6 +55,41 @@
             let beam = Base.beam(xLo: 118, xHi: 136, yLo: 150, yHi: 152, fromRaster: true)
             let out = Self.read(elements, digit: Self.digit(centre: 120), paths: [beam])
             #expect(out.map(\.chord.duration) == [.quarter, Self.twelfth, Self.twelfth, Self.twelfth, .quarter])
+        }
+
+        /// A 2/4 bar read through `applyTupletMarksCheckingBar`, with a raster "3" 3.6 spaces under the bottom line
+        /// whose middle is at `centre`.
+        static func readCheckingBar(_ elements: [RhythmElement], centre: CGFloat) -> [RhythmElement] {
+            let staff = yLines.map { Base.seg(.horizontal, x: cell.lowerBound, y: $0, w: 250) }
+            let marks = PDFImporter.detectTupletMarks(
+                texts: [digit(centre: centre, baseline: 102)], paths: staff, staffYLines: yLines, xRange: cell,
+                pageIndex: 0,
+            )
+            return PDFImporter.applyTupletMarksCheckingBar(
+                elements: elements, marks: marks, spatium: spatium,
+                timeSignature: TimeSignature(numerator: 2, denominator: 4), staffMidY: 130,
+            )
+        }
+
+        /// A bar that already adds up keeps its values: an eighth rest and a quarter under a number that is the next
+        /// staff's, as on `丸の内サディスティック191229`, would scale to a quarter and leave the bar an eighth short.
+        @Test func aWindowReadThatBreaksAFullBarIsDropped() {
+            let elements = [
+                Apply.note(.eighth, x: 60), Apply.rest(.eighth, x: 110), Apply.note(.quarter, x: 125),
+            ]
+            let out = Self.readCheckingBar(elements, centre: 117)
+            #expect(out.map(\.chord.duration) == [.eighth, .eighth, .quarter])
+        }
+
+        /// A bar an eighth too long is the triplet read straight: the same number under two eighth rests and an
+        /// eighth makes it add up, so the window's reading stays.
+        @Test func aWindowReadThatFillsTheBarIsKept() {
+            let elements = [
+                Apply.note(.quarter, x: 60),
+                Apply.rest(.eighth, x: 110), Apply.rest(.eighth, x: 120), Apply.note(.eighth, x: 130),
+            ]
+            let out = Self.readCheckingBar(elements, centre: 120)
+            #expect(out.map(\.chord.duration) == [.quarter, Self.twelfth, Self.twelfth, Self.twelfth])
         }
 
         /// The same number in a vector text font anchors to nothing: a vector page draws its brackets, so a number

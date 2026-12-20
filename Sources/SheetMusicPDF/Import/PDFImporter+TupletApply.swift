@@ -58,11 +58,55 @@ extension PDFImporter {
             applyMark(mark, elements: &out, claimed: &claimed, spatium: spatium)
             if claimed.count == before, let window = mark.fallbackWindow {
                 var wide = mark
-                (wide.xRange, wide.anchor, wide.fallbackWindow) = (window, .beam, nil)
+                (wide.xRange, wide.anchor, wide.fallbackWindow) = (window, .window, nil)
                 applyMark(wide, elements: &out, claimed: &claimed, spatium: spatium)
             }
         }
         return out
+    }
+
+    /// `applyTupletMarks`, keeping what a raster number read through its own window (`rasterDigitWindow`) only in a
+    /// voice that it brings nearer the bar length.
+    ///
+    /// The window is no proof the number is this staff's. A triplet read straight leaves its voice a third of the
+    /// run too long, so re-timing a run that was a triplet brings the voice nearer the bar, and re-timing one that
+    /// was not takes a correct voice away from it. On `丸の内サディスティック191229` the bottom staff's numbers, 2.6–3.3 sp
+    /// above it and 3.2–3.9 sp under the staff above, re-timed that upper staff's whole bars in six places; on
+    /// `Memory_0914` numbers at the same distance under their own staff were its triplets. The bar tells them apart
+    /// where the distance cannot.
+    static func applyTupletMarksCheckingBar(
+        elements: [RhythmElement], marks: [TupletMark], spatium: CGFloat,
+        timeSignature: TimeSignature, staffMidY: CGFloat,
+    ) -> [RhythmElement] {
+        let read = applyTupletMarks(elements: elements, marks: marks, spatium: spatium)
+        let anchored = marks.filter { $0.anchor != .window }.map { mark in
+            var anchored = mark
+            anchored.fallbackWindow = nil
+            return anchored
+        }
+        guard anchored != marks, timeSignature.numerator > 0, timeSignature.denominator > 0 else { return read }
+        let strict = applyTupletMarks(elements: elements, marks: anchored, spatium: spatium)
+        let bar = Fraction(numerator: timeSignature.numerator, denominator: timeSignature.denominator)
+        var voices: [Int: [Int]] = [:]
+        for (index, placement) in voiceAssignment(elements: elements, staffMidY: staffMidY).enumerated() {
+            voices[placement.voice, default: []].append(index)
+        }
+        var out = strict
+        for indices in voices.values where barMiss(indices, read, bar) < barMiss(indices, strict, bar) {
+            for index in indices {
+                out[index] = read[index]
+            }
+        }
+        return out
+    }
+
+    /// How far the voice at `indices` is from `bar`, in whole notes.
+    private static func barMiss(_ indices: [Int], _ elements: [RhythmElement], _ bar: Fraction) -> Double {
+        let sum = indices.reduce(Fraction(numerator: 0, denominator: 1)) { total, index in
+            total + elements[index].chord.duration.asFraction
+        }
+        let miss = sum - bar
+        return abs(Double(miss.numerator) / Double(miss.denominator))
     }
 
     private static func applyMark(

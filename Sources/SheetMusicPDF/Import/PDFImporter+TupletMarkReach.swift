@@ -120,7 +120,8 @@ extension PDFImporter {
     /// anchors to nothing, or to a beam over only some of its members, whose run cannot scale cleanly. On the clean
     /// raster of `Memory_0914` both read straight: a "3" over two eighth rests and an eighth, and a "3" over an eighth
     /// rest and two beamed eighths. The detector already says the glyph is a tuplet number, so the run is taken the
-    /// way a beam's is: the clean run nearest the digit's centre, preferring one as long as the number.
+    /// way a beam's is: the clean run nearest the digit's centre, preferring one as long as the number. What it reads
+    /// is kept only where it brings the voice nearer the bar (`applyTupletMarksCheckingBar`).
     static func rasterDigitWindow(
         _ digit: TextGlyph, xRange: ClosedRange<CGFloat>, spatium: CGFloat,
     ) -> ClosedRange<CGFloat> {
