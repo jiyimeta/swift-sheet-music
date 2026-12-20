@@ -72,6 +72,34 @@ extension PDFImporter {
         )
     }
 
+    // MARK: - Missed-brace regrouping
+
+    /// `system` with its staves regrouped into the reference's parts when it is the same ensemble split finer: as
+    /// many staves as the reference, and every boundary between the reference's parts is also one between its own.
+    /// That is a grand staff whose brace the reader missed — the raster detector scored Memory_改訂版's piano brace
+    /// 0.29 and 0.28 on two pages against τ 0.3 — and left as it is, `partSlotMapping` would hand the piano's lower
+    /// staff the slot of the part below it and shift every staff under it. A system that groups its staves coarser
+    /// than the reference, or differs from it in any other way, is left alone.
+    static func regroupedToReference(_ system: ImportSystem, reference: ImportSystem) -> ImportSystem {
+        let sizes = reference.parts.map(\.staves.count)
+        guard system.parts.count > sizes.count, totalStaves(system) == sizes.reduce(0, +),
+              Set(boundaries(sizes)).isSubset(of: boundaries(system.parts.map(\.staves.count)))
+        else { return system }
+        let staves = system.parts.flatMap(\.staves)
+        var parts: [ImportPart] = []
+        var start = 0
+        for size in sizes {
+            parts.append(ImportPart(staves: Array(staves[start ..< start + size])))
+            start += size
+        }
+        return ImportSystem(pageIndex: system.pageIndex, yRange: system.yRange, parts: parts)
+    }
+
+    /// The staff index each part ends at, counting from the top.
+    private static func boundaries(_ sizes: [Int]) -> [Int] {
+        sizes.reduce(into: [Int]()) { $0.append(($0.last ?? 0) + $1) }
+    }
+
     // MARK: - Part → global-slot mapping
 
     /// For each `system.parts` index, the reference part index whose global

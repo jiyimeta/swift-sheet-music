@@ -36,6 +36,7 @@ extension PDFImporter {
         // system is the best single template for the full ensemble.
         let referenceSystem = systems.max { totalStaves($0) < totalStaves($1) } ?? systems[0]
         let shape = partShape(from: referenceSystem)
+        let systems = systems.map { regroupedToReference($0, reference: referenceSystem) }
         // Strip the arrangers' colon-prefixed StaffText performance notes
         // ("Lead:…", "Perc.:…") from the text pool up front, so they can't
         // masquerade as lyric syllables in `attachLyrics`. Page-wide, because
@@ -50,9 +51,7 @@ extension PDFImporter {
             texts.filter { !$0.detectedFromRaster }, lineSpacing: referenceLineSpacing(referenceSystem),
         )
         let measureTexts = texts + rasterTupletDigits
-        var stavesContent: [[Measure]] = Array(
-            repeating: [], count: shape.totalStaffSlots,
-        )
+        var stavesContent: [[Measure]] = Array(repeating: [], count: shape.totalStaffSlots)
         var state = StaffStateMap()
         let pageBoundaries = systemPageBoundaries(systems)
         // Pre-pass: resolve the ambiguous E065 (F8va) clef once per staff
