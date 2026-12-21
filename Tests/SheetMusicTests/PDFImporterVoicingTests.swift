@@ -97,9 +97,10 @@
             #expect(voices[1].elements == [.chord(down.chord)])
         }
 
-        @Test func restAboveMidlineGoesToVoice1() {
-            // Multi-voice trigger: stem-up half + rest at same x; rest y
-            // is above the staff midline → voice 1.
+        @Test func aHighRestAtAStemUpNotesXTakesTheOtherVoice() {
+            // Multi-voice trigger: stem-up half + rest at same x. The rest sits above the staff midline, which alone
+            // would say voice 1 — the half's voice. One voice cannot hold both at one onset, so the rest moves to
+            // voice 2 and the half keeps the voice its stem gives it.
             let half = element(x: 100, y: 500, duration: .half, stem: .up)
             let r = rest(x: 100, y: 520, duration: .quarter)
             let voices = PDFImporter.assignVoices(
@@ -109,10 +110,8 @@
                 staffMidY: staffMidY,
             )
             #expect(voices.count == 2)
-            // voice 1 has the half (stem-up) AND the high rest
-            #expect(voices[0].elements.contains(.chord(r.chord)))
-            #expect(voices[0].elements.contains(.chord(half.chord)))
-            #expect(voices[1].elements.isEmpty)
+            #expect(voices[0].elements == [.chord(half.chord)])
+            #expect(voices[1].elements == [.chord(r.chord)])
         }
 
         @Test func restBelowMidlineGoesToVoice2() {
@@ -162,6 +161,43 @@
             )
             #expect(voices.count == 2)
             #expect(captured.contains { $0.severity == .warning })
+        }
+
+        /// A drum line beamed under the staff (every stem down) beside the other voice's half rests, also under the
+        /// staff: stem and height both say voice 2 for everything. A rest at a note's x cannot share its voice, so
+        /// the rests move out and the notes keep one unbroken line.
+        @Test func aRestAtANotesXLeavesTheNotesVoice() {
+            let firstRest = rest(x: 100, y: 470, duration: .half)
+            let secondRest = rest(x: 300, y: 470, duration: .half)
+            let notes = [100, 150, 200, 250, 300, 350, 400, 450].map {
+                element(x: CGFloat($0), y: 495, duration: .eighth, stem: .down)
+            }
+            let voices = PDFImporter.assignVoices(
+                elements: [firstRest] + notes + [secondRest],
+                measureXRange: xRange,
+                timeSignature: four4,
+                staffMidY: staffMidY,
+            )
+            #expect(voices.count == 2)
+            #expect(voices[0].elements == [.chord(firstRest.chord), .chord(secondRest.chord)])
+            #expect(Array(voices[1].elements) == notes.map { VoiceElement.chord($0.chord) })
+        }
+
+        /// A rest at no note's x stays in the notes' line — it is a rest inside that voice, and moving it would pull
+        /// the notes after it forward.
+        @Test func aRestBetweenTheNotesStaysInTheirVoice() {
+            let coincident = rest(x: 100, y: 470, duration: .half)
+            let inner = rest(x: 225, y: 495, duration: .eighth)
+            let first = element(x: 100, y: 495, duration: .eighth, stem: .down)
+            let last = element(x: 350, y: 495, duration: .eighth, stem: .down)
+            let voices = PDFImporter.assignVoices(
+                elements: [coincident, first, inner, last],
+                measureXRange: xRange,
+                timeSignature: four4,
+                staffMidY: staffMidY,
+            )
+            #expect(voices[0].elements == [.chord(coincident.chord)])
+            #expect(voices[1].elements == [.chord(first.chord), .chord(inner.chord), .chord(last.chord)])
         }
     }
 #endif

@@ -112,10 +112,12 @@ extension PDFImporter {
                 repeating: (0, 0), count: elements.count,
             )
             var counts = [0, 0]
-            for (i, u) in elements.enumerated() {
-                // voiceFor == 1 (stem-up / high) → voice index 0 (v1);
-                // else → voice index 1 (v2). Mirrors the [v1, v2] order.
-                let v = voiceFor(u, staffMidY: staffMidY) == 1 ? 0 : 1
+            // voiceFor == 1 (stem-up / high) → voice index 0 (v1);
+            // else → voice index 1 (v2). Mirrors the [v1, v2] order.
+            let voices = separatingCoincidentRests(
+                elements, voices: elements.map { voiceFor($0, staffMidY: staffMidY) == 1 ? 0 : 1 },
+            )
+            for (i, v) in voices.enumerated() {
                 result[i] = (v, counts[v])
                 counts[v] += 1
             }
@@ -135,6 +137,29 @@ extension PDFImporter {
         return result
     }
 
+    /// A rest that begins at a note's x is in the other voice than that note — one voice cannot hold both at one
+    /// onset — but the stem / rest rule can still file the two together. A drum line beamed under the staff has its
+    /// stems down (voice 2 by stem) while the other voice's rests sit under the staff too (voice 2 by height), so
+    /// every element landed in voice 2 and the rests were laid end to end with the notes: on `So_Obvious` each half
+    /// rest pushed the next beat's notes back by a half.
+    ///
+    /// When every element shares one voice, each rest standing at a note's x moves to the other voice; the notes keep
+    /// the voice their stems give them. A rest at no note's x stays with the notes, as a rest inside their line.
+    static func separatingCoincidentRests(_ elements: [RhythmElement], voices: [Int]) -> [Int] {
+        guard let shared = voices.first, voices.allSatisfy({ $0 == shared }) else { return voices }
+        let notes = elements.filter { !$0.isRest }
+        var out = voices
+        for i in elements.indices where elements[i].isRest
+            && notes.contains(where: { abs($0.x - elements[i].x) < coincidentOnsetTolerance })
+        {
+            out[i] = 1 - shared
+        }
+        return out
+    }
+
+    /// How close in x, in points, two elements' onsets are to count as one (see `hasCoincidentOnset`).
+    static let coincidentOnsetTolerance: CGFloat = 3
+
     /// True when two distinct elements begin at (near) the same x. A
     /// notehead and its own chord-mates already collapsed into one
     /// `RhythmElement` upstream, so two elements at the same x genuinely
@@ -142,7 +167,7 @@ extension PDFImporter {
     /// (3pt) absorbs PDF coordinate jitter.
     private static func hasCoincidentOnset(_ elements: [RhythmElement]) -> Bool {
         let xs = elements.map(\.x).sorted()
-        for i in 1 ..< xs.count where abs(xs[i] - xs[i - 1]) < 3 {
+        for i in 1 ..< xs.count where abs(xs[i] - xs[i - 1]) < coincidentOnsetTolerance {
             return true
         }
         return false
