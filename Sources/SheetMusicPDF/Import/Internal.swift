@@ -235,6 +235,9 @@ struct Staff {
     /// Vertical path segments inside `xRange` whose y-extent covers
     /// the full staff height. These become barline candidates.
     var barlineCandidates: [PathSegment]
+    /// How many of `yLines` the page draws: 5, or 1 for a one-line percussion staff, whose `yLines` are the five a
+    /// staff centred on its line would have (`appendOneLineStaves`).
+    var drawnLineCount = 5
 }
 
 /// Output of stage [5]. The page → system → part → staff → measure tree.
@@ -265,6 +268,8 @@ struct ImportMeasure {
     /// y → diatonic step. Empty when constructed by callers that
     /// don't need pitch information (e.g. ScoreState tests).
     var staffYLines: [CGFloat] = []
+    /// The staff's `Staff.drawnLineCount`.
+    var staffDrawnLineCount = 5
 }
 
 /// Stage [5b] output — score-state events, in x-order, per staff.

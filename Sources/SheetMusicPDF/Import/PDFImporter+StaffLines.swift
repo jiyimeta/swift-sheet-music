@@ -44,6 +44,10 @@ extension PDFImporter {
             noteheads: noteheads,
             into: &staves,
         )
+        appendOneLineStaves(
+            clusters: clusters, paths: paths, classified: classified, pageIndex: pageIndex, noteheads: noteheads,
+            into: &staves,
+        )
         return droppingTimeSignatureStrokes(staves, classified: classified, pageIndex: pageIndex)
             .sorted { midline($0.yLines) < midline($1.yLines) }
     }
@@ -259,7 +263,7 @@ extension PDFImporter {
         }
     }
 
-    private static func makeStaff(
+    static func makeStaff(
         yLines: [CGFloat],
         xRange: ClosedRange<CGFloat>,
         paths: [PathSegment],

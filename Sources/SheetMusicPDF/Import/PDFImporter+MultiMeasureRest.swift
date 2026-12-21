@@ -109,6 +109,7 @@ extension PDFImporter {
                     leadingBarline: nil,
                     trailingBarline: nil,
                     staffYLines: cell.staffYLines,
+                    staffDrawnLineCount: cell.staffDrawnLineCount,
                 ))
             }
         }

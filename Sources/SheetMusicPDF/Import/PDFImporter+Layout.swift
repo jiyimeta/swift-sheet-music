@@ -316,6 +316,7 @@ extension PDFImporter {
                 leadingBarline: i == 0 ? nil : barline(in: staff, near: lo),
                 trailingBarline: i == lastIndex ? nil : barline(in: staff, near: hi),
                 staffYLines: staff.yLines,
+                staffDrawnLineCount: staff.drawnLineCount,
             ))
         }
         return measures

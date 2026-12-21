@@ -48,7 +48,9 @@ extension PDFImporter {
         // drumset mapping is at least conventionally meaningful, and the
         // harness reports percussion staves separately from pitched ones).
         if activeClef.concertClefType == "PERCUSSION" {
-            return decodePercussion(measure: measure, anchor: anchor)
+            return decodePercussion(
+                measure: measure, anchor: percussionAnchor(anchor, drawnLineCount: measure.staffDrawnLineCount),
+            )
         }
         let sorted = measure.glyphs.sorted { $0.geometry.origin.x < $1.geometry.origin.x }
         // A clef drawn between the measure's notes changes the staff from there on (`midMeasureClefs`): a notehead
