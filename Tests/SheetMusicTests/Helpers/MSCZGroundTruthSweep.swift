@@ -78,6 +78,8 @@
             var fullNotes = ScoreSemanticMetrics.FullNoteCounts()
             /// Per-file strict F1 over the same files: 0 for a failed or empty reading of a score with notes.
             var fullNoteF1s: [Double] = []
+            /// The same files scored against `pageTruth` (MSCZGroundTruthSweep+PageTruth.swift).
+            var page = MSCZPageTotals()
         }
 
         /// Pair every `*.mscz` under `msczRoot` with the PDF the prep script
@@ -147,17 +149,15 @@
                     let evaluation = ScoreSemanticMetrics.fullNoteEvaluation(truth: truth, read: read)
                     recordFullNotes(
                         evaluation.counts, tag: "[mscz-full][\(mode.tag)][\(item.name)]", failed: false,
-                        detail: evaluation.detail, totals: &totals,
+                        detail: evaluation.detail, page: pageScore(truth, read: read, sounding: evaluation.counts),
+                        totals: &totals,
                     )
                     if dumpDivergence { dump(item, truth: truth, read: read, mode: mode) }
                 } catch {
                     totals.failed += 1
                     print("[mscz-fail] mode=\(mode.tag) file=\(item.name) error=\(error)")
                     printReport(tag, collector, 0, 0) // a thrown parse is a real failure, not "nothing to compare"
-                    recordFullNotes(
-                        .init(truth: ScoreSemanticMetrics.fullNoteTotal(truth)),
-                        tag: "[mscz-full][\(mode.tag)][\(item.name)]", failed: true, totals: &totals,
-                    )
+                    recordFailedFullNotes(truth, tag: "[mscz-full][\(mode.tag)][\(item.name)]", totals: &totals)
                 }
             }
             return totals
@@ -651,15 +651,34 @@
             return "fullTruth=\(full.truth) fullRead=\(full.read) fullStrict=\(full.strict) "
                 + "fullOnset=\(full.onset) fullBag=\(full.bag) "
                 + "fullRecall=\(ratio(full.strict, full.truth)) fullPrecision=\(ratio(full.strict, full.read)) "
-                + "fullF1=\(ratio(2 * full.strict, full.truth + full.read)) fullMacroF1=\(macro)"
+                + "fullF1=\(ratio(2 * full.strict, full.truth + full.read)) fullMacroF1=\(macro) "
+                + pageSummary(totals.page)
         }
 
+        /// A reading that threw: the truth's notes, sounding and page-faithful, with nothing read.
+        static func recordFailedFullNotes(_ truth: Score, tag: String, totals: inout Totals) {
+            recordFullNotes(
+                .init(truth: ScoreSemanticMetrics.fullNoteTotal(truth)), tag: tag, failed: true,
+                page: pageScore(truth, read: nil, sounding: .init()), totals: &totals,
+            )
+        }
+
+        /// `page` is the file scored against `pageTruth`; without it the page-faithful score is the sounding one.
         static func recordFullNotes(
             _ counts: ScoreSemanticMetrics.FullNoteCounts, tag: String, failed: Bool, detail: String = "",
+            page: (counts: ScoreSemanticMetrics.FullNoteCounts, truth: MSCZPageTruth)? = nil,
             totals: inout Totals,
         ) {
-            print(ScoreSemanticMetrics.fullNoteRow(tag: tag, counts: counts, failed: failed, detail: detail))
+            let pageCounts = page?.counts ?? counts
+            let pageText = page.map { pageDetail($0.counts, truth: $0.truth) } ?? ""
+            let fullDetail = [detail, pageText].filter { !$0.isEmpty }.joined(separator: " ")
+            print(ScoreSemanticMetrics.fullNoteRow(tag: tag, counts: counts, failed: failed, detail: fullDetail))
             totals.fullNotes += counts
+            totals.page.notes += pageCounts
+            if let truth = page?.truth {
+                totals.page.transposed += truth.transposed
+                totals.page.drums += truth.drums
+            }
             if let f1 = counts.strictF1 {
                 totals.fullNoteF1s.append(f1)
             }
