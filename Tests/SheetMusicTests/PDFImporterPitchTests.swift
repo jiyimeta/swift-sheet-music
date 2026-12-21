@@ -159,6 +159,39 @@
             #expect(pitches.first?.midi == 77)
         }
 
+        // MARK: - A staff drawn small
+
+        /// A bass staff 2.5 pt between lines, as My SunShine's first page draws it: a step is 1.25 pt.
+        private let smallBassLines: [CGFloat] = [148, 150.5, 153, 155.5, 158]
+
+        /// A major's key signature (F♯ on the fourth line, C♯ in the second space, G♯ in the top space) ahead of
+        /// a D on the middle line: the C♯ sits one step below the D and is not its accidental.
+        @Test func aSmallStaffsKeySignatureDoesNotSharpenTheNoteAStepAway() {
+            let m = makeMeasure(
+                glyphs: [
+                    accidental(x: 63, y: 155.5, kind: .accidentalSharp),
+                    accidental(x: 66, y: 151.75, kind: .accidentalSharp),
+                    accidental(x: 68, y: 156.75, kind: .accidentalSharp),
+                    notehead(x: 77, y: 153),
+                ],
+                yLines: smallBassLines,
+            )
+            let pitches = PDFImporter.decodePitches(
+                measure: m, activeClef: bassClef, activeKey: KeySignature(concertKey: 3),
+            )
+            #expect(pitches.map(\.midi) == [50])
+        }
+
+        /// The same staff still pairs a note's own sharp drawn half a point off its line.
+        @Test func aSmallStaffsOwnAccidentalStillPairs() {
+            let m = makeMeasure(
+                glyphs: [accidental(x: 72, y: 153.5, kind: .accidentalSharp), notehead(x: 77, y: 153)],
+                yLines: smallBassLines,
+            )
+            let pitches = PDFImporter.decodePitches(measure: m, activeClef: bassClef, activeKey: cMajor)
+            #expect(pitches.map(\.midi) == [51])
+        }
+
         // TODO: cross-octave non-propagation test. The current state
         // machine keys local accidentals by (diatonicStep, octave), so a
         // sharp on F5 should not affect F4. Adding that test requires a

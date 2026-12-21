@@ -294,7 +294,11 @@ extension PDFImporter {
         // could still appear here, and the x gate keeps them from binding
         // to a distant note).
         let maxPairDx = max(anchor.lineSpacing * 3.5, 14)
-        let yTol = max(anchor.lineSpacing / 2 * 0.9, 1.5)
+        // The 1.5 pt floor gives a small staff room for noise, but never a full step: on a staff drawn small
+        // (My SunShine's first page, 2.5 pt between lines) it reached the note one step from the key signature's
+        // C♯ and sharpened the D or B that opens the system.
+        let halfStep = anchor.lineSpacing / 2
+        let yTol = min(max(halfStep * 0.9, 1.5), halfStep * 0.95)
         var placed: [PlacedAccidental] = []
         for (i, g) in sorted.enumerated() {
             guard let alt = accidentalAlteration(g.semantic) else { continue }
