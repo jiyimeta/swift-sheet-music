@@ -1,0 +1,172 @@
+#if SHEET_MUSIC_HAS_APPLE_PLATFORM_TEST_SUPPORT
+    import CoreGraphics
+    import SheetMusicCore
+    @testable import SheetMusicPDF
+    import Testing
+
+    /// A system that hides the staves of parts resting through it hands each part it shows to the slot of the part it
+    /// is, and the hidden parts rest through it.
+    @Suite("PDF import hidden staves")
+    struct PDFImporterHiddenStavesTests {
+        /// One single-staff part per entry, top to bottom: the clef its first measure opens with and the name printed
+        /// in the margin beside it.
+        struct PartSpec {
+            var clef: SMuFLSemantic?
+            var name: String?
+        }
+
+        private static let staffGap: CGFloat = 60
+        private static let staffLeft: CGFloat = 50
+
+        /// The top line of part `index`'s staff; lines 10pt apart, y up.
+        private static func staffTop(_ index: Int) -> CGFloat {
+            700 - staffGap * CGFloat(index)
+        }
+
+        private static func system(_ specs: [PartSpec], pageIndex: Int) -> ImportSystem {
+            let parts = specs.indices.map { index in
+                let top = staffTop(index)
+                let lines = (0 ..< 5).map { top - 40 + 10 * CGFloat($0) }
+                let staff = SheetMusicPDF.Staff(
+                    pageIndex: pageIndex, yLines: lines, xRange: staffLeft ... 550, barlineCandidates: [],
+                )
+                let clef = specs[index].clef.map { semantic in
+                    ClassifiedGlyph(
+                        geometry: GlyphGeometry(
+                            origin: CGPoint(x: staffLeft + 5, y: top - 30), advance: 20,
+                            renderedSize: 28, pageIndex: pageIndex, fontSize: 0,
+                        ),
+                        semantic: semantic,
+                    )
+                }
+                let measure = ImportMeasure(
+                    xRange: staffLeft ... 550, glyphs: clef.map { [$0] } ?? [], leadingBarline: nil,
+                    trailingBarline: nil, staffYLines: lines,
+                )
+                return ImportPart(staves: [ImportStaff(staff: staff, measures: [measure])])
+            }
+            return ImportSystem(pageIndex: pageIndex, yRange: (staffTop(specs.count - 1) - 40) ... 700, parts: parts)
+        }
+
+        /// The names in `specs` as margin text beside their staves, at `x`.
+        private static func names(_ specs: [PartSpec], pageIndex: Int, x: CGFloat = 10) -> [TextGlyph] {
+            specs.indices.compactMap { index in
+                specs[index].name.map { name in
+                    TextGlyph(
+                        text: name, fontName: "Edwin", fontSize: 10, renderedSize: 10,
+                        origin: CGPoint(x: x, y: staffTop(index) - 23), bbox: .zero, pageIndex: pageIndex,
+                    )
+                }
+            }
+        }
+
+        private static func mappings(reference: [PartSpec], shown: [PartSpec]) -> [[Int]] {
+            let systems = [system(reference, pageIndex: 0), system(shown, pageIndex: 1)]
+            return PDFImporter.systemPartMappings(
+                systems: systems, reference: systems[0],
+                texts: names(reference, pageIndex: 0) + names(shown, pageIndex: 1),
+            )
+        }
+
+        private static let ensemble = [
+            PartSpec(clef: .clefG, name: "Vo.1"), PartSpec(clef: .clefG, name: "Vo.2"),
+            PartSpec(clef: .clefG, name: "Gt."), PartSpec(clef: .clefF, name: "Ba."),
+            PartSpec(clef: .clefPercussion, name: "Dr."),
+        ]
+
+        @Test func theNamesPrintedBesideTheStavesSayWhichPartsAreShown() {
+            let shown = [Self.ensemble[1], Self.ensemble[3]].map { PartSpec(clef: nil, name: $0.name) }
+            let found = Self.mappings(reference: Self.ensemble, shown: shown)
+            #expect(found == [[0, 1, 2, 3, 4], [1, 3]])
+        }
+
+        @Test func withoutNamesTheClefsSayIt() {
+            let shown = [Self.ensemble[0], Self.ensemble[3], Self.ensemble[4]].map { PartSpec(clef: $0.clef) }
+            let found = Self.mappings(reference: Self.ensemble.map { PartSpec(clef: $0.clef) }, shown: shown)
+            #expect(found.last == [0, 3, 4])
+        }
+
+        @Test func aDrumStaffDoesNotTakeAPitchedPartsSlot() {
+            let shown = [Self.ensemble[0], Self.ensemble[4]].map { PartSpec(clef: $0.clef) }
+            let found = Self.mappings(reference: Self.ensemble.map { PartSpec(clef: $0.clef) }, shown: shown)
+            #expect(found.last == [0, 4])
+        }
+
+        @Test func partsThatSayNothingStayTopAligned() {
+            let found = Self.mappings(reference: Self.ensemble, shown: [PartSpec(), PartSpec()])
+            #expect(found.last == [0, 1])
+        }
+
+        /// MuseScore prints the long names on the first system and the short ones after it; a later full system
+        /// teaches the short ones.
+        @Test func theShortNamesComeFromAnyFullSystem() {
+            let long = Self.ensemble.map { PartSpec(clef: nil, name: "Long " + ($0.name ?? "")) }
+            let short = Self.ensemble.map { PartSpec(clef: nil, name: $0.name) }
+            let shown = [short[2], short[4]]
+            let systems = [
+                Self.system(long, pageIndex: 0), Self.system(short, pageIndex: 1), Self.system(shown, pageIndex: 2),
+            ]
+            let found = PDFImporter.systemPartMappings(
+                systems: systems, reference: systems[0],
+                texts: Self.names(long, pageIndex: 0) + Self.names(short, pageIndex: 1)
+                    + Self.names(shown, pageIndex: 2),
+            )
+            #expect(found.last == [2, 4])
+        }
+
+        /// With no names, a part that turned to an octave clef stays in its slot when the system before showed it: the
+        /// clefs alone would read the octave-clef part below it as playing instead.
+        @Test func aPartThatTurnedToAnOctaveClefKeepsItsSlot() {
+            let reference = [
+                PartSpec(clef: .clefG), PartSpec(clef: .clefG), PartSpec(clef: .clefG8vb),
+                PartSpec(clef: .clefG8vb), PartSpec(clef: .clefF), PartSpec(clef: .clefPercussion),
+            ]
+            let before = [reference[0], reference[1], reference[2], reference[4], reference[5]]
+            let after = [reference[0], PartSpec(clef: .clefG8vb), reference[2], reference[4], reference[5]]
+            let systems = [reference, before, after].enumerated().map { Self.system($1, pageIndex: $0) }
+            let found = PDFImporter.systemPartMappings(systems: systems, reference: systems[0], texts: [])
+            #expect(found.dropFirst() == [[0, 1, 2, 4, 5], [0, 1, 2, 4, 5]])
+        }
+
+        /// A G clef where the slot showed G8vb weighs less than showing a slot the system before hid and hiding one
+        /// it showed.
+        @Test func anOctaveMarkWeighsLessThanAPartComingAndGoing() {
+            let slots = [
+                PDFImporter.SlotProfile(clefs: [["G"]], spatium: 10, names: []),
+                PDFImporter.SlotProfile(clefs: [["G"]], spatium: 10, names: []),
+                PDFImporter.SlotProfile(clefs: [["G8vb"]], spatium: 10, names: []),
+                PDFImporter.SlotProfile(clefs: [["F"]], spatium: 10, names: []),
+            ]
+            let parts = ["G", "G", "F"].map { PDFImporter.PartSignature(clefs: [$0], spatium: 10, name: nil) }
+            let found = PDFImporter.alignedParts(parts, to: slots, previouslyShown: [0, 2, 3])
+            #expect(found == [0, 2, 3])
+        }
+
+        /// A measure number beside the first staff is not a name, and neither is text past the staff's start.
+        @Test func onlyMarginTextWithALetterIsAName() {
+            let system = Self.system([PartSpec(), PartSpec()], pageIndex: 0)
+            let texts = Self.names([PartSpec(name: "12"), PartSpec(name: "Ba.")], pageIndex: 0)
+                + Self.names([PartSpec(name: "rit.")], pageIndex: 0, x: Self.staffLeft + 30)
+            let signatures = PDFImporter.partSignatures(system, texts: texts)
+            #expect(signatures.map(\.name) == [nil, "Ba."])
+        }
+
+        @Test func aHiddenPartRestsThroughTheSystem() {
+            let reference = Self.ensemble.map { PartSpec(clef: $0.clef) }
+            let shown = [reference[0], reference[3], reference[4]]
+            let score = PDFImporter.assembleScore(
+                firstPageSize: nil, documentAttributes: nil,
+                systems: [Self.system(reference, pageIndex: 0), Self.system(shown, pageIndex: 1)],
+                texts: [], classified: [], paths: [], options: PDFImportOptions(),
+            )
+            #expect(score.parts.flatMap { $0.staves.map(\.measures.count) } == [2, 2, 2, 2, 2])
+            let hidden = score.parts[1].staves[0].measures.dropFirst().first?.voices.flatMap(\.elements.values) ?? []
+            let restsThrough = hidden.count == 1 && hidden.allSatisfy { element in
+                if case let .chord(chord) = element { chord.notes.isEmpty && chord.duration == .measure } else { false }
+            }
+            #expect(restsThrough)
+            let drumKit = score.parts.map { $0.staves[0].staffType }
+            #expect(drumKit.firstIndex { $0 != "stdNormal" } == 4)
+        }
+    }
+#endif

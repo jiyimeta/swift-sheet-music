@@ -99,7 +99,7 @@ extension PDFImporter {
     /// about (every slot already consistent, or a single system) produces an
     /// empty map and leaves the assembly path untouched.
     ///
-    /// Mirrors `resolveF8vaSlots`' slot routing (`partSlotMapping` +
+    /// Mirrors `resolveF8vaSlots`' slot routing (`mappings` +
     /// `shape.slotsByPartIndex`) so the aggregation lands in the slots the
     /// measures will. A slot absent from some system — an under-full system
     /// missing a part — simply contributes no reading for it, and the
@@ -114,12 +114,12 @@ extension PDFImporter {
     /// systems: on a mixed document a vector page's reliable reading is the
     /// best evidence a neighbouring scanned page could have.
     static func resolveInitialClefConsensus(
-        systems: [ImportSystem], shape: PartShape, rasterPages: Set<Int>?,
+        systems: [ImportSystem], shape: PartShape, mappings: [[Int]], rasterPages: Set<Int>?,
     ) -> [Int: [Int: Clef]] {
         if let rasterPages, rasterPages.isEmpty { return [:] }
         var readingsBySlot: [Int: [(system: Int, clef: Clef?, eligible: Bool)]] = [:]
         for (sysIndex, system) in systems.enumerated() {
-            let refForSystemPart = partSlotMapping(system: system, shape: shape)
+            let refForSystemPart = mappings[sysIndex]
             for (partIdx, importPart) in system.parts.enumerated() {
                 let refIdx = refForSystemPart[partIdx]
                 guard let slots = shape.slotsByPartIndex[refIdx] else { continue }

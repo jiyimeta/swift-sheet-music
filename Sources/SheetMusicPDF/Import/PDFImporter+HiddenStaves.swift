@@ -1,0 +1,202 @@
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+import Foundation
+import SheetMusicCore
+
+// Routing the parts of an under-full system — one where MuseScore's "hide empty staves" left out the staves of the
+// parts resting through it — to the reference slots they belong to, and the rests that keep a hidden part's measures
+// in step with everyone else's. Split out of PDFImporter+AssembleParts.swift.
+
+extension PDFImporter {
+    /// What a part shows at the start of a system that says which part it is: the clef each staff opens with, its
+    /// staff size, and the instrument name MuseScore prints in the left margin (a vector page only — the raster
+    /// reader has no text).
+    struct PartSignature: Equatable {
+        var clefs: [String?]
+        var spatium: CGFloat
+        var name: String?
+    }
+
+    /// A reference part as the systems laid out like the reference show it: the clefs each of its staves opened with
+    /// and every name printed beside it. Pooled over all those systems, not read off the reference alone, because
+    /// MuseScore prints the long instrument names on the first system and the short ones after it.
+    struct SlotProfile: Equatable {
+        var clefs: [Set<String>]
+        var spatium: CGFloat
+        var names: Set<String>
+    }
+
+    /// For each system, the reference part each of its parts fills.
+    ///
+    /// A system with all the reference's staves, or one the reader split or grouped differently but with as many
+    /// staves, keeps the identity map (`i → i`). An under-full system — fewer parts and fewer staves — keeps the order
+    /// of the parts it shows, since hiding never reorders, but which parts it left out is decided by what its parts
+    /// show (`alignedParts`), not by assuming the missing ones are at the bottom: on それが答えだ！0830 the parts
+    /// resting through most of the song are the third and fourth of ten, so the old top-aligned prefix handed every
+    /// part below them the slots of the parts above, and the drum staff, two slots up, made a pitched part a drum kit.
+    static func systemPartMappings(
+        systems: [ImportSystem], reference: ImportSystem, texts: [TextGlyph],
+    ) -> [[Int]] {
+        let sizes = reference.parts.map(\.staves.count)
+        let total = sizes.reduce(0, +)
+        let underFull = systems.map { $0.parts.count < sizes.count && totalStaves($0) < total }
+        guard underFull.contains(true) else { return systems.map { Array(0 ..< $0.parts.count) } }
+        let signatures = systems.map { partSignatures($0, texts: texts) }
+        let profiles = slotProfiles(
+            signatures: zip(systems, signatures).filter { $0.0.parts.map(\.staves.count) == sizes }.map(\.1),
+        )
+        var mappings: [[Int]] = []
+        var shown: Set<Int>?
+        for index in systems.indices {
+            let mapping = underFull[index]
+                ? alignedParts(signatures[index], to: profiles, previouslyShown: shown)
+                : Array(0 ..< systems[index].parts.count)
+            mappings.append(mapping)
+            shown = Set(mapping.filter { $0 < sizes.count })
+        }
+        return mappings
+    }
+
+    /// The signature of each of a system's parts. A margin text is a name only when it holds a letter — a measure
+    /// number or a tempo mark printed beside the first staff is not — and belongs to the part whose staves it sits
+    /// nearest, within `instrumentNameReachInSpaces`; a part's name is its texts in reading order.
+    static func partSignatures(_ system: ImportSystem, texts: [TextGlyph]) -> [PartSignature] {
+        let spatium = referenceLineSpacing(system)
+        let left = system.parts.flatMap(\.staves).map(\.staff.xRange.lowerBound).min() ?? 0
+        let bands = system.parts.map { part -> ClosedRange<CGFloat> in
+            let ys = part.staves.flatMap(\.staff.yLines)
+            return (ys.min() ?? 0) ... (ys.max() ?? 0)
+        }
+        var names: [[TextGlyph]] = Array(repeating: [], count: system.parts.count)
+        for text in texts where text.pageIndex == system.pageIndex && !text.detectedFromRaster
+            && text.origin.x < left && text.text.unicodeScalars.contains(where: CharacterSet.letters.contains)
+        {
+            let distances = bands.map { band -> CGFloat in
+                let y = text.origin.y
+                return band.contains(y) ? 0 : min(abs(y - band.lowerBound), abs(y - band.upperBound))
+            }
+            guard let nearest = distances.indices.min(by: { distances[$0] < distances[$1] }),
+                  distances[nearest] <= instrumentNameReachInSpaces * spatium
+            else { continue }
+            names[nearest].append(text)
+        }
+        return system.parts.indices.map { index in
+            let part = system.parts[index]
+            let name = names[index]
+                .sorted { $0.origin.y == $1.origin.y ? $0.origin.x < $1.origin.x : $0.origin.y > $1.origin.y }
+                .map(\.text).joined()
+            return PartSignature(
+                clefs: part.staves.map { staffInitialClef($0)?.concertClefType },
+                spatium: part.staves.first.map { staffSpatium($0.staff.yLines) } ?? spatium,
+                name: name.isEmpty ? nil : name,
+            )
+        }
+    }
+
+    /// The reference's parts profiled over every system laid out like it (`signatures`, one entry per such system).
+    static func slotProfiles(signatures: [[PartSignature]]) -> [SlotProfile] {
+        guard let first = signatures.first else { return [] }
+        return first.indices.map { index in
+            let seen = signatures.map { $0[index] }
+            let spatiums = seen.map(\.spatium).sorted()
+            return SlotProfile(
+                clefs: first[index].clefs.indices.map { staff in Set(seen.compactMap { $0.clefs[staff] }) },
+                spatium: spatiums[spatiums.count / 2],
+                names: Set(seen.compactMap(\.name)),
+            )
+        }
+    }
+
+    /// The order-preserving assignment of `parts` to `slots` that costs least (`slotCost`), taking the earliest
+    /// slots among equally good ones — so a system whose parts say nothing either way stays top-aligned, as before.
+    ///
+    /// `previouslyShown`, the slots the system before showed, adds `shownChangeCost` for each slot this one shows
+    /// or hides differently: a part rests through whole sections, so the next system mostly shows the same ones.
+    /// That is what keeps a part that switched to an octave clef in its slot on a page with no names to go by — on
+    /// Problem the second part turns from G to G8vb while the G8vb part below it rests, and the clefs alone read as
+    /// the second part resting and the one below playing.
+    static func alignedParts(
+        _ parts: [PartSignature], to slots: [SlotProfile], previouslyShown: Set<Int>? = nil,
+    ) -> [Int] {
+        let count = parts.count
+        let slotCount = slots.count
+        guard count <= slotCount else { return Array(0 ..< count) }
+        let hiding = slots.indices.map { previouslyShown?.contains($0) == true ? shownChangeCost : 0 }
+        let showing = slots.indices.map { slot in
+            previouslyShown.map { $0.contains(slot) ? 0 : shownChangeCost } ?? 0
+        }
+        func placed(_ part: Int, _ slot: Int) -> Double {
+            slotCost(parts[part], slots[slot]) + showing[slot]
+        }
+        // best[i][j]: the least cost of placing parts i... into slots j...
+        var best = Array(repeating: Array(repeating: Double.infinity, count: slotCount + 1), count: count + 1)
+        best[count][slotCount] = 0
+        for slot in stride(from: slotCount - 1, through: 0, by: -1) {
+            best[count][slot] = hiding[slot] + best[count][slot + 1]
+        }
+        for part in stride(from: count - 1, through: 0, by: -1) {
+            for slot in stride(from: slotCount - (count - part), through: 0, by: -1) {
+                best[part][slot] = min(
+                    placed(part, slot) + best[part + 1][slot + 1], hiding[slot] + best[part][slot + 1],
+                )
+            }
+        }
+        var mapping: [Int] = []
+        var slot = 0
+        for part in 0 ..< count {
+            while placed(part, slot) + best[part + 1][slot + 1] > best[part][slot] + 1e-9 {
+                slot += 1
+            }
+            mapping.append(slot)
+            slot += 1
+        }
+        return mapping
+    }
+
+    /// How badly `part` fits `slot`: a name printed beside both pays it back, and each staff whose opening clef the
+    /// slot never showed costs — a drum clef against a pitched one most, the same clef with another octave mark
+    /// least — as do a different staff count or size.
+    static func slotCost(_ part: PartSignature, _ slot: SlotProfile) -> Double {
+        var cost = 0.0
+        if let name = part.name, slot.names.contains(name) { cost -= instrumentNameMatchReward }
+        cost += Double(abs(part.clefs.count - slot.clefs.count)) * staffCountMismatchCost
+        for (clef, seen) in zip(part.clefs, slot.clefs) {
+            guard let clef, !seen.isEmpty, !seen.contains(clef) else { continue }
+            if (clef == "PERCUSSION") != seen.contains("PERCUSSION") {
+                cost += percussionClefMismatchCost
+            } else if seen.contains(where: { $0.first == clef.first }) {
+                cost += octaveMarkMismatchCost
+            } else {
+                cost += clefMismatchCost
+            }
+        }
+        if slot.spatium > 0, abs(part.spatium / slot.spatium - 1) > staffSizeTolerance {
+            cost += staffSizeMismatchCost
+        }
+        return cost
+    }
+
+    /// One whole-measure rest per measure of a system a part was hidden from, so the part's later measures stay at
+    /// the measure numbers they are played at instead of moving up by the system's length.
+    static func hiddenPartMeasures(count: Int) -> [Measure] {
+        Array(repeating: Measure(voices: [Voice(elements: [.rest(duration: .measure)])]), count: count)
+    }
+
+    /// How far, in staff spaces, a margin name may sit from its part's staves: a two-line name centred on a staff.
+    static let instrumentNameReachInSpaces: CGFloat = 2
+    /// Outweighs any clef evidence: the name is what MuseScore prints to say which part a staff is.
+    static let instrumentNameMatchReward = 4.0
+    static let staffCountMismatchCost = 2.0
+    static let percussionClefMismatchCost = 3.0
+    static let clefMismatchCost = 1.0
+    /// G against G8vb, F against F8vb: weak evidence, since a part may switch octave clefs between sections and the
+    /// raster detector misses the small 8 more often than the clef.
+    static let octaveMarkMismatchCost = 0.4
+    /// Per slot shown or hidden unlike the system before. Moving a part to another slot shows one and hides one, 1.0
+    /// together: more than an octave-mark mismatch, no more than a different clef, far less than a name.
+    static let shownChangeCost = 0.5
+    static let staffSizeMismatchCost = 1.0
+    /// A cue- or ossia-size staff is about 70 % of a normal one; two staves of one size differ by rounding only.
+    static let staffSizeTolerance: CGFloat = 0.15
+}

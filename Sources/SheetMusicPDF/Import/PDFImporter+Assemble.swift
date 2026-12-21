@@ -59,20 +59,24 @@ extension PDFImporter {
         // every system, so a low-content system can't flip an octave. Empty
         // for documents with no F8va clef (the common case). See
         // `disambiguateF8vaClef`.
-        let f8vaOverrides = resolveF8vaSlots(systems: systems, shape: shape)
+        // Which reference part each system's parts fill — the one map every pass below routes slots by. See
+        // `systemPartMappings`.
+        let mappings = systemPartMappings(systems: systems, reference: referenceSystem, texts: texts)
+        let f8vaOverrides = resolveF8vaSlots(systems: systems, shape: shape, mappings: mappings)
         // Pre-pass: resolve each staff slot's SYSTEM-INITIAL clef against the
         // slot's other systems. A part's clef is one fact re-engraved every
         // system, but the raster detector reads each independently, so a clef
         // it is merely unsure about costs that system an octave. Empty when
         // every slot is already self-consistent. See `consensusInitialClefs`.
         let clefConsensus = resolveInitialClefConsensus(
-            systems: systems, shape: shape, rasterPages: rasterPages,
+            systems: systems, shape: shape, mappings: mappings, rasterPages: rasterPages,
         )
 
         for (sysIndex, system) in systems.enumerated() {
             appendSystem(
                 system: system,
                 sysIndex: sysIndex,
+                refForSystemPart: mappings[sysIndex],
                 isLastInPage: pageBoundaries.contains(sysIndex),
                 isLastSystem: sysIndex == systems.count - 1,
                 shape: shape,
@@ -114,8 +118,7 @@ extension PDFImporter {
         // system measures so playback uses the engraved BPM, not the 120
         // default. Mapped to the measure each marking sits above.
         let systemMeasures = tempoSystemMeasures(
-            systems: systems, texts: texts,
-            measureCount: assembledParts.first?.staves.first?.measures.count ?? 0,
+            systems: systems, texts: texts, measureCount: assembledParts.first?.staves.first?.measures.count ?? 0,
         )
         var score = Score(
             division: 480, parts: IdentifiedArray(assembledParts),
@@ -153,9 +156,9 @@ extension PDFImporter {
     // MARK: - System append
     //
     // Part-shape derivation (`PartShape`, `partShape(from:)`, `totalStaves`),
-    // the per-system part → global-slot mapping (`partSlotMapping`), and the
-    // F8va clef pre-pass (`resolveF8vaSlots`) live in
-    // PDFImporter+AssembleParts.swift.
+    // and the F8va clef pre-pass (`resolveF8vaSlots`) live in
+    // PDFImporter+AssembleParts.swift; the per-system part → global-slot
+    // mapping (`systemPartMappings`) in PDFImporter+HiddenStaves.swift.
 
     /// Append every staff's measures from one system into the running
     /// `stavesContent`. Updates `state` (per-slot clef/key/time) and
@@ -163,6 +166,7 @@ extension PDFImporter {
     private static func appendSystem(
         system: ImportSystem,
         sysIndex: Int,
+        refForSystemPart: [Int],
         isLastInPage: Bool,
         isLastSystem: Bool,
         shape: PartShape,
@@ -193,13 +197,9 @@ extension PDFImporter {
         let systemStaffTops = system.parts
             .flatMap(\.staves)
             .map { $0.staff.yLines.last ?? -.greatestFiniteMagnitude }
-        // Map this system's parts → reference part indices by vertical
-        // position. On a full system this is the identity (part i → ref i);
-        // on an UNDER-FULL system (fewer parts than the reference ensemble)
-        // it routes each present part to the reference slot whose vertical
-        // position it matches, so a missing part leaves its slots empty
-        // instead of shifting every part up. See `partSlotMapping`.
-        let refForSystemPart = partSlotMapping(system: system, shape: shape)
+        // `refForSystemPart`: the reference part each of this system's parts
+        // fills — the identity on a full system; on an under-full one, the
+        // parts it shows matched to theirs. See `systemPartMappings`.
         for (partIdx, importPart) in system.parts.enumerated() {
             let refIdx = refForSystemPart[partIdx]
             guard let slots = shape.slotsByPartIndex[refIdx] else { continue }
@@ -242,6 +242,22 @@ extension PDFImporter {
                 applyBreaks(
                     to: &stavesContent[slot],
                     appended: measures.count,
+                    isLastInPage: isLastInPage,
+                    isLastSystem: isLastSystem,
+                    options: options,
+                )
+            }
+        }
+        // A part this system hid rests through it. Without these bars every
+        // later measure of the part would land one system early.
+        let systemMeasureCount = system.parts.flatMap(\.staves).map(\.measures.count).max() ?? 0
+        let shown = Set(refForSystemPart)
+        for (refIdx, slots) in shape.slotsByPartIndex where !shown.contains(refIdx) {
+            for slot in slots {
+                stavesContent[slot].append(contentsOf: hiddenPartMeasures(count: systemMeasureCount))
+                applyBreaks(
+                    to: &stavesContent[slot],
+                    appended: systemMeasureCount,
                     isLastInPage: isLastInPage,
                     isLastSystem: isLastSystem,
                     options: options,

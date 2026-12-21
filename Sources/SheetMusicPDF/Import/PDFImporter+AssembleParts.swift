@@ -101,35 +101,12 @@ extension PDFImporter {
     }
 
     // MARK: - Part → global-slot mapping
-
-    /// For each `system.parts` index, the reference part index whose global
-    /// slots it should fill.
-    ///
-    /// - **Full system** (part count == reference part count): the identity
-    ///   map (`i → i`) — the overwhelmingly common case (the curated corpus
-    ///   only produces full systems, so this branch is a pure no-op there).
-    /// - **Under-full system** (fewer parts than the reference — MuseScore's
-    ///   hide-empty-staves omitted a resting part's staff for this system):
-    ///   the identity PREFIX (`i → i`). Hide-empty-staves never reorders the
-    ///   surviving staves, so a system's parts are an order-preserving SUBSET
-    ///   of the global part list; but WHICH parts are hidden is not
-    ///   recoverable from geometry, because the survivors are re-justified
-    ///   over the page — their normalized vertical positions carry no slot
-    ///   information. (A previous nearest-normalized-y matching here actively
-    ///   misrouted bottom parts whenever the reference carried an extra
-    ///   bottom staff — e.g. a percussion staff detected on a single page —
-    ///   because re-justification always pins the system's bottom part to the
-    ///   reference's bottom slot.) In this corpus the hidden staves are
-    ///   overwhelmingly the BOTTOM slots (percussion / aux parts under the
-    ///   vocals), so the top-aligned prefix is the best order-preserving
-    ///   assignment; refining the subset choice by per-slot clef/key
-    ///   continuity is the planned next step for the remaining cases.
-    static func partSlotMapping(
-        system: ImportSystem, shape: PartShape,
-    ) -> [Int] {
-        _ = shape // subset choice by clef/key continuity: planned follow-up
-        return Array(0 ..< system.parts.count)
-    }
+    //
+    // Which reference part each system's parts fill is decided once per score by `systemPartMappings`
+    // (PDFImporter+HiddenStaves.swift), and every pass below reads that same map. Vertical position cannot decide it:
+    // the parts an under-full system shows are re-justified over the page, so their normalized heights carry no slot
+    // information — a nearest-normalized-y matching tried before pinned the system's bottom part to the reference's
+    // bottom slot and misrouted it whenever the reference carried an extra bottom staff.
 
     // MARK: - F8va clef resolution (pre-pass)
 
@@ -138,7 +115,7 @@ extension PDFImporter {
     /// note population (aggregated across every system the slot appears in),
     /// and return only the slots that should be DOWNGRADED to plain F.
     ///
-    /// Mirrors `appendSystem`'s slot routing (`partSlotMapping` +
+    /// Mirrors `appendSystem`'s slot routing (`mappings` +
     /// `shape.slotsByPartIndex`) so the aggregation lands in the same slots
     /// the measures will. Returns an empty map when no slot uses F8va — the
     /// common case, leaving the assembly path untouched.
@@ -148,11 +125,10 @@ extension PDFImporter {
     /// fed to `disambiguateF8vaClef` as the ensemble-voicing reference (see
     /// its doc comment for the invariant).
     static func resolveF8vaSlots(
-        systems: [ImportSystem], shape: PartShape,
+        systems: [ImportSystem], shape: PartShape, mappings: [[Int]],
     ) -> [Int: Clef] {
         var pitchesBySlot: [Int: [Int]] = [:]
-        for system in systems {
-            let refForSystemPart = partSlotMapping(system: system, shape: shape)
+        for (system, refForSystemPart) in zip(systems, mappings) {
             for (partIdx, importPart) in system.parts.enumerated() {
                 let refIdx = refForSystemPart[partIdx]
                 guard let slots = shape.slotsByPartIndex[refIdx] else { continue }
@@ -165,7 +141,7 @@ extension PDFImporter {
         }
         guard !pitchesBySlot.isEmpty else { return [:] }
         let reference = collectRegisterProfiles(
-            systems: systems, shape: shape, f8vaSlots: Set(pitchesBySlot.keys),
+            systems: systems, shape: shape, mappings: mappings, f8vaSlots: Set(pitchesBySlot.keys),
         )
         var overrides: [Int: Clef] = [:]
         for (slot, pitches) in pitchesBySlot {
@@ -190,12 +166,11 @@ extension PDFImporter {
     /// resolution), and a slot that reads as percussion in ANY system is
     /// excluded from then on (drum-slot positions are not a register).
     private static func collectRegisterProfiles(
-        systems: [ImportSystem], shape: PartShape, f8vaSlots: Set<Int>,
+        systems: [ImportSystem], shape: PartShape, mappings: [[Int]], f8vaSlots: Set<Int>,
     ) -> (profiles: [Int: [Int]], excluded: Set<Int>) {
         var profiles: [Int: [Int]] = [:]
         var excluded = f8vaSlots
-        for system in systems {
-            let refForSystemPart = partSlotMapping(system: system, shape: shape)
+        for (system, refForSystemPart) in zip(systems, mappings) {
             for (partIdx, importPart) in system.parts.enumerated() {
                 let refIdx = refForSystemPart[partIdx]
                 guard let slots = shape.slotsByPartIndex[refIdx] else { continue }
