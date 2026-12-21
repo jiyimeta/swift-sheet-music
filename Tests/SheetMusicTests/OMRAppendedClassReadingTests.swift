@@ -16,6 +16,16 @@
             #expect(PDFImporter.smuflSemantic(codepoint: 0xE0B3) == .noteheadXBlack)
         }
 
+        /// A slashed head is its plain head with a slash through it.
+        @Test func slashedDrumHeadsReadAsTheirPlainHeads() {
+            #expect(PDFImporter.smuflSemantic(codepoint: 0xE0CF) == .noteheadBlack)
+            #expect(PDFImporter.smuflSemantic(codepoint: 0xE0D0) == .noteheadBlack)
+            #expect(PDFImporter.smuflSemantic(codepoint: 0xE0D1) == .noteheadHalf)
+            #expect(PDFImporter.smuflSemantic(codepoint: 0xE0D2) == .noteheadHalf)
+            #expect(PDFImporter.smuflSemantic(codepoint: 0xE0D3) == .noteheadWhole)
+            #expect(PDFImporter.smuflSemantic(codepoint: 0xE0D4) == .noteheadWhole)
+        }
+
         @Test func aOneBarRepeatGlyphIsAMeasureRepeat() {
             #expect(PDFImporter.smuflSemantic(codepoint: 0xE500) == .measureRepeat)
             // The two- and four-bar repeats are not read: their bars would need the group's later members.

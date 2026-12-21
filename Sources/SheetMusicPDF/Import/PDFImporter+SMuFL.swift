@@ -111,12 +111,17 @@ extension PDFImporter {
     /// The drum kit's black heads are read like the shape-note heads above: a MuseScore drumset draws ride bell
     /// and tambourine with `diamond`, cowbell with `triangle-down` and an open hi-hat with `xcircle` (GMDrumset),
     /// and each was `.unknown`, so the note was dropped. The circled X is an X head like the closed hi-hat's. A
-    /// one-bar repeat makes its bar play the one before it (`PDFImporter.measure(_:repeatsPreviousBar:)`).
+    /// kit may also give a drum the `slashed1` / `slashed2` group (virtual insanity's side stick), a plain head
+    /// crossed by a slash, read as that plain head. A one-bar repeat makes its bar play the one before it
+    /// (`PDFImporter.measure(_:repeatsPreviousBar:)`).
     private static func drumHeadOrRepeatSemantic(codepoint cp: UInt32) -> SMuFLSemantic? {
         switch cp {
         case 0xE0DB: .noteheadBlack // noteheadDiamondBlack ("diamond" head)
         case 0xE0C7: .noteheadBlack // noteheadTriangleDownBlack ("triangle-down" head)
         case 0xE0B3: .noteheadXBlack // noteheadCircleX ("xcircle" head)
+        case 0xE0CF, 0xE0D0: .noteheadBlack // noteheadSlashedBlack1 / 2
+        case 0xE0D1, 0xE0D2: .noteheadHalf // noteheadSlashedHalf1 / 2
+        case 0xE0D3, 0xE0D4: .noteheadWhole // noteheadSlashedWhole1 / 2
         case 0xE500: .measureRepeat // repeat1Bar
         default: nil
         }
