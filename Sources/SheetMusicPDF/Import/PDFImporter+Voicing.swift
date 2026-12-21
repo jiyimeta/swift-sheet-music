@@ -114,8 +114,11 @@ extension PDFImporter {
             var counts = [0, 0]
             // voiceFor == 1 (stem-up / high) → voice index 0 (v1);
             // else → voice index 1 (v2). Mirrors the [v1, v2] order.
-            let voices = separatingCoincidentRests(
-                elements, voices: elements.map { voiceFor($0, staffMidY: staffMidY) == 1 ? 0 : 1 },
+            let voices = separatingCoincidentStemlessNotes(
+                elements,
+                voices: separatingCoincidentRests(
+                    elements, voices: elements.map { voiceFor($0, staffMidY: staffMidY) == 1 ? 0 : 1 },
+                ),
             )
             for (i, v) in voices.enumerated() {
                 result[i] = (v, counts[v])
@@ -153,6 +156,29 @@ extension PDFImporter {
             && notes.contains(where: { abs($0.x - elements[i].x) < coincidentOnsetTolerance })
         {
             out[i] = 1 - shared
+        }
+        return out
+    }
+
+    /// A stemless note — a whole note — that begins at a stemmed note's x is in the other voice than that note, for
+    /// the same reason as a rest (`separatingCoincidentRests`): the stem decides the stemmed note's voice, while the
+    /// stemless one's comes only from its height, which says nothing about the other voice. On a drum staff a crash
+    /// held as a whole note stands beside the stem-up line it sounds under; when its height also said voice 1, the
+    /// two were laid end to end and the crash started after the line's first note.
+    ///
+    /// The stemless note moves only when the other voice has nothing at that x — with three elements at one onset
+    /// there is no voice left to give it.
+    static func separatingCoincidentStemlessNotes(_ elements: [RhythmElement], voices: [Int]) -> [Int] {
+        var out = voices
+        for i in elements.indices where !elements[i].isRest && elements[i].stemDirection == nil {
+            let coincident = elements.indices.filter {
+                $0 != i && abs(elements[$0].x - elements[i].x) < coincidentOnsetTolerance
+            }
+            let besideAStemmedNote = coincident.contains {
+                out[$0] == out[i] && !elements[$0].isRest && elements[$0].stemDirection != nil
+            }
+            guard besideAStemmedNote, !coincident.contains(where: { out[$0] != out[i] }) else { continue }
+            out[i] = 1 - out[i]
         }
         return out
     }

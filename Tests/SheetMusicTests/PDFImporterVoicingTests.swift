@@ -199,5 +199,39 @@
             #expect(voices[0].elements == [.chord(coincident.chord)])
             #expect(voices[1].elements == [.chord(first.chord), .chord(inner.chord), .chord(last.chord)])
         }
+
+        /// A crash held as a whole note above the staff's middle, beside a stem-up line: height says voice 1 for the
+        /// whole note too, but it cannot share an onset with the line's first note, so it takes voice 2.
+        @Test func aStemlessNoteAtAStemmedNotesXTakesTheOtherVoice() {
+            let line = [100, 225, 350].map {
+                element(x: CGFloat($0), y: 505, duration: .quarter, stem: .up)
+            }
+            let crash = element(x: 101, y: 515, duration: .whole, stem: nil, midi: 49)
+            let voices = PDFImporter.assignVoices(
+                elements: [line[0], crash, line[1], line[2]],
+                measureXRange: xRange,
+                timeSignature: four4,
+                staffMidY: staffMidY,
+            )
+            #expect(voices.count == 2)
+            #expect(Array(voices[0].elements) == line.map { VoiceElement.chord($0.chord) })
+            #expect(voices[1].elements == [.chord(crash.chord)])
+        }
+
+        /// With both voices already at that onset, there is no voice left to give the stemless note: it stays where
+        /// its height put it.
+        @Test func aStemlessNoteStaysWhenBothVoicesHoldItsX() {
+            let up = element(x: 100, y: 505, duration: .quarter, stem: .up)
+            let down = element(x: 100, y: 495, duration: .quarter, stem: .down, midi: 36)
+            let whole = element(x: 100, y: 515, duration: .whole, stem: nil, midi: 49)
+            let voices = PDFImporter.assignVoices(
+                elements: [up, down, whole],
+                measureXRange: xRange,
+                timeSignature: four4,
+                staffMidY: staffMidY,
+            )
+            #expect(voices[0].elements == [.chord(up.chord), .chord(whole.chord)])
+            #expect(voices[1].elements == [.chord(down.chord)])
+        }
     }
 #endif
