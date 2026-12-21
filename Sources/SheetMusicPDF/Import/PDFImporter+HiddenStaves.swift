@@ -43,14 +43,15 @@ extension PDFImporter {
         let underFull = systems.map { $0.parts.count < sizes.count && totalStaves($0) < total }
         guard underFull.contains(true) else { return systems.map { Array(0 ..< $0.parts.count) } }
         let signatures = systems.map { partSignatures($0, texts: texts) }
-        let profiles = slotProfiles(
-            signatures: zip(systems, signatures).filter { $0.0.parts.map(\.staves.count) == sizes }.map(\.1),
-        )
+        let fullLayout = systems.indices.filter { systems[$0].parts.map(\.staves.count) == sizes }
+        let profiles = slotProfiles(signatures: fullLayout.map { signatures[$0] })
         var mappings: [[Int]] = []
         var shown: Set<Int>?
         for index in systems.indices {
+            let neighbors = [fullLayout.last { $0 < index }, fullLayout.first { $0 > index }]
+                .compactMap(\.self).map { slotProfiles(signatures: [signatures[$0]]) }
             let mapping = underFull[index]
-                ? alignedParts(signatures[index], to: profiles, previouslyShown: shown)
+                ? alignedParts(signatures[index], to: profiles, neighbors: neighbors, previouslyShown: shown)
                 : Array(0 ..< systems[index].parts.count)
             mappings.append(mapping)
             shown = Set(mapping.filter { $0 < sizes.count })
@@ -116,8 +117,14 @@ extension PDFImporter {
     /// That is what keeps a part that switched to an octave clef in its slot on a page with no names to go by — on
     /// Problem the second part turns from G to G8vb while the G8vb part below it rests, and the clefs alone read as
     /// the second part resting and the one below playing.
+    ///
+    /// `neighbors`, the nearest systems laid out like the reference before and after this one, each profiled alone,
+    /// add `neighborClefWeight` of a clef mismatch for a part placed where that system's slot opened with another
+    /// clef. The pooled `slots` remember every clef a slot ever opened with, so a part that changes clef over the song
+    /// matches anything it once showed; the neighbors say what it shows around this system.
     static func alignedParts(
-        _ parts: [PartSignature], to slots: [SlotProfile], previouslyShown: Set<Int>? = nil,
+        _ parts: [PartSignature], to slots: [SlotProfile], neighbors: [[SlotProfile]] = [],
+        previouslyShown: Set<Int>? = nil,
     ) -> [Int] {
         let count = parts.count
         let slotCount = slots.count
@@ -127,7 +134,10 @@ extension PDFImporter {
             previouslyShown.map { $0.contains(slot) ? 0 : shownChangeCost } ?? 0
         }
         func placed(_ part: Int, _ slot: Int) -> Double {
-            slotCost(parts[part], slots[slot]) + showing[slot]
+            let around = neighbors.reduce(0.0) { sum, profiles in
+                sum + (profiles.indices.contains(slot) ? clefCost(parts[part], profiles[slot]) : 0)
+            }
+            return slotCost(parts[part], slots[slot]) + neighborClefWeight * around + showing[slot]
         }
         // best[i][j]: the least cost of placing parts i... into slots j...
         var best = Array(repeating: Array(repeating: Double.infinity, count: slotCount + 1), count: count + 1)
@@ -158,9 +168,18 @@ extension PDFImporter {
     /// slot never showed costs — a drum clef against a pitched one most, the same clef with another octave mark
     /// least — as do a different staff count or size.
     static func slotCost(_ part: PartSignature, _ slot: SlotProfile) -> Double {
-        var cost = 0.0
+        var cost = clefCost(part, slot)
         if let name = part.name, slot.names.contains(name) { cost -= instrumentNameMatchReward }
         cost += Double(abs(part.clefs.count - slot.clefs.count)) * staffCountMismatchCost
+        if slot.spatium > 0, abs(part.spatium / slot.spatium - 1) > staffSizeTolerance {
+            cost += staffSizeMismatchCost
+        }
+        return cost
+    }
+
+    /// The clef share of `slotCost`: each of `part`'s staves whose opening clef `slot` never showed.
+    static func clefCost(_ part: PartSignature, _ slot: SlotProfile) -> Double {
+        var cost = 0.0
         for (clef, seen) in zip(part.clefs, slot.clefs) {
             guard let clef, !seen.isEmpty, !seen.contains(clef) else { continue }
             if (clef == "PERCUSSION") != seen.contains("PERCUSSION") {
@@ -170,9 +189,6 @@ extension PDFImporter {
             } else {
                 cost += clefMismatchCost
             }
-        }
-        if slot.spatium > 0, abs(part.spatium / slot.spatium - 1) > staffSizeTolerance {
-            cost += staffSizeMismatchCost
         }
         return cost
     }
@@ -196,6 +212,14 @@ extension PDFImporter {
     /// Per slot shown or hidden unlike the system before. Moving a part to another slot shows one and hides one, 1.0
     /// together: more than an octave-mark mismatch, no more than a different clef, far less than a name.
     static let shownChangeCost = 0.5
+    /// Share of a clef mismatch for each neighboring full system (`alignedParts`). Half: the two neighbors together
+    /// weigh what the pooled profile does, and one changed clef across a section stays under a part coming and going.
+    ///
+    /// On `Love Again(download)` two parts share a name and both open with G8vb on the first system; the upper one,
+    /// silent through most of the song, comes back with F and later G, while the lower one keeps G8vb. Pooled, G8vb
+    /// fit both slots, so every system hiding the upper part read as hiding the lower one, and the lower part's
+    /// notes went to the upper part for 78 of 106 measures.
+    static let neighborClefWeight = 0.5
     static let staffSizeMismatchCost = 1.0
     /// A cue- or ossia-size staff is about 70 % of a normal one; two staves of one size differ by rounding only.
     static let staffSizeTolerance: CGFloat = 0.15

@@ -128,6 +128,22 @@
             #expect(found.dropFirst() == [[0, 1, 2, 4, 5], [0, 1, 2, 4, 5]])
         }
 
+        /// Two parts open the song alike; the upper one, resting through the next systems, comes back with another
+        /// clef while the lower one keeps its own. A system between them that shows one of the two shows the lower
+        /// one, whose clef it has on both sides — though the upper part once opened with that clef too.
+        @Test func theFullSystemsAroundAHiddenPartSayWhichOneRests() {
+            let first = [
+                PartSpec(clef: .clefG), PartSpec(clef: .clefG), PartSpec(clef: .clefG8vb),
+                PartSpec(clef: .clefG8vb), PartSpec(clef: .clefF), PartSpec(clef: .clefPercussion),
+            ]
+            let hiding = [first[0], first[1], first[3], first[4], first[5]]
+            var back = first
+            back[2] = PartSpec(clef: .clefF)
+            let systems = [first, hiding, hiding, back].enumerated().map { Self.system($1, pageIndex: $0) }
+            let found = PDFImporter.systemPartMappings(systems: systems, reference: systems[0], texts: [])
+            #expect(found[1 ... 2] == [[0, 1, 3, 4, 5], [0, 1, 3, 4, 5]])
+        }
+
         /// A G clef where the slot showed G8vb weighs less than showing a slot the system before hid and hiding one
         /// it showed.
         @Test func anOctaveMarkWeighsLessThanAPartComingAndGoing() {
