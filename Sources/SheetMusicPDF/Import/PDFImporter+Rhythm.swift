@@ -423,6 +423,9 @@ extension PDFImporter {
         if path.detectedFromRaster, liesWithinStackedNoteheads(path, noteheads: noteheads, spatium: spatium) {
             return false
         }
+        if path.detectedFromRaster, liesWithinAccidental(path, glyphs: noteheads, spatium: spatium) {
+            return false
+        }
         return noteheads.contains { g in
             guard isNoteheadSemantic(g.semantic),
                   abs(g.geometry.origin.x - x) <= window
