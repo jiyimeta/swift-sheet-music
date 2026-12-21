@@ -146,7 +146,7 @@ extension PDFImporter {
     ) -> RhythmElement {
         let lead = glyphs[leadIndex]
         let cluster = stemCluster(
-            startingAt: leadIndex, in: glyphs, stems: stems, spatium: spatium,
+            startingAt: leadIndex, in: glyphs, stems: stems, pitchByGlyph: pitchByGlyph, spatium: spatium,
         )
         consumed.formUnion(cluster.indices)
         let (notes, noteRects) = buildChordNotes(
@@ -536,12 +536,19 @@ extension PDFImporter {
     /// dedups by pitch, so folding a same-position head into the lead's
     /// chord DELETES a note. Measured on `Alive`, admitting them cost
     /// exactly the 10 notes the 10 same-position mates carried.
+    ///
+    /// A same-position head that decodes to a pitch the cluster does not hold yet is the exception: nothing is
+    /// deleted, so it joins (`isDistinctUnisonMate`). On a drum staff that is two drums sharing a line — a side
+    /// stick's cross beside a snare's round head on the snare line, a ride's cross beside a tom — which the kit
+    /// strikes together. Split off, the mirrored head became a chord of its own after the lead, and every later
+    /// note of the voice moved back by its length: 236 such notes on `La La Latch` shifted 562 more.
     static let chordMirrorMinDYInSpaces: CGFloat = 0.25
 
     fileprivate static func stemCluster(
         startingAt i: Int,
         in glyphs: [ClassifiedGlyph],
         stems: [PathSegment],
+        pitchByGlyph: [ClassifiedGlyph: DecodedPitch],
         spatium: CGFloat,
     ) -> Cluster {
         let lead = glyphs[i]
@@ -569,10 +576,12 @@ extension PDFImporter {
             // mirrored it across the stem, which it only does to resolve a
             // vertical collision — so it must be at a different staff
             // position. A same-position (unison) head would be deleted by
-            // `ChordNotes`' pitch dedup if it were folded in here.
+            // `ChordNotes`' pitch dedup if it were folded in here — unless it
+            // decodes to a pitch the cluster lacks (see `chordMirrorMinDYInSpaces`).
             if dx > chordColumnToleranceInSpaces * spatium,
                abs(g.geometry.origin.y - lead.geometry.origin.y)
-               < chordMirrorMinDYInSpaces * spatium { continue }
+               < chordMirrorMinDYInSpaces * spatium,
+               !isDistinctUnisonMate(g, joining: indices, of: glyphs, pitchByGlyph: pitchByGlyph) { continue }
             // …but a shared x is NOT sufficient: a drum downbeat stacks two
             // VOICES at one x — a crash (stem-up) over a kick (stem-down), each
             // on its OWN stem — and the old x-only rule fused them into one
@@ -591,6 +600,16 @@ extension PDFImporter {
         return Cluster(
             indices: indices.sorted(), stem: chosen.stem, stemIndex: chosen.index,
         )
+    }
+
+    /// Whether a mirrored head at the lead's staff position carries a pitch none of the cluster's heads decode to,
+    /// so folding it in loses no note to `ChordNotes`' pitch dedup.
+    static func isDistinctUnisonMate(
+        _ g: ClassifiedGlyph, joining indices: [Int], of glyphs: [ClassifiedGlyph],
+        pitchByGlyph: [ClassifiedGlyph: DecodedPitch],
+    ) -> Bool {
+        guard let pitch = pitchByGlyph[g]?.midi else { return false }
+        return indices.allSatisfy { pitchByGlyph[glyphs[$0]].map { $0.midi != pitch } ?? true }
     }
 
     /// How far off the lead's x a RASTER head may sit and still be the lead's mirrored chord-mate, in staff spaces,

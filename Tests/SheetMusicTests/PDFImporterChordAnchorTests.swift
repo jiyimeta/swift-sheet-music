@@ -216,6 +216,35 @@
             #expect(rhythm.first?.chord.notes.count == 2)
         }
 
+        /// Two drums on ONE line struck together — a side stick's cross beside the snare's round head — are one
+        /// chord. MuseScore mirrors the second head across the stem for a unison as for a second, and the two decode
+        /// to different drums, so joining them loses nothing to the chord's pitch dedup. Split, the mirrored head
+        /// was read as a note of its own after the first, and the rest of the voice slid back.
+        @Test func twoDrumsOnOneLineStayOneChord() {
+            let (left, leftPitch) = notehead(x: 100, y: 500, midi: 38)
+            let (right, rightPitch) = notehead(x: 106, y: 500, midi: 37)
+            let rhythm = PDFImporter.decodeRhythm(
+                measure: measure([left, right]),
+                decoded: [leftPitch, rightPitch],
+                paths: [stem(x: 106, yMin: 500, yMax: 530)],
+            )
+            #expect(rhythm.count == 1)
+            #expect(rhythm.first.map { Set($0.chord.notes.map(\.pitch)) } == [37, 38])
+        }
+
+        /// A mirrored head at the lead's position that decodes to the SAME pitch still does not join: the chord
+        /// would drop it as a duplicate.
+        @Test func aSamePitchUnisonMateIsNotFoldedIntoTheChord() {
+            let (left, leftPitch) = notehead(x: 100, y: 500, midi: 71)
+            let (right, rightPitch) = notehead(x: 106, y: 500, midi: 71)
+            let rhythm = PDFImporter.decodeRhythm(
+                measure: measure([left, right]),
+                decoded: [leftPitch, rightPitch],
+                paths: [stem(x: 106, yMin: 500, yMax: 530)],
+            )
+            #expect(rhythm.count == 2)
+        }
+
         /// Two noteheads at one x on TWO stems stay two chords — the drum
         /// downbeat (crash over kick) the same-stem condition exists for.
         /// Widening the x window must not touch this.
