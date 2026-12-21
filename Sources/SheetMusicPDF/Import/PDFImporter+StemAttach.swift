@@ -30,6 +30,28 @@ extension PDFImporter {
     /// ≤ `stemAttachWindow` + y-distance ≤ ~2 staff-heights).
     static let stemIllegalPenalty: CGFloat = 1000
 
+    /// Farthest, in staff spaces, a notehead's origin may sit from a vertical's span for that vertical to count as
+    /// within reach of it in `stemCost`. A note's own stem starts at its head — at the centre, or at a corner for an
+    /// X head — so it is within reach; a tuplet bracket's hook over the head is not. See `stemOutOfReachPenalty`.
+    static let stemHeadReachInSpaces: CGFloat = 1.0
+
+    /// Additive cost for a candidate beyond `stemHeadReachInSpaces` of the notehead: every stem within reach wins
+    /// over it, and it is still taken when nothing within reach is a candidate.
+    ///
+    /// On `Problem`'s drum staff the sloped bracket of a sixteenth triplet hangs its left hook right over the first
+    /// member, a hi-hat whose stem goes down from its corner. That stem stands right of the head's origin, so it
+    /// pays `sideMismatchPenalty`, and the hook, nearer in x and on the "correct" side for a stem-up reading, came out
+    /// cheaper — 6.69 against 6.75, the hook 1.37 sp above the head and the stem 0.52 sp below it: the hi-hat lost its
+    /// beams and read as a triplet quarter, pushing the rest of the measure back.
+    ///
+    /// A hard cutoff instead cost more than it fixed (both corpora, 2026-12-21): the fallback is load-bearing.
+    /// A whole-note chord in `mimicopy_等身大ガール` holds together only through the one vertical in its window (the
+    /// staff below's barline), its stemless heads each becoming a separate note without it; a pedal note in
+    /// `呪いの鏡` whose own stem stands just past `stemAttachWindowInSpaces` reads its sixteenth from the neighbour
+    /// stem it falls back to. Each is a reading that should be fixed in its own right, not by taking away the
+    /// fallback.
+    static let stemOutOfReachPenalty: CGFloat = 1000
+
     /// Half-width of the x-window in which a vertical may be a notehead's
     /// OWN stem, in STAFF SPACES.
     ///
@@ -89,8 +111,8 @@ extension PDFImporter {
             abs($0.element.rect.midX - x) <= stemAttachWindow(spatium: spatium, for: $0.element)
         }
         guard let best = candidates.min(by: { a, b in
-            stemCost(a.element, x: x, noteY: noteY)
-                < stemCost(b.element, x: x, noteY: noteY)
+            stemCost(a.element, x: x, noteY: noteY, spatium: spatium)
+                < stemCost(b.element, x: x, noteY: noteY, spatium: spatium)
         }) else { return nil }
         return (best.element, best.offset)
     }
@@ -105,8 +127,11 @@ extension PDFImporter {
     /// neighbour's (wrong-side) stem can be near-equal in raw x-distance; the
     /// side penalty tips the choice to the correct-side stem so a note isn't
     /// routed onto a neighbour's higher beam level (8 over-read as 16).
+    /// Two large penalties then rank whole classes of candidate below the
+    /// rest: one too far left of the head (`stemIllegalPenalty`) and one out
+    /// of the head's reach in y (`stemOutOfReachPenalty`).
     static func stemCost(
-        _ stem: PathSegment, x: CGFloat, noteY: CGFloat,
+        _ stem: PathSegment, x: CGFloat, noteY: CGFloat, spatium: CGFloat,
     ) -> CGFloat {
         let base = abs(stem.rect.midX - x) + stemYDistance(stem, noteY: noteY)
         let stemUp = stem.rect.midY > noteY
@@ -121,9 +146,11 @@ extension PDFImporter {
         // left of the notehead's origin; a candidate that does is a neighbour's
         // stem, penalized decisively so any legal stem wins.
         let illegalLeft = stem.rect.midX < x - stemLegalityLeftSlop
+        let outOfReach = stemYDistance(stem, noteY: noteY) > stemHeadReachInSpaces * spatium
         return base
             + (onWrongSide ? sideMismatchPenalty : 0)
             + (illegalLeft ? stemIllegalPenalty : 0)
+            + (outOfReach ? stemOutOfReachPenalty : 0)
     }
 
     /// Distance from `noteY` to a stem's vertical span (0 when inside).

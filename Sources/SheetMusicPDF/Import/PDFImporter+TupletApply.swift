@@ -42,6 +42,16 @@ extension PDFImporter {
     /// load-bearing (proven by deliberately mutating it to 2 and back).
     static let tupletWindowSlackSpatia: CGFloat = 1.25
 
+    /// The widened window's slack below a STEM-DOWN note's origin, in spatia.
+    ///
+    /// A stem-down note's stem sits at its origin only for a round head. An X head's stem meets it at a corner,
+    /// inside the glyph: on `Problem`'s drum staff a hi-hat's origin stood at 127.71 and its stem at 128.0, and the
+    /// sloped bracket's left hook, drawn at the stem, put the span's lower bound at 127.95. The hi-hat fell outside its
+    /// own triplet, the other two members failed the clean-sum gate on their own, and the triplet read straight,
+    /// pushing the rest of the measure back. That miss was 0.24 pt, 0.05 sp; `0.1` covers it twice over and still
+    /// keeps out a stem-down note a quarter space left of the span (`stemDownDistractorJustOutsideTheSpanGetsNoSlack`).
+    static let tupletStemDownSlackSpatia: CGFloat = 0.1
+
     /// Apply every mark, scaling its members' durations and flagging them
     /// `inTuplet`. Marks whose member run fails the clean-sum gate are
     /// dropped and their notes left at their straight values.
@@ -153,9 +163,9 @@ extension PDFImporter {
     ///     sides.
     ///   * A stem-UP (or direction-unknown) note's origin sits left of its
     ///     own stem, so it gets the slack on the LOWER bound only.
-    ///   * A stem-DOWN note's origin already sits at its own stem, so no
-    ///     slack is justified in either direction — it must satisfy the
-    ///     mark's exact span.
+    ///   * A stem-DOWN note's origin sits at or just left of its own stem
+    ///     (a round head's stem at its edge, an X head's at its corner), so
+    ///     it gets only `tupletStemDownSlackSpatia` below the lower bound.
     /// The upper bound is never widened for a note: the rightmost true
     /// member's stem sits at or inside the mark's right edge already, so
     /// widening there only risks admitting the NEXT (non-member) note.
@@ -164,6 +174,7 @@ extension PDFImporter {
         widen: Bool, spatium: CGFloat,
     ) -> [Int] {
         let slack = widen ? tupletWindowSlackSpatia * spatium : 0
+        let stemDownSlack = widen ? tupletStemDownSlackSpatia * spatium : 0
         return elements.indices
             .filter { idx in
                 guard !claimed.contains(idx) else { return false }
@@ -174,7 +185,7 @@ extension PDFImporter {
                     lower = mark.xRange.lowerBound - slack
                     upper = mark.xRange.upperBound + slack
                 } else if element.stemDirection == .down {
-                    lower = mark.xRange.lowerBound
+                    lower = mark.xRange.lowerBound - stemDownSlack
                     upper = mark.xRange.upperBound
                 } else {
                     lower = mark.xRange.lowerBound - slack
