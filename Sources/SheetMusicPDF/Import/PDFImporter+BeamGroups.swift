@@ -308,7 +308,7 @@ extension PDFImporter {
                 beamedEndY: beamedEnd(
                     loY: stem.rect.minY, hiY: stem.rect.maxY,
                     stemX: stem.rect.midX, noteheads: noteheadOrigins,
-                    spatium: spatium,
+                    window: stemAttachWindow(spatium: spatium, for: stem),
                 ),
             )
         }
@@ -320,11 +320,10 @@ extension PDFImporter {
     /// end). `nil` when no notehead abuts the stem.
     private static func beamedEnd(
         loY: CGFloat, hiY: CGFloat, stemX: CGFloat, noteheads: [CGPoint],
-        spatium: CGFloat,
+        window: CGFloat,
     ) -> CGFloat? {
         var bestY: CGFloat?
         var bestDist = CGFloat.greatestFiniteMagnitude
-        let window = stemAttachWindow(spatium: spatium)
         for nh in noteheads where abs(nh.x - stemX) <= window {
             let d = min(abs(nh.y - loY), abs(nh.y - hiY))
             if d < bestDist { bestDist = d; bestY = nh.y }

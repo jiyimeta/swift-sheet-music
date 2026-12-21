@@ -51,9 +51,19 @@ extension PDFImporter {
     /// the size the 7pt was tuned at), so the common case is unchanged.
     static let stemAttachWindowInSpaces: CGFloat = 1.4
 
-    /// The x-window (pt) for stem attachment at a given staff space.
-    static func stemAttachWindow(spatium: CGFloat) -> CGFloat {
-        stemAttachWindowInSpaces * spatium
+    /// The same window for a RASTER-detected vertical, in staff spaces.
+    ///
+    /// A half note's stem-up offset is 1.33 sp in the vector corpus (its head is wider than a black one), which
+    /// leaves the 1.4 sp window 0.07 sp — a third of a pixel at the eval's 215 dpi. The raster front-end places a
+    /// head's origin and a stem's x each to a few tenths of a point, and on `私らしく生きてみたい` the same half-note
+    /// chords measure 1.39–1.44 sp: the lead falls outside the window, its stem is dropped, and the chord splits
+    /// into one-note half notes in separate voices. 1.5 sp is the corpus's "nothing legitimate past" bound.
+    static let rasterStemAttachWindowInSpaces: CGFloat = 1.5
+
+    /// The x-window (pt) for attaching a notehead to `stem` at a given staff space, widened for a raster-detected
+    /// one.
+    static func stemAttachWindow(spatium: CGFloat, for stem: PathSegment) -> CGFloat {
+        (stem.detectedFromRaster ? rasterStemAttachWindowInSpaces : stemAttachWindowInSpaces) * spatium
     }
 
     /// The stem abutting a notehead at (`x`, `noteY`), with its index in
@@ -75,9 +85,8 @@ extension PDFImporter {
     static func nearestStem(
         toX x: CGFloat, noteY: CGFloat, stems: [PathSegment], spatium: CGFloat,
     ) -> (stem: PathSegment, index: Int)? {
-        let window = stemAttachWindow(spatium: spatium)
         let candidates = stems.enumerated().filter {
-            abs($0.element.rect.midX - x) <= window
+            abs($0.element.rect.midX - x) <= stemAttachWindow(spatium: spatium, for: $0.element)
         }
         guard let best = candidates.min(by: { a, b in
             stemCost(a.element, x: x, noteY: noteY)

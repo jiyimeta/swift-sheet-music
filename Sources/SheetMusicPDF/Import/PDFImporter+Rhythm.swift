@@ -350,7 +350,7 @@ extension PDFImporter {
         // A stem abuts a notehead's right edge (stem-up) or left edge
         // (stem-down), offset by roughly the notehead width — which is a
         // fraction of the STAFF SPACE, not a fixed number of points.
-        let window = stemAttachWindow(spatium: spatium)
+        let window = stemAttachWindow(spatium: spatium, for: path)
         // A RASTER-detected vertical must also abut the notehead in Y.
         //
         // The x-only test above is a VECTOR-path assumption: MuseScore
@@ -547,7 +547,9 @@ extension PDFImporter {
             // the stem midX) so a stem-down note's left-side stem doesn't
             // slide the window into the neighbour to its right.
             let dx = abs(g.geometry.origin.x - lead.geometry.origin.x)
-            guard dx <= mateWindow else { continue }
+            guard dx <= mateWindow
+                || isRasterMirrorMate(g, of: lead, dx: dx, stem: chosen, stems: stems, spatium: spatium)
+            else { continue }
             // A head OFF the lead's column is there because the engraver
             // mirrored it across the stem, which it only does to resolve a
             // vertical collision — so it must be at a different staff
@@ -574,6 +576,33 @@ extension PDFImporter {
         return Cluster(
             indices: indices.sorted(), stem: chosen.stem, stemIndex: chosen.index,
         )
+    }
+
+    /// How far off the lead's x a RASTER head may sit and still be the lead's mirrored chord-mate, in staff spaces,
+    /// when nothing but the lead's stem can claim it (see `isRasterMirrorMate`).
+    static let rasterChordMirrorWindowInSpaces: CGFloat = 1.5
+
+    /// Whether `g`, past `chordMateWindowInSpaces` but within `rasterChordMirrorWindowInSpaces` of the lead, is
+    /// still the lead's head mirrored across a RASTER-detected stem.
+    ///
+    /// The 1.35 sp window sits between a mirror's 1.2–1.26 sp and the densest next note's 1.5 sp, and the raster
+    /// front-end blurs both: on `私らしく生きてみたい` a half-note chord's lead is placed 0.3pt left of its column
+    /// and the mirrored second 0.3pt right of the stem, 1.38 sp apart. The mirror then leads a chord of its own on
+    /// the same stem, and the two chords share the column's heads. What a mirror has and a next note lacks is no
+    /// stem of its own: the only stem either head can reach is the one they share. A next note that close carries
+    /// its own stem, so it fails the test when it is the candidate, and — because it can reach the lead's stem as
+    /// well — when it leads a cluster of its own and the earlier note is the candidate.
+    private static func isRasterMirrorMate(
+        _ g: ClassifiedGlyph, of lead: ClassifiedGlyph, dx: CGFloat, stem chosen: (stem: PathSegment, index: Int),
+        stems: [PathSegment], spatium: CGFloat,
+    ) -> Bool {
+        guard chosen.stem.detectedFromRaster, dx <= rasterChordMirrorWindowInSpaces * spatium else { return false }
+        func reachable(_ x: CGFloat) -> [Int] {
+            stems.indices.filter {
+                abs(stems[$0].rect.midX - x) <= stemAttachWindow(spatium: spatium, for: stems[$0])
+            }
+        }
+        return reachable(g.geometry.origin.x) == [chosen.index] && reachable(lead.geometry.origin.x) == [chosen.index]
     }
 
     private static func isNoteheadSemantic(_ s: SMuFLSemantic) -> Bool {
