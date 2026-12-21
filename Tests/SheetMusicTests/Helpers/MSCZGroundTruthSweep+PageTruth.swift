@@ -64,8 +64,9 @@
                     let percussion = staff.group == "percussion"
                     let chromatic = percussion || keepsSound(staff, chromatic: instrument.transposeChromatic)
                         ? 0 : instrument.transposeChromatic
-                    let changed = remapPitches(in: &staff) { note in
-                        percussion ? pageDrum(note, drumset: instrument.drumset) : note.pitch - chromatic
+                    let changed = remapPitches(in: &staff) { note, duration in
+                        percussion
+                            ? pageDrum(note, duration: duration, drumset: instrument.drumset) : note.pitch - chromatic
                     }
                     if changed > 0 {
                         percussion
@@ -125,14 +126,34 @@
 
         /// The drum the importer reads where the score's drumset draws `note`: its line, and a cross or a round
         /// notehead. A drum the kit does not list keeps its key.
-        private static func pageDrum(_ note: Note, drumset: [Int: DrumsetEntry]) -> Int {
+        private static func pageDrum(_ note: Note, duration: NoteDuration, drumset: [Int: DrumsetEntry]) -> Int {
             guard let entry = drumset[note.pitch] else { return note.pitch }
             let head = note.headType ?? entry.head
-            return PDFImporter.percussionMidi(stepsAbove: 8 - entry.line, isX: head == "cross")
+            let isX = head == "cross" || head == "custom" && entry.noteheads.map {
+                crossGlyphs.contains(customGlyph($0, for: duration))
+            } == true
+            return PDFImporter.percussionMidi(stepsAbove: 8 - entry.line, isX: isX)
+        }
+
+        /// The plain X noteheads, which the importer reads as a cross head (`smuflSemantic`).
+        private static let crossGlyphs: Set = ["noteheadXBlack", "noteheadXHalf", "noteheadXWhole"]
+
+        /// The glyph MuseScore's custom head group draws for a note of `duration`: the kit's quarter glyph for every
+        /// black notehead (`Problem`'s claves draw `noteheadXBlack` for their eighths). A tuplet member, whose value
+        /// names no plain duration, is taken for a black one.
+        private static func customGlyph(_ heads: DrumsetNoteheads, for duration: NoteDuration) -> String {
+            switch duration.baseAndDots()?.base {
+            case .long, .breve: heads.breve
+            case .whole: heads.whole
+            case .half: heads.half
+            default: heads.quarter
+            }
         }
 
         /// Every note of `staff` given the pitch `pitch` returns. Returns how many notes changed.
-        private static func remapPitches(in staff: inout SheetMusicCore.Staff, _ pitch: (Note) -> Int) -> Int {
+        private static func remapPitches(
+            in staff: inout SheetMusicCore.Staff, _ pitch: (Note, NoteDuration) -> Int,
+        ) -> Int {
             var changed = 0
             for measure in staff.measures.indices {
                 for voice in staff.measures[measure].voices.indices {
@@ -140,7 +161,7 @@
                         guard case var .chord(chord) = element else { return element }
                         chord.notes.mapValues { note in
                             var note = note
-                            let page = pitch(note)
+                            let page = pitch(note, chord.duration)
                             if page != note.pitch { changed += 1 }
                             note.pitch = page
                             return note

@@ -75,6 +75,28 @@
             #expect(page.transposed == MSCZStaffNoteCount())
         }
 
+        /// MuseScore's custom head group draws the kit's own glyph: a cross where that glyph is an X, as `Problem`'s
+        /// claves draw `noteheadXBlack`, and a round head otherwise.
+        @Test func aCustomHeadedDrumIsExpectedWithTheHeadItsKitDraws() {
+            let kit: [Int: DrumsetEntry] = [
+                75: DrumsetEntry(
+                    name: "claves", head: "custom", line: 0, voiceIndex: 0, stem: 1,
+                    noteheads: DrumsetNoteheads(quarter: "noteheadXBlack"),
+                ),
+                69: DrumsetEntry(
+                    name: "cabasa", head: "custom", line: 0, voiceIndex: 0, stem: 1,
+                    noteheads: DrumsetNoteheads(quarter: "noteheadDiamondBlack"),
+                ),
+            ]
+            let notes = [Self.note(75, head: "custom"), Self.note(69, head: "custom")]
+            let drums = Part(
+                id: "drums", instrument: Instrument(id: "drumset", useDrumset: true, drumset: kit),
+                staves: [Self.staff(notes, group: "percussion")],
+            )
+            let page = MSCZGroundTruthSweep.pageTruth(Score(division: 480, parts: [drums]))
+            #expect(Self.pitches(page.score) == [[51, 50]])
+        }
+
         @Test func aScoreWithNeitherIsItsOwnPageTruth() {
             let part = Part(id: "piano", instrument: Instrument(id: "piano"), staves: [Self.staff([Self.note(60)])])
             let page = MSCZGroundTruthSweep.pageTruth(Score(division: 480, parts: [part]))
