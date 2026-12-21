@@ -226,7 +226,7 @@ extension PDFImporter {
                     texts: texts,
                     paths: pagePaths,
                     tieMarks: tieMarks,
-                    graceSizeThreshold: graceSizeThreshold,
+                    graceSizeThreshold: staffGraceSizeThreshold(graceSizeThreshold, for: importStaff),
                     clefOverride: clefOverrides[slot],
                     clefConsensus: clefConsensus[slot]?[sysIndex],
                     rasterRead: rasterRead,

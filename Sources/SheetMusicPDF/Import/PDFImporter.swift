@@ -165,8 +165,11 @@ public enum PDFImporter {
         guard sizes.count >= 8 else { return 0 }
         let median = sizes[sizes.count / 2]
         guard median > 0 else { return 0 }
-        return median * 0.85
+        return median * graceSizeRatio
     }
+
+    /// The share of a full notehead's rendered size below which a notehead is a grace note.
+    static let graceSizeRatio: CGFloat = 0.85
 
     /// Emit one `.info` diagnostic per `.unknown` SMuFL codepoint.
     static func emitUnknownGlyphDiagnostics(
