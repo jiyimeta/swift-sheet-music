@@ -81,7 +81,7 @@ extension PDFImporter {
         for (i, g) in glyphs.enumerated() where !consumed.contains(i) {
             switch g.semantic {
             case let .rest(dur):
-                elements.append(makeRest(glyph: g, duration: dur, spatium: spatium))
+                elements.append(makeRest(glyph: g, duration: dur, glyphs: glyphs, spatium: spatium))
                 consumed.insert(i)
             case .noteheadBlack, .noteheadHalf,
                  .noteheadWhole, .noteheadDoubleWhole,
@@ -115,11 +115,12 @@ extension PDFImporter {
 // MARK: - Cluster assembly
 
 extension PDFImporter {
+    /// A rest element, dotted by the augmentation dots drawn after it (`restDuration`).
     private static func makeRest(
-        glyph: ClassifiedGlyph, duration: NoteDuration, spatium: CGFloat,
+        glyph: ClassifiedGlyph, duration: NoteDuration, glyphs: [ClassifiedGlyph], spatium: CGFloat,
     ) -> RhythmElement {
         RhythmElement(
-            chord: Chord(duration: duration, notes: []),
+            chord: Chord(duration: restDuration(duration, rest: glyph, glyphs: glyphs, spatium: spatium), notes: []),
             x: glyph.geometry.origin.x,
             y: glyph.geometry.origin.y,
             stemDirection: nil,
@@ -882,9 +883,7 @@ extension PDFImporter {
         lead: ClassifiedGlyph,
     ) -> NoteDuration {
         var dotCount = 0
-        let leadX = lead.geometry.origin.x
-        let leadY = lead.geometry.origin.y
-        // Staff-size-relative floor on dx, expressed in the lead notehead's
+        // The window is `dotWindowCovers`'s. Staff-size-relative floor on dx, expressed in the lead notehead's
         // own advance width — the one length in scope that tracks the staff
         // size (a medley's reduced staves engrave the same proportions at
         // ~60% of the pt distances). Measured over the curated corpus, a
@@ -902,19 +901,14 @@ extension PDFImporter {
         // sit between 3pt and 4pt off on small staves. The dx floor alone
         // rejects every staccato this note owns, so the dy bound buys
         // nothing here.
-        let advance = lead.geometry.advance
-        let minDX = advance > 0 ? advance * 0.5 : 0
-        let maxDX = advance > 0 ? advance * dotOwnerMaxAdvances : 12
         for g in glyphs {
             guard case .augmentationDot = g.semantic else { continue }
-            let dx = g.geometry.origin.x - leadX
-            let dy = abs(g.geometry.origin.y - leadY)
             // The ceiling is in the SAME units as the floor — see
             // `dotOwnerMaxAdvances`. It used to be a fixed 12pt, which is
             // 1.2 advances at the corpus's most common staff space but only
             // 1.0 at its largest (clipping real dots) and 2.5 at its
             // smallest (admitting a neighbour's).
-            guard dx > minDX, dx < maxDX, dy < 4 else { continue }
+            guard dotWindowCovers(g, head: lead) else { continue }
             // A LATER note's staccato can still fall in this note's window
             // (12 of the corpus's 131, all in 君とParadiso). It belongs to
             // whichever notehead it is centred over, so hand it back.
