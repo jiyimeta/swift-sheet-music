@@ -337,7 +337,7 @@ extension PDFImporter {
               measure.xRange.contains(path.rect.midX)
         else { return false }
         let x = path.rect.midX
-        let edgeSlop: CGFloat = 4
+        let edgeSlop = barlineEdgeSlopInSpaces * spatium
         let nearEdge = abs(x - measure.xRange.lowerBound) < edgeSlop
             || abs(x - measure.xRange.upperBound) < edgeSlop
         // A cell-edge vertical that spans the FULL staff line span is a
@@ -435,6 +435,17 @@ extension PDFImporter {
             return toEnd <= stemHeadEndToleranceInSpaces * spatium
         }
     }
+
+    /// How close to a measure's edge, in staff spaces, a full-staff-height vertical must sit for `isStem` to take it
+    /// for that edge's barline.
+    ///
+    /// This was a fixed 4 pt — 0.8 sp at the 5 pt staff space it was set at, which this keeps. On a small staff the
+    /// points made it wider than the staff: at 3.3 pt it was 1.21 sp, and the last note before a barline has its
+    /// up-stem about a notehead's width inside it. On `Treasure_既存譜2`'s 3.3 pt staves that stem sat 3.7 pt
+    /// (1.12 sp) inside a barline the raster had found as its own vertical; running from the bottom line to the top
+    /// one it looked full-height, so it was refused as the barline and its beamed eighth read as a quarter
+    /// (2026-12-21).
+    static let barlineEdgeSlopInSpaces: CGFloat = 0.8
 
     /// How close a notehead must sit to one END of a RASTER-detected
     /// vertical for that vertical to be that note's stem, in staff
