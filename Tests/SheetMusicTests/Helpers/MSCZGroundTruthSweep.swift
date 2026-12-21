@@ -670,16 +670,39 @@
         /// The truth as the PDF prints it. A part or staff MuseScore does not show (Instruments ▸ Visible off) is not
         /// in the PDF the reading comes from, so no reading can score its notes: counting them capped those songs'
         /// recall by the same amount whatever the importer did (`おっくせんまん` lost 768 of 2828 notes to one such part).
+        /// The same holds for a single note made invisible (`<visible>0</visible>`): `脱法ロック` hides 1901 notes
+        /// on two of its staves.
         static func visibleTruth(_ score: Score) -> Score {
             var score = score
             score.parts.removeAll { !$0.isVisibleInScore }
             score.parts.mapValues { part in
                 var part = part
                 part.staves.removeAll { !$0.isVisibleInScore }
+                part.staves.mapValues { staff in
+                    var staff = staff
+                    staff.measures = staff.measures.map(withoutInvisibleNotes)
+                    return staff
+                }
                 return part
             }
             score.parts.removeAll { $0.staves.isEmpty }
             return score
+        }
+
+        /// The measure without the notes MuseScore does not draw. A chord left with none is the rest the PDF shows in
+        /// its place (a rest is a chord without notes), so the voice keeps its timing.
+        private static func withoutInvisibleNotes(_ measure: Measure) -> Measure {
+            var measure = measure
+            for voice in measure.voices.indices {
+                measure.voices[voice].elements.mapValues { element in
+                    guard case var .chord(chord) = element, !chord.notes.isEmpty else { return element }
+                    let shown = chord.visible ? chord.notes.filter(\.visible) : []
+                    guard shown.count < chord.notes.count else { return element }
+                    chord.notes = ChordNotes(shown)
+                    return .chord(chord)
+                }
+            }
+            return measure
         }
     }
 
