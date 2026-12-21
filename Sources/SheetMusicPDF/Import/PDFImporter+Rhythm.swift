@@ -175,7 +175,8 @@ extension PDFImporter {
             flagShortened = false
         } else {
             withBeamsOrFlags = applyFlags(
-                base: base, glyphs: glyphs, stem: cluster.stem, lead: lead,
+                base: base, glyphs: glyphs, stem: cluster.stem,
+                noteheadYs: cluster.indices.map { glyphs[$0].geometry.origin.y },
                 flagBand: flagBand, spatium: spatium,
             )
             // A flag actually fired only when the result is shorter than the
@@ -710,21 +711,27 @@ extension PDFImporter {
         base: NoteDuration,
         glyphs: [ClassifiedGlyph],
         stem: PathSegment?,
-        lead: ClassifiedGlyph,
+        noteheadYs: [CGFloat],
         flagBand: ClosedRange<CGFloat>?,
         spatium: CGFloat,
     ) -> NoteDuration {
-        guard let stem else { return base }
+        guard let stem, let top = noteheadYs.max(), let bottom = noteheadYs.min() else { return base }
         let stemX = stem.rect.midX
-        let noteY = lead.geometry.origin.y
         // The stem's bare (flag-attaching) end is the one FARTHER from the
-        // notehead: a stem whose bare end sits above the notehead points up
-        // (takes an up-flag), one whose bare end sits below points down. A
-        // flag must agree with this orientation; a neighbour's flag that lands
-        // in the correct dy window but belongs to an oppositely-stemmed note
-        // is rejected (the 君と kick 8→16 flag theft).
-        let stemPointsUp =
-            abs(stem.rect.maxY - noteY) >= abs(stem.rect.minY - noteY)
+        // chord: a stem that overshoots the top head further than the bottom
+        // one points up (takes an up-flag), otherwise down. A flag must agree
+        // with this orientation; a neighbour's flag that lands in the correct
+        // dy window but belongs to an oppositely-stemmed note is rejected (the
+        // 君と kick 8→16 flag theft).
+        //
+        // Read from the WHOLE chord, as `stemDirection` does, never from the
+        // lead head alone: a chord's stem rises past its top head by less than
+        // the chord is tall, so judged from the top head of an octave the stem
+        // reached farther down than up and the up-flag was refused. The raster
+        // found its flag on 40 such octaves in one song and lost every eighth
+        // (2026-12-21). For a single head this is the old rule exactly; the
+        // tie still goes up.
+        let stemPointsUp = stem.rect.maxY - top >= bottom - stem.rect.minY
         // A flag attaches AT the stem's bare end, so that end — not the lead
         // notehead — is what a flag is matched against.
         let bareEnd = stemPointsUp ? stem.rect.maxY : stem.rect.minY

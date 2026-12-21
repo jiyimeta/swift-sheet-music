@@ -138,6 +138,73 @@
             )
         }
 
+        /// One bar with a flagged up-stem octave whose stem rises only
+        /// `stemAboveTopInSpaces` past the TOP head — less than the octave
+        /// below it, as engravers draw a chord's stem. `upperHeadFirst` sets
+        /// the top head 0.2 pt left of the bottom one — the pixel of jitter a
+        /// raster detection carries — which sorts it first and makes it the
+        /// cluster's lead.
+        private static func octaveChordFixture(
+            upperHeadFirst: Bool, stemAboveTopInSpaces: CGFloat = 3.0,
+        ) -> Data {
+            let lineGap: CGFloat = 5
+            let staffTop: CGFloat = 700
+            let lines = (0 ..< 5).map {
+                PDFFixtureBuilder.PathPlacement(
+                    origin: CGPoint(x: 60, y: staffTop - CGFloat($0) * lineGap),
+                    kind: .horizontal(width: 260),
+                )
+            }
+            let clef = PDFFixtureBuilder.GlyphPlacement(
+                unicodeScalar: "\u{E050}", fontName: bravuraFontName,
+                fontSize: 4 * lineGap,
+                origin: CGPoint(x: 66, y: staffTop - 3 * lineGap),
+            )
+            let topY = staffTop
+            let bottomY = staffTop - 3.5 * lineGap
+            let leadY = upperHeadFirst ? topY : bottomY
+            let heads = [topY, bottomY].map {
+                PDFFixtureBuilder.GlyphPlacement(
+                    unicodeScalar: "\u{E0A4}", fontName: bravuraFontName,
+                    fontSize: 4 * lineGap, origin: CGPoint(x: noteX - ($0 == leadY ? 0.2 : 0), y: $0),
+                )
+            }
+            let stemX = noteX + 1.245 * lineGap
+            let stemTop = topY + stemAboveTopInSpaces * lineGap
+            let stem = PDFFixtureBuilder.PathPlacement(
+                origin: CGPoint(x: stemX, y: bottomY),
+                kind: .vertical(height: stemTop - bottomY), lineWidth: 0.8,
+            )
+            let flag = PDFFixtureBuilder.GlyphPlacement(
+                unicodeScalar: "\u{E240}", // flag8thUp
+                fontName: bravuraFontName, fontSize: 4 * lineGap,
+                origin: CGPoint(x: stemX, y: stemTop),
+            )
+            return PDFFixtureBuilder.build(
+                glyphs: [clef] + heads + [flag], paths: lines + [stem],
+                dropToUnicodeCMaps: true,
+            )
+        }
+
+        /// Which way the stem points is read from the WHOLE chord, not from
+        /// the head that happens to lead it. A stem rises past the top head
+        /// by less than an octave, so judged from the top head alone the
+        /// stem reaches farther DOWN (to the bottom head) than up, the up
+        /// flag looks like it hangs off a down-stem, and the eighth reads as
+        /// a quarter. On the clean raster of the real corpus the classifier
+        /// had found the flag on 40 such octaves in `私らしく生きてみたい`
+        /// alone, every one lost this way (2026-12-21).
+        @Test(.enabled(if: bravuraAvailable), arguments: [true, false])
+        func aFlaggedOctaveIsAnEighthWhicheverHeadLeads(upperHeadFirst: Bool) throws {
+            let score = try PDFImporter.parse(
+                pdfData: Self.octaveChordFixture(upperHeadFirst: upperHeadFirst),
+            )
+            #expect(
+                Self.durations(score) == [.eighth],
+                "upperHeadFirst \(upperHeadFirst): \(Self.durations(score))",
+            )
+        }
+
         /// One bar with a single flagged note whose FLAG GLYPH is anchored
         /// `flagOffsetInSpaces` back along the stem from its bare end, which
         /// is what a multi-hook flag really does — the glyph has to reach
