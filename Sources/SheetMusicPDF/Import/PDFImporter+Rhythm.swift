@@ -552,13 +552,12 @@ extension PDFImporter {
         spatium: CGFloat,
     ) -> Cluster {
         let lead = glyphs[i]
-        guard let chosen = nearestStem(
+        // A lead with no vertical in its stem window — a whole note, or a head whose stem went unread — still has
+        // chord mates: the other stemless heads of its column (see the same-stem test below).
+        let chosen = nearestStem(
             toX: lead.geometry.origin.x, noteY: lead.geometry.origin.y,
             stems: stems, spatium: spatium,
         )
-        else {
-            return Cluster(indices: [i], stem: nil, stemIndex: nil)
-        }
         var indices = [i]
         let mateWindow = chordMateWindowInSpaces * spatium
         for (j, g) in glyphs.enumerated() where j != i {
@@ -570,7 +569,8 @@ extension PDFImporter {
             // slide the window into the neighbour to its right.
             let dx = abs(g.geometry.origin.x - lead.geometry.origin.x)
             guard dx <= mateWindow
-                || isRasterMirrorMate(g, of: lead, dx: dx, stem: chosen, stems: stems, spatium: spatium)
+                || chosen.map({ isRasterMirrorMate(g, of: lead, dx: dx, stem: $0, stems: stems, spatium: spatium) })
+                ?? false
             else { continue }
             // A head OFF the lead's column is there because the engraver
             // mirrored it across the stem, which it only does to resolve a
@@ -589,16 +589,18 @@ extension PDFImporter {
             // 君と drum loss). Admit a same-x notehead only when it attaches to
             // the SAME stem as the lead; the other splits off in assignVoices.
             // Single-voice chords share one stem (mates still cluster); a
-            // notehead with no detected stem still joins.
+            // notehead with no detected stem still joins. A stemless lead takes
+            // only stemless mates: a head on a stem of its own at that x is
+            // another voice's.
             let gStem = nearestStem(
                 toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
                 stems: stems, spatium: spatium,
             )
-            if let gStem, gStem.index != chosen.index { continue }
+            if let gStem, gStem.index != chosen?.index { continue }
             indices.append(j)
         }
         return Cluster(
-            indices: indices.sorted(), stem: chosen.stem, stemIndex: chosen.index,
+            indices: indices.sorted(), stem: chosen?.stem, stemIndex: chosen?.index,
         )
     }
 
