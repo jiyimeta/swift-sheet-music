@@ -51,7 +51,13 @@ extension PDFImporter {
             return decodePercussion(measure: measure, anchor: anchor)
         }
         let sorted = measure.glyphs.sorted { $0.geometry.origin.x < $1.geometry.origin.x }
-        let placed = pairAccidentalsPositional(sorted: sorted, anchor: anchor)
+        // A clef drawn between the measure's notes changes the staff from there on (`midMeasureClefs`): a notehead
+        // or an accidental right of it reads under it, one left of it under the clef the measure opened with.
+        let changes = midMeasureClefs(from: sorted).compactMap { change in
+            staffAnchor(clef: change.clef, yLines: measure.staffYLines).map { (x: change.x, anchor: $0) }
+        }
+        let anchorAt: (CGFloat) -> StaffAnchor = { x in changes.last { $0.x < x }?.anchor ?? anchor }
+        let placed = pairAccidentalsPositional(sorted: sorted, anchor: anchor, anchorAt: anchorAt)
         // Running measure-local accidental state: an accidental applies to
         // its own note and all SUBSEQUENT same-pitch notes in the measure,
         // never to PRECEDING ones. (A position-agnostic dict flatted the
@@ -61,7 +67,7 @@ extension PDFImporter {
         var nextAcc = 0
         var out: [DecodedPitch] = []
         for g in sorted where isNotehead(g.semantic) {
-            let key = pitchKey(noteheadY: g.geometry.origin.y, anchor: anchor)
+            let key = pitchKey(noteheadY: g.geometry.origin.y, anchor: anchorAt(g.geometry.origin.x))
             // Promote every accidental whose x is at or before this
             // notehead into the running state before resolving it. An
             // accidental at THIS note's pitch promoted in this batch (i.e.
@@ -101,6 +107,26 @@ extension PDFImporter {
             ))
         }
         return out
+    }
+
+    /// The clefs a measure changes to after its first note, left to right with their x: every pitched clef right of
+    /// the measure's first notehead. One right of the last note as well changes no note of this measure, and the
+    /// score-state pass reads it as the trailing clef first.
+    ///
+    /// Neither score-state reader sees one. `readClef` stops at the first notehead and `readTrailingClef` starts after
+    /// the last note or rest, so a change drawn before the last notes of a bar was dropped, and the staff kept the
+    /// clef it opened the system with until the next system re-showed one. A part that moves between treble and bass
+    /// clef to stay on the staff does that mid-bar all the time: `愛なんだ` changes 23 times in its first staff, and 40
+    /// of its 66 bars read in the wrong clef. A percussion clef is left out: no staff turns into a drum staff mid-bar,
+    /// and the detector proposes one on repeat barlines (`droppingMidSystemPercussionClefs`).
+    static func midMeasureClefs(from sorted: [ClassifiedGlyph]) -> [(x: CGFloat, clef: Clef)] {
+        guard let firstNoteX = sorted.first(where: { isNotehead($0.semantic) })?.geometry.origin.x else { return [] }
+        return sorted.compactMap { glyph in
+            let x = glyph.geometry.origin.x
+            guard x > firstNoteX, let clef = clef(for: glyph.semantic), clef.concertClefType != "PERCUSSION"
+            else { return nil }
+            return (x, clef)
+        }
     }
 }
 
@@ -255,8 +281,11 @@ extension PDFImporter {
     /// - **nearest y**: pick the y-closest qualifying notehead, not just
     ///   the first one within tolerance, so an accidental does not bleed
     ///   onto a neighbor one diatonic step away.
+    ///
+    /// `anchorAt` gives the anchor in force at a notehead's x, for a measure that changes clef between its notes;
+    /// without it every notehead reads under `anchor`.
     static func pairAccidentalsPositional(
-        sorted: [ClassifiedGlyph], anchor: StaffAnchor,
+        sorted: [ClassifiedGlyph], anchor: StaffAnchor, anchorAt: ((CGFloat) -> StaffAnchor)? = nil,
     ) -> [PlacedAccidental] {
         // Pair within ~3.5 half-steps of x (a local accidental hugs its
         // note; key-sig accidentals are filtered upstream by readKey but
@@ -283,7 +312,7 @@ extension PDFImporter {
             }
             if let best {
                 let nh = sorted[best.j]
-                let key = pitchKey(noteheadY: nh.geometry.origin.y, anchor: anchor)
+                let key = pitchKey(noteheadY: nh.geometry.origin.y, anchor: anchorAt?(nh.geometry.origin.x) ?? anchor)
                 placed.append(PlacedAccidental(x: g.geometry.origin.x, key: key, alt: alt))
             }
         }

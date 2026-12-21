@@ -70,17 +70,15 @@ extension PDFImporter {
                     ))
                 }
             }
-            // A clef change engraved at the END of this measure (a trailing
-            // courtesy clef, after all notes/rests) takes effect at the NEXT
-            // measure — MuseScore's before-the-barline semantics. Emit it at
-            // i+1 so a mid-system clef change is caught immediately rather
-            // than a whole system late. Idempotent with the next system's
-            // leading re-read. Also advance `runningClef` so measure i+1's
-            // key ladder (A1) anchors to the clef now in force; a no-op for
-            // same-family changes (カゲロウ G↔G8vb share a ladder shift) but
-            // correct should a bass↔treble change ever coincide with a key.
+            // A clef change engraved at the END of this measure (a trailing courtesy clef, after all notes/rests) takes
+            // effect at the NEXT measure — MuseScore's before-the-barline semantics. Emit it at i+1 so a mid-system
+            // clef change is caught immediately rather than a whole system late. Idempotent with the next system's
+            // leading re-read. A clef changed between this measure's notes (`midMeasureClefs`) holds into the next
+            // measure too, which does not draw it again; a trailing clef, drawn after it, wins. Also advance
+            // `runningClef` so measure i+1's key ladder (A1) anchors to the clef now in force; a no-op for same-family
+            // changes (カゲロウ G↔G8vb share a ladder shift) but correct should a bass↔treble change coincide with a key.
             if i + 1 < staff.measures.count,
-               let trailing = readTrailingClef(from: sorted)
+               let trailing = readTrailingClef(from: sorted) ?? midMeasureClefs(from: sorted).last?.clef
             {
                 events.append(.clefChange(trailing, atMeasureIndex: i + 1))
                 runningClef = trailing
@@ -377,7 +375,7 @@ extension PDFImporter {
     /// Map a clef glyph's semantic to its `Clef`. Returns nil for any
     /// non-clef semantic. Shared by the leading (`readClef`) and trailing
     /// (`readTrailingClef`) readers.
-    private static func clef(for semantic: SMuFLSemantic) -> Clef? {
+    static func clef(for semantic: SMuFLSemantic) -> Clef? {
         switch semantic {
         case .clefG: Clef(concertClefType: "G")
         case .clefG8vb: Clef(concertClefType: "G8vb")
