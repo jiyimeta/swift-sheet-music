@@ -123,7 +123,9 @@ extension PDFImporter {
     /// Alongside each F8va slot's own candidate pitches, the whole-part
     /// register profile of the nearest PITCHED slot above is aggregated and
     /// fed to `disambiguateF8vaClef` as the ensemble-voicing reference (see
-    /// its doc comment for the invariant).
+    /// its doc comment for the invariant). A score that writes another staff
+    /// with the octave-down treble clef downgrades every F8va slot before any
+    /// of that (`showsOctaveDownTreble`).
     static func resolveF8vaSlots(
         systems: [ImportSystem], shape: PartShape, mappings: [[Int]],
     ) -> [Int: Clef] {
@@ -140,8 +142,12 @@ extension PDFImporter {
             }
         }
         guard !pitchesBySlot.isEmpty else { return [:] }
+        let f8vaSlots = Set(pitchesBySlot.keys)
+        if showsOctaveDownTreble(systems: systems, shape: shape, mappings: mappings, f8vaSlots: f8vaSlots) {
+            return pitchesBySlot.mapValues { _ in Clef(concertClefType: "F") }
+        }
         let reference = collectRegisterProfiles(
-            systems: systems, shape: shape, mappings: mappings, f8vaSlots: Set(pitchesBySlot.keys),
+            systems: systems, shape: shape, mappings: mappings, f8vaSlots: f8vaSlots,
         )
         var overrides: [Int: Clef] = [:]
         for (slot, pitches) in pitchesBySlot {
@@ -158,6 +164,43 @@ extension PDFImporter {
             }
         }
         return overrides
+    }
+
+    /// True when a staff slot other than the F8va ones opens with the octave-down treble clef (`G8vb`) in at least half
+    /// of the systems that read a clef for it.
+    ///
+    /// That clef is how MuseScore writes a guitar, and it comes with the band setup whose electric bass transposes an
+    /// octave down: an arranger who sets that bass's transposing clef to "bass clef 8va alta" gets the decorated glyph
+    /// on a staff that sounds at the plain bass clef's reading. A score written at sounding pitch, guitars in plain G,
+    /// is where an octave-up bass clef that means what it says turns up. Measured over every MSCZ in the corpus whose
+    /// page shows the decorated bass clef: all 50 octave-transposing basses sit beside at least one `G8vb` staff, all 4
+    /// genuine octave-up parts beside none — and the register tests in `disambiguateF8vaClef` keep 6 of those 50 at
+    /// F8va, a whole staff an octave high.
+    ///
+    /// It says where the score came from, not how the bass sounds, and it is used in one direction only: a score
+    /// without such a staff is not evidence of an octave-up bass and goes through the register tests as before. The
+    /// known hole is the choral tenor clef, which is the same `G8vb`: a vocal score with a tenor staff and a genuine
+    /// octave-up bass clef would be read an octave low (none in the corpus).
+    ///
+    /// Half the slot's readings, so that a clef the detector misreads as `G8vb` in one system of a plain-G staff does
+    /// not count.
+    static func showsOctaveDownTreble(
+        systems: [ImportSystem], shape: PartShape, mappings: [[Int]], f8vaSlots: Set<Int>,
+    ) -> Bool {
+        var readings: [Int: (read: Int, octaveDown: Int)] = [:]
+        for (system, refForSystemPart) in zip(systems, mappings) {
+            for (partIdx, importPart) in system.parts.enumerated() {
+                guard let slots = shape.slotsByPartIndex[refForSystemPart[partIdx]] else { continue }
+                for (slot, importStaff) in zip(slots, importPart.staves) where !f8vaSlots.contains(slot) {
+                    guard let clef = staffInitialClef(importStaff) else { continue }
+                    readings[slot, default: (0, 0)].read += 1
+                    if clef.concertClefType == "G8vb" {
+                        readings[slot, default: (0, 0)].octaveDown += 1
+                    }
+                }
+            }
+        }
+        return readings.values.contains { $0.octaveDown > 0 && $0.octaveDown * 2 >= $0.read }
     }
 
     /// Whole-part own-clef register profiles for every staff slot that can
