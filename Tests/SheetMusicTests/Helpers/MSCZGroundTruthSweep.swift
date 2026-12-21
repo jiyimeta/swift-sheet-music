@@ -165,7 +165,7 @@
 
         private static func loadTruth(_ item: Case, totals: inout Totals) -> Score? {
             do {
-                return try ScoreLoader.loadScore(contentsOf: item.mscz)
+                return try visibleTruth(ScoreLoader.loadScore(contentsOf: item.mscz))
             } catch {
                 totals.truthFailed += 1
                 print("[mscz-truth-fail] file=\(item.name) error=\(error)")
@@ -663,6 +663,23 @@
             if let f1 = counts.strictF1 {
                 totals.fullNoteF1s.append(f1)
             }
+        }
+    }
+
+    extension MSCZGroundTruthSweep {
+        /// The truth as the PDF prints it. A part or staff MuseScore does not show (Instruments ▸ Visible off) is not
+        /// in the PDF the reading comes from, so no reading can score its notes: counting them capped those songs'
+        /// recall by the same amount whatever the importer did (`おっくせんまん` lost 768 of 2828 notes to one such part).
+        static func visibleTruth(_ score: Score) -> Score {
+            var score = score
+            score.parts.removeAll { !$0.isVisibleInScore }
+            score.parts.mapValues { part in
+                var part = part
+                part.staves.removeAll { !$0.isVisibleInScore }
+                return part
+            }
+            score.parts.removeAll { $0.staves.isEmpty }
+            return score
         }
     }
 
