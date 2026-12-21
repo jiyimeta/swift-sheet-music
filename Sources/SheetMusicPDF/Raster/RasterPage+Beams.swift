@@ -118,6 +118,7 @@ extension RasterPage {
     /// stacked beam rather than only by the 2–7% that happen to fuse.
     static func beamSegments(
         _ mask: InkMask, spacingPx: Double, transform: PageTransform, pageIndex: Int,
+        staffLines: [StaffLineBand] = [],
     ) -> [PathSegment] {
         let slabs = linkSlabs(mask, spacingPx: spacingPx)
         let minExtentPx = beamMinExtentInSpaces * spacingPx
@@ -136,7 +137,7 @@ extension RasterPage {
                 }
                 out += quads(
                     for: interval, mask: mask, spacingPx: spacingPx,
-                    transform: transform, pageIndex: pageIndex,
+                    transform: transform, pageIndex: pageIndex, staffLines: staffLines,
                 )
             }
         }

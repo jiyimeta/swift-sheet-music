@@ -32,10 +32,10 @@ extension RasterPage {
     /// for what "straight" means once speckle is allowed for.
     static func quads(
         for interval: [BeamColumn], mask: InkMask, spacingPx: Double,
-        transform: PageTransform, pageIndex: Int,
+        transform: PageTransform, pageIndex: Int, staffLines: [StaffLineBand] = [],
     ) -> [PathSegment] {
         guard let levels = interval.first?.levels else { return [] }
-        guard let band = bandFit(for: interval, spacingPx: spacingPx) else {
+        guard let band = bandFit(for: interval, spacingPx: spacingPx, staffLines: staffLines) else {
             RasterBeamProbe.noteInterval(
                 interval, spacingPx: spacingPx, drop: .residual,
                 transform: transform, pageIndex: pageIndex,
@@ -135,8 +135,10 @@ extension RasterPage {
     /// was expected to be — a band-spanning column the median smoothing
     /// relabelled — accounts for 30 of them, and excluding columns by
     /// label rather than by residual recovers 4.)
+    ///
+    /// A THIRD pass, `staffLineFreeFit`, sees only what both of these rejected: a beam crossing a staff line.
     static func bandFit(
-        for interval: [BeamColumn], spacingPx: Double,
+        for interval: [BeamColumn], spacingPx: Double, staffLines: [StaffLineBand] = [],
     ) -> (top: EdgeFit, bottom: EdgeFit, firstX: Int, lastX: Int)? {
         guard let first = interval.first, let last = interval.last else { return nil }
         let tops = interval.map { (Double($0.x), Double($0.y0)) }
@@ -152,7 +154,12 @@ extension RasterPage {
             abs(tops[$0].1 - topFit.y(at: tops[$0].0)) <= gate
                 && abs(bottoms[$0].1 - botFit.y(at: bottoms[$0].0)) <= gate
         }
-        return refit(kept: kept, of: interval, tops: tops, bottoms: bottoms, spacingPx: spacingPx)
+        if let trimmed = refit(kept: kept, of: interval, tops: tops, bottoms: bottoms, spacingPx: spacingPx) {
+            return trimmed
+        }
+        return staffLineFreeFit(
+            for: interval, tops: tops, bottoms: bottoms, staffLines: staffLines, spacingPx: spacingPx,
+        )
     }
 
     /// The refit over `kept`, subject to keeping enough of the interval

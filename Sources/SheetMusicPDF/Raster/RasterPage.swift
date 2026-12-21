@@ -74,14 +74,15 @@ extension RasterPage {
                 deskewed: keepDeskewed ? straight : nil,
             )
         }
-        var paths = staffLineSegments(
+        let lines = staffLines(
             staffLineMask, spacingPx: spacingPx, transform: transform, pageIndex: pageIndex,
         )
+        var paths = lines.segments
         // Beams FIRST: a beamed note's stem is shortened to meet its
         // beam, so the vertical pass needs the beams to tell such a stem
         // from a clef stroke of the same length.
         let beams = beamSegments(
-            mask, spacingPx: spacingPx, transform: transform, pageIndex: pageIndex,
+            mask, spacingPx: spacingPx, transform: transform, pageIndex: pageIndex, staffLines: lines.bands,
         )
         paths += verticalSegments(
             mask, spacingPx: spacingPx, transform: transform, pageIndex: pageIndex,

@@ -286,7 +286,7 @@ extension RasterPage {
     /// The blobs that are staff-line candidates: gap-tolerant runs merged into blobs, a blob holding two lines split
     /// (`lineBlobs(splitting:spacingPx:)`), then gated on width against the page — unless the blob starts at the
     /// page's system edge (`staffLineSystemEdgeToleranceInSpaces`).
-    private static func lineBlobs(
+    static func lineBlobs(
         _ mask: InkMask, spacingPx: Double, transform: PageTransform,
     ) -> [LineBlob] {
         let gapTolerance = max(1, Int((staffLineGapToleranceInSpaces * spacingPx).rounded()))

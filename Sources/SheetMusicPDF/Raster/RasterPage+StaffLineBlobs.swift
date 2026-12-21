@@ -221,6 +221,16 @@ extension RasterPage {
         return (x0, x1)
     }
 
+    /// The raster rows and columns of a blob's LINE — its core rows over its core span — for the beam fit to tell a
+    /// beam's own edge from a staff line merged onto it (`staffLineFreeFit`).
+    static func staffLineBand(from blob: LineBlob, spacingPx: Double) -> StaffLineBand {
+        let core = coreRows(of: blob, spacingPx: spacingPx) ?? 0 ... (blob.yBottom - blob.yTop)
+        let span = coreSpan(of: blob, spacingPx: spacingPx)
+        return StaffLineBand(
+            x0: span.x0, x1: span.x1, rows: (blob.yTop + core.lowerBound) ... (blob.yTop + core.upperBound),
+        )
+    }
+
     static func segment(
         from blob: LineBlob, spacingPx: Double, transform: PageTransform, pageIndex: Int,
     ) -> PathSegment {
