@@ -7,7 +7,8 @@ import SheetMusicCore
 /// TUPLET NUMBERS THE LEVEL-BRACKET AND IN-BAND-BEAM ANCHORS DO NOT REACH (see PDFImporter+TupletMark): a bracket
 /// MuseScore sloped to follow its notes, and a bracket or a beam so far outside the staff that its number stands past
 /// the band.
-/// Both are read from vector paths only. A raster page has no bracket at all; its numbers search `rasterDigitWindow`.
+/// The brackets are read from vector paths only. A raster page has no bracket at all; its numbers search the beams
+/// (`outerBeamWindow`) and then `rasterDigitWindow`.
 extension PDFImporter {
     /// How far (in spatia) the line through a sloped bracket's two arm ends may pass from the digit's middle.
     ///
@@ -86,6 +87,11 @@ extension PDFImporter {
     /// between two staves that is where the next staff's number stands over its own beam. On a six-part score in
     /// the val corpus a sextuplet's "6" 12pt under one staff and over the next one's beam was read by both, and the
     /// upper staff's triplet bar was re-timed as a sextuplet.
+    ///
+    /// A raster page's beams and stems take part too: the proof is the same, and a stroke of a glyph neither crosses
+    /// the staff nor meets a beam. Without them a raster number beyond the band anchored to nothing — on `Problem`'s
+    /// drum staff the "3" under each stems-down triplet stands 5.6 sp below the staff, and every such triplet read as
+    /// three sixteenths.
     static func outerBeamWindow(
         digit: TextGlyph, paths: [PathSegment], staffYLines: [CGFloat],
         spatium: CGFloat, pageIndex: Int,
@@ -94,9 +100,9 @@ extension PDFImporter {
         let digitX = digitCenterX(digit)
         let middleY = digit.origin.y + tupletDigitInkHeightPerEm * digit.renderedSize / 2
         let above = middleY > topY
-        let stems = paths.filter { $0.kind == .vertical && $0.pageIndex == pageIndex && !$0.detectedFromRaster }
+        let stems = paths.filter { $0.kind == .vertical && $0.pageIndex == pageIndex }
         let owned: [(span: ClosedRange<CGFloat>, gap: CGFloat)] = paths.compactMap { beam in
-            guard beam.kind == .beam, beam.pageIndex == pageIndex, !beam.detectedFromRaster,
+            guard beam.kind == .beam, beam.pageIndex == pageIndex,
                   beamMemberSpan(beam).contains(digitX)
             else { return nil }
             let edges = beam.quad.map { [$0.topY(at: digitX), $0.botY(at: digitX)] }

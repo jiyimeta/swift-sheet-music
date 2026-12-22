@@ -131,6 +131,60 @@
             #expect(found.isEmpty)
         }
 
+        // MARK: A raster number beyond the band
+
+        /// `Problem`'s drum staff on its raster render, page index 2 m8: stems down under the staff, the raster-fitted
+        /// beams 3 sp below its bottom line and the detector's "3" 5.6 sp below it.
+        static let rasterYLines = lines(top: 160, spacing: 4.75)
+        static let rasterX: ClosedRange<CGFloat> = 60 ... 349
+        static var rasterDigit: TextGlyph {
+            var digit = Base.digit("3", x: 265.9, y: 114.4, em: 6.0)
+            digit.detectedFromRaster = true
+            return digit
+        }
+
+        static let rasterBeams: [PathSegment] = [
+            Base.beam(xLo: 228, xHi: 279, yLo: 123, yHi: 126, fromRaster: true),
+            Base.beam(xLo: 257, xHi: 280, yLo: 127, yHi: 129, fromRaster: true),
+        ]
+
+        static func rasterStem(x: CGFloat, from lo: CGFloat, to hi: CGFloat) -> PathSegment {
+            var stem = Base.seg(.vertical, x: x, y: lo, h: hi - lo)
+            stem.detectedFromRaster = true
+            return stem
+        }
+
+        /// The stems the raster detector fitted: the middle one stands on the staff.
+        static let rasterStems: [PathSegment] = [
+            rasterStem(x: 257.3, from: 123, to: 144),
+            rasterStem(x: 268.6, from: 123, to: 161),
+            rasterStem(x: 279.8, from: 123, to: 137),
+        ]
+
+        /// A raster page's beam and stem prove the number is this staff's the same way a vector page's do. Before
+        /// they counted, the number anchored to nothing and each such triplet read as three sixteenths.
+        @Test func aRasterDigitBeyondARasterBeamIsReadWhenARasterStemJoinsThatBeamToTheStaff() {
+            let found = Self.marks(
+                Self.rasterDigit, Self.rasterBeams + Self.rasterStems, yLines: Self.rasterYLines, x: Self.rasterX,
+            )
+            #expect(found.count == 1)
+            #expect(found.first?.anchor == .beam)
+            // The secondary over the triplet's three, widened to its stems by `beamMemberSpan`, not the primary.
+            #expect((found.first?.xRange.lowerBound ?? .infinity) <= 257.3)
+            #expect((found.first?.xRange.lowerBound ?? 0) > 240)
+            #expect((found.first?.xRange.upperBound ?? 0) >= 279.8)
+        }
+
+        /// A raster vertical that does not reach the staff — the stroke of a glyph, or a stem of the next staff —
+        /// proves nothing.
+        @Test func aRasterBeamWhoseStemsStopShortOfTheStaffAnchorsNothing() {
+            let short = [257.3, 268.6, 279.8].map { Self.rasterStem(x: $0, from: 123, to: 137) }
+            let found = Self.marks(
+                Self.rasterDigit, Self.rasterBeams + short, yLines: Self.rasterYLines, x: Self.rasterX,
+            )
+            #expect(found.isEmpty)
+        }
+
         // MARK: A number between two staves
 
         /// A six-part score from the val corpus, page index 5: a sextuplet's "6" between two staves, 12pt under the
