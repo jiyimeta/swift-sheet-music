@@ -40,7 +40,7 @@ extension RasterPage {
     /// Shortest beam, in staff spaces. Measured min = p01 = 1.300 over
     /// 22,725 beams — the hook of a dotted-eighth pair — so a 1.5 sp gate
     /// would have discarded every one of them. 1.1 leaves room for
-    /// erosion to shorten the ink.
+    /// erosion to shorten the ink. A shorter beamlet on a stem: `isBeamlet`.
     static let beamMinExtentInSpaces = 1.1
 
     /// Steepest beam. Measured max = 0.200, p99 = 0.146.
@@ -128,6 +128,7 @@ extension RasterPage {
             for interval in constantLevelIntervals(slab) {
                 guard let first = interval.first, let last = interval.last,
                       Double(last.x - first.x + 1) >= minExtentPx
+                      || isBeamlet(interval, mask: mask, spacingPx: spacingPx)
                 else {
                     RasterBeamProbe.noteInterval(
                         interval, spacingPx: spacingPx, drop: .short,
