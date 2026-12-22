@@ -77,78 +77,74 @@ extension PDFImporter {
         }
         guard sequence.count >= 2 else { return }
 
-        // Walk consecutive chords; when the earlier carries a tie-forward
-        // note and the later a tie-back note, copy the source pitch onto the
-        // continuation. Only single-note chords are propagated — a tie on a
-        // multi-note chord needs the per-note pairing the score model does
-        // not retain after assembly, so those are left untouched (this
-        // corpus has only single-note chords).
+        // Walk consecutive chords; when the earlier carries tie-forward notes
+        // and the later tie-back notes, copy each source pitch onto its
+        // continuation. Two single-note chords pair their notes outright. In a
+        // chord, a continuation pairs with the tied-forward note written on its
+        // own staff step: the decoder reads the step right and misses only the
+        // alteration, so the step survives the very error being repaired.
+        // 私らしく's two- and four-note chords tied across a barline lost their
+        // D♮ and E♮ to the key signature while only single notes were paired.
         for k in 0 ..< (sequence.count - 1) {
-            let src = sequence[k]
-            let dst = sequence[k + 1]
-            guard let source = leadTiedForwardNote(staff: staff, at: src),
-                  hasTiedBackLeadNote(staff: staff, at: dst)
+            guard let source = chord(staff: staff, at: sequence[k]),
+                  source.notes.contains(where: { $0.tieForward != nil })
             else { continue }
-            adoptPitch(staff: &staff, at: dst, from: source)
+            adoptPitches(staff: &staff, at: sequence[k + 1], from: source)
         }
     }
 
-    /// The lead note of the chord at `addr` IF it is a single-note chord
-    /// carrying a forward tie; otherwise nil.
-    private static func leadTiedForwardNote(
-        staff: SheetMusicCore.Staff, at addr: ChordAddress,
-    ) -> Note? {
-        guard case let .chord(c) = staff.measures[addr.measure]
-            .voices[addr.voice].elements[addr.element],
-            c.notes.count == 1
+    private static func chord(staff: SheetMusicCore.Staff, at addr: ChordAddress) -> Chord? {
+        guard case let .chord(c) = staff.measures[addr.measure].voices[addr.voice].elements[addr.element]
         else { return nil }
-        let note = c.notes[c.notes.startIndex]
-        return note.tieForward != nil ? note : nil
+        return c
     }
 
-    /// Whether the chord at `addr` is a single-note chord whose lead note
-    /// carries a back tie.
-    private static func hasTiedBackLeadNote(
-        staff: SheetMusicCore.Staff, at addr: ChordAddress,
-    ) -> Bool {
-        guard case let .chord(c) = staff.measures[addr.measure]
-            .voices[addr.voice].elements[addr.element],
-            c.notes.count == 1
-        else { return false }
-        return c.notes[c.notes.startIndex].tieBack != nil
+    /// The written staff step of a note — letter and octave, ignoring the
+    /// alteration — from its tpc (`(tpc + 1) % 7` walks F C G D A E B) and
+    /// the octave its letter's natural pitch lies nearest.
+    static func writtenStep(_ note: Note) -> Int {
+        let letterByFifth = [3, 0, 4, 1, 5, 2, 6] // F C G D A E B → C D E F G A B
+        let naturalSemitone = [0, 2, 4, 5, 7, 9, 11]
+        let letter = letterByFifth[((note.tpc + 1) % 7 + 7) % 7]
+        let octave = Int((Double(note.pitch - naturalSemitone[letter]) / 12).rounded())
+        return octave * 7 + letter
     }
 
-    /// Adopt `source`'s pitch + tpc onto the lead note of the chord at
-    /// `addr`, but ONLY when they differ (preserves byte-identity for the
-    /// already-correct common case — the monotonicity guarantee).
-    private static func adoptPitch(
+    /// Adopt the tied-forward source pitches + tpc onto the chord at `addr`'s
+    /// tied-back notes, but ONLY where they differ (preserves byte-identity
+    /// for the already-correct common case — the monotonicity guarantee).
+    private static func adoptPitches(
         staff: inout SheetMusicCore.Staff,
         at addr: ChordAddress,
-        from source: Note,
+        from source: Chord,
     ) {
-        guard case var .chord(c) = staff.measures[addr.measure]
-            .voices[addr.voice].elements[addr.element],
-            c.notes.count == 1
-        else { return }
-        let idx = c.notes.startIndex
-        let current = c.notes[idx]
-        // Guard against a false-positive tie (a slur misread as a tie)
-        // clobbering a correctly-decoded pitch. A REAL tie continuation never
-        // redraws an accidental, so a tied-back note that carries its OWN
-        // written accidental (decoded from a paired accidental glyph) already
-        // has the right pitch — adopting the "source" would corrupt it.
-        // Example: 群青 p3 m84's F♯♯3 (55) carries its own double-sharp; a
-        // spurious tie would otherwise overwrite it with the source's 54.
-        // Monotonic: this only BLOCKS adoption when contrary evidence exists;
-        // it never changes a note that would have been left alone. Continuation
-        // notes that genuinely need repair carry NO accidental (that is why the
-        // decoder missed the tied pitch), so ギブス's repairs are unaffected.
-        guard current.accidental == nil else { return }
-        guard current.pitch != source.pitch || current.tpc != source.tpc else { return }
-        c.notes.updateNote(at: idx) { note in
-            note.pitch = source.pitch
-            note.tpc = source.tpc
+        guard var c = chord(staff: staff, at: addr) else { return }
+        let sources = source.notes.filter { $0.tieForward != nil }
+        let single = source.notes.count == 1 && c.notes.count == 1
+        var changed = false
+        for idx in c.notes.indices {
+            let current = c.notes[idx]
+            // Guard against a false-positive tie (a slur misread as a tie)
+            // clobbering a correctly-decoded pitch. A REAL tie continuation
+            // never redraws an accidental, so a tied-back note that carries its
+            // OWN written accidental (decoded from a paired accidental glyph)
+            // already has the right pitch. Example: 群青 p3 m84's F♯♯3 (55)
+            // carries its own double-sharp; a spurious tie would otherwise
+            // overwrite it with the source's 54. Continuation notes that
+            // genuinely need repair carry NO accidental (that is why the
+            // decoder missed the tied pitch), so ギブス's repairs are unaffected.
+            guard current.tieBack != nil, current.accidental == nil else { continue }
+            let step = writtenStep(current)
+            guard let from = single ? sources.first : sources.first(where: { writtenStep($0) == step }),
+                  current.pitch != from.pitch || current.tpc != from.tpc
+            else { continue }
+            c.notes.updateNote(at: idx) { note in
+                note.pitch = from.pitch
+                note.tpc = from.tpc
+            }
+            changed = true
         }
+        guard changed else { return }
         staff.measures[addr.measure].voices[addr.voice].elements.updateValue(at: addr.element) { $0 = .chord(c) }
     }
 }
