@@ -79,8 +79,9 @@ enum RasterFrontEnd {
         let detected = try scored?.map(\.glyph) ?? detector.glyphs(
             pageIndex: pageIndex, analysis: analysis, diagnostics: diagnostics,
         )
+        let completed = addingBeamedHeads(detected, paths: analysis.paths, spacing: CGFloat(analysis.staffSpacingPt))
         let glyphs = TrebleClefOctaveCheck.apply(
-            detected, bitmap: deskewed, transform: analysis.transform, staffSpacingPt: analysis.staffSpacingPt,
+            completed, bitmap: deskewed, transform: analysis.transform, staffSpacingPt: analysis.staffSpacingPt,
         )
         // No OCR and no curve detector: a raster page carries no title, lyrics, tempo text or ties. The one text
         // it does carry is a tuplet number, which the detector finds as a glyph (see `splittingTupletDigits`).
