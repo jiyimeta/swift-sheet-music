@@ -109,6 +109,18 @@ extension PDFImporter {
     /// at that end pays `beamedEndPenaltyInSpaces`.
     static func nearestStem(
         toX x: CGFloat, noteY: CGFloat, stems: [PathSegment], spatium: CGFloat, beamedEnds: [Int: CGFloat] = [:],
+        heads: [CGPoint] = [],
+    ) -> (stem: PathSegment, index: Int)? {
+        guard let found = cheapestStem(
+            toX: x, noteY: noteY, stems: stems, spatium: spatium, beamedEnds: beamedEnds,
+        ) else { return nil }
+        return ownStemInsteadOfNeighbours(
+            found, toX: x, noteY: noteY, stems: stems, spatium: spatium, heads: heads,
+        ) ?? found
+    }
+
+    private static func cheapestStem(
+        toX x: CGFloat, noteY: CGFloat, stems: [PathSegment], spatium: CGFloat, beamedEnds: [Int: CGFloat],
     ) -> (stem: PathSegment, index: Int)? {
         let candidates = stems.enumerated().filter {
             abs($0.element.rect.midX - x) <= stemAttachWindow(spatium: spatium, for: $0.element)
@@ -127,6 +139,53 @@ extension PDFImporter {
         }
         let chosen = startingHere.min(by: { cost($0) < cost($1) }) ?? best
         return (chosen.element, chosen.offset)
+    }
+
+    /// For a head whose cheapest stem is a RASTER stem on the wrong side of it, the stem on its correct side, when
+    /// another head stands on the wrong-side stem's correct side and no other head stands on this one's; nil
+    /// otherwise.
+    ///
+    /// In a dense beamed run a stem-up note's stem ends right by the next note's head. On `私らしく生きてみたい`'s
+    /// drum staff (staff space 5pt, notes 8pt apart) the raster front-end places that head 0.4pt further left than
+    /// the vector reading does, which brings the previous note's stem inside `stemLegalityLeftSlop`: 0.6pt away and
+    /// wrong-side it cost 4.6 against its own stem's 7.2, and the note took the previous note's second beam — a
+    /// 16–16–8 read as 8–16–16. A mirrored chord second sits just as close to its lead's stem on the wrong side,
+    /// but the stem on its correct side, if any, is the next note's, which that note stands on; a stem that only
+    /// this head can stand on is its own.
+    static func ownStemInsteadOfNeighbours(
+        _ found: (stem: PathSegment, index: Int), toX x: CGFloat, noteY: CGFloat, stems: [PathSegment],
+        spatium: CGFloat, heads: [CGPoint],
+    ) -> (stem: PathSegment, index: Int)? {
+        guard found.stem.detectedFromRaster, !heads.isEmpty,
+              !standsOnCorrectSide(x: x, noteY: noteY, of: found.stem, spatium: spatium)
+        else { return nil }
+        // Heads of this head's own column share its stem, whichever it is: only another column's head claims one.
+        let others = heads.filter { abs($0.x - x) > sharedStemColumnInSpaces * spatium }
+        func claimed(_ stem: PathSegment) -> Bool {
+            others.contains { standsOnCorrectSide(x: $0.x, noteY: $0.y, of: stem, spatium: spatium) }
+        }
+        guard claimed(found.stem) else { return nil }
+        let own = stems.enumerated().filter { candidate in
+            candidate.offset != found.index
+                && standsOnCorrectSide(x: x, noteY: noteY, of: candidate.element, spatium: spatium)
+                && !claimed(candidate.element)
+        }
+        guard let best = own.min(by: {
+            stemCost($0.element, x: x, noteY: noteY, spatium: spatium)
+                < stemCost($1.element, x: x, noteY: noteY, spatium: spatium)
+        }) else { return nil }
+        return (best.element, best.offset)
+    }
+
+    /// Whether a head at (`x`, `noteY`) could be `stem`'s own: within the stem window, legal, within reach in y, and
+    /// on the stem's correct side (`stemCost`).
+    static func standsOnCorrectSide(x: CGFloat, noteY: CGFloat, of stem: PathSegment, spatium: CGFloat) -> Bool {
+        guard abs(stem.rect.midX - x) <= stemAttachWindow(spatium: spatium, for: stem),
+              stem.rect.midX >= x - stemLegalityLeftSlop,
+              stemYDistance(stem, noteY: noteY) <= stemHeadReachInSpaces * spatium
+        else { return false }
+        let stemUp = stem.rect.midY > noteY
+        return stemUp ? x <= stem.rect.midX : x >= stem.rect.midX
     }
 
     /// How far apart in x, in staff spaces, two stems may stand and still share a column (`nearestStem`).

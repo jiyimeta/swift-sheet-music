@@ -564,9 +564,10 @@ extension PDFImporter {
         let lead = glyphs[i]
         // A lead with no vertical in its stem window — a whole note, or a head whose stem went unread — still has
         // chord mates: the other stemless heads of its column (see the same-stem test below).
+        let heads = glyphs.filter { isNoteheadSemantic($0.semantic) }.map(\.geometry.origin)
         let chosen = nearestStem(
             toX: lead.geometry.origin.x, noteY: lead.geometry.origin.y,
-            stems: stems, spatium: spatium, beamedEnds: beamedEnds,
+            stems: stems, spatium: spatium, beamedEnds: beamedEnds, heads: heads,
         )
         var indices = [i]
         let mateWindow = chordMateWindowInSpaces * spatium
@@ -591,7 +592,7 @@ extension PDFImporter {
             // stem (see `chordMirrorMinDYInSpaces`).
             let gStem = nearestStem(
                 toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
-                stems: stems, spatium: spatium, beamedEnds: beamedEnds,
+                stems: stems, spatium: spatium, beamedEnds: beamedEnds, heads: heads,
             )
             if dx > chordColumnToleranceInSpaces * spatium,
                abs(g.geometry.origin.y - lead.geometry.origin.y)
