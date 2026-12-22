@@ -188,7 +188,8 @@ extension PDFImporter {
             flagShortened = withBeamsOrFlags != base
         }
         let withDots = applyDots(
-            duration: withBeamsOrFlags, glyphs: glyphs, lead: lead,
+            duration: withBeamsOrFlags, glyphs: glyphs,
+            heads: dotOwningHeads(lead: lead, chord: cluster.indices.map { glyphs[$0] }, spatium: spatium),
         )
         let dir = cluster.stem.map { stem in
             stemDirection(
@@ -877,12 +878,41 @@ extension PDFImporter {
     /// corpus font), which is why the floor was already expressed in it.
     static let dotOwnerMaxAdvances: CGFloat = 1.35
 
+    /// The noteheads whose dot windows `applyDots` searches: the lead, and each head a chord with a second set across
+    /// the stem — one column (0.8–1.6 staff spaces) right of another of the chord's heads and a second (0.25–0.75
+    /// spaces) above it, the upper note of the second. MuseScore sets the chord's dot column right of that head,
+    /// 1.4–1.5 advances from the lead's (`mimicopy`'s and `私らしく`'s dotted four-note chords read a dot short).
+    ///
+    /// Not every head of the cluster: a drum kit's other voice can share the column — on `Problem` the stem-down
+    /// voice's dotted eighth sits one column right of a stem-up sixteenth but a step BELOW it, and its dot made the
+    /// sixteenth dotted too; a two-note chord a fourth apart on `花降らし` caught another dot the same way.
+    static func dotOwningHeads(
+        lead: ClassifiedGlyph, chord: [ClassifiedGlyph], spatium: CGFloat,
+    ) -> [ClassifiedGlyph] {
+        guard spatium > 0 else { return [lead] }
+        let across = chord.filter { head in
+            chord.contains { other in
+                let dx = (head.geometry.origin.x - other.geometry.origin.x) / spatium
+                let rise = (head.geometry.origin.y - other.geometry.origin.y) / spatium
+                return (0.8 ... 1.6).contains(dx) && (0.25 ... 0.75).contains(rise)
+            }
+        }
+        return [lead] + across.filter { $0 != lead }
+    }
+
+    /// The chord's duration with the augmentation dots drawn after `heads` (`dotOwningHeads`).
+    ///
+    /// A dot belongs to the chord when it sits in any of those heads' windows, and the dots count by column: every
+    /// note of a dotted chord carries its own dot in one column, so a column is one dot and a second column, half a
+    /// staff space on, a double dot.
     private static func applyDots(
         duration: NoteDuration,
         glyphs: [ClassifiedGlyph],
-        lead: ClassifiedGlyph,
+        heads: [ClassifiedGlyph],
     ) -> NoteDuration {
-        var dotCount = 0
+        let advance = heads.map(\.geometry.advance).max() ?? 0
+        let sameColumn = advance > 0 ? advance * 0.125 : 1.5
+        var columns: [CGFloat] = []
         // The window is `dotWindowCovers`'s. Staff-size-relative floor on dx, expressed in the lead notehead's
         // own advance width — the one length in scope that tracks the staff
         // size (a medley's reduced staves engrave the same proportions at
@@ -908,14 +938,15 @@ extension PDFImporter {
             // 1.2 advances at the corpus's most common staff space but only
             // 1.0 at its largest (clipping real dots) and 2.5 at its
             // smallest (admitting a neighbour's).
-            guard dotWindowCovers(g, head: lead) else { continue }
+            guard heads.contains(where: { dotWindowCovers(g, head: $0) }) else { continue }
             // A LATER note's staccato can still fall in this note's window
             // (12 of the corpus's 131, all in 君とParadiso). It belongs to
             // whichever notehead it is centred over, so hand it back.
             if isStaccatoOfSomeNotehead(g, in: glyphs) { continue }
-            dotCount += 1
+            let x = g.geometry.origin.x
+            if !columns.contains(where: { abs($0 - x) < sameColumn }) { columns.append(x) }
         }
-        return dotCount > 0 ? duration.dotted(dotCount) : duration
+        return columns.isEmpty ? duration : duration.dotted(columns.count)
     }
 
     /// Is this dot glyph really some notehead's STACCATO — i.e. centred
