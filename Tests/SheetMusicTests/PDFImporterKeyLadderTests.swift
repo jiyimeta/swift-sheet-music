@@ -175,6 +175,51 @@
             #expect(Self.diagnostics(glyphs).isEmpty)
         }
 
+        // MARK: - A one-flat key on a small staff
+
+        /// Happiness's staves: 3.5 pt between lines, so a step is 1.75 pt.
+        static let smallLines: [CGFloat] = [490, 493.5, 497, 500.5, 504]
+
+        static func smallStaffKey(flatAt flatX: CGFloat, noteAt noteX: CGFloat, noteSA: Int) -> KeySignature? {
+            func glyph(_ semantic: SMuFLSemantic, x: CGFloat, sa: Int) -> ClassifiedGlyph {
+                ClassifiedGlyph(
+                    geometry: GlyphGeometry(
+                        origin: CGPoint(x: x, y: 490 + CGFloat(sa) * 1.75), advance: 3.5, pageIndex: 0, fontSize: 14,
+                    ),
+                    semantic: semantic,
+                )
+            }
+            let glyphs = [
+                glyph(.clefG, x: 55, sa: 4),
+                glyph(.accidentalFlat, x: flatX, sa: flatLadder[0]),
+                glyph(.noteheadBlack, x: noteX, sa: noteSA),
+            ]
+            let staff = ImportStaff(
+                staff: SheetMusicPDF.Staff(pageIndex: 0, yLines: smallLines, xRange: 50 ... 550, barlineCandidates: []),
+                measures: [ImportMeasure(
+                    xRange: 50 ... 550, glyphs: glyphs, leadingBarline: nil, trailingBarline: nil,
+                    staffYLines: smallLines,
+                )],
+            )
+            return key(PDFImporter.scoreStateEvents(staff: staff, texts: []))
+        }
+
+        /// A first note one step above the key's flat is 1.75 pt off — inside the old fixed 2 pt, but not on its line,
+        /// even 1.7 spaces to the flat's right.
+        @Test func aSmallStaffsOneFlatKeyIsNotTheNextNotesAccidental() {
+            #expect(Self.smallStaffKey(flatAt: 74, noteAt: 80, noteSA: Self.flatLadder[0] + 1)?.concertKey == -1)
+        }
+
+        /// The first note on the flat's own line, 3.4 spaces to its right, is the key's B♭ too.
+        @Test func aSmallStaffsOneFlatKeyBeforeItsOwnLinesNoteIsStillAKey() {
+            #expect(Self.smallStaffKey(flatAt: 68, noteAt: 80, noteSA: Self.flatLadder[0])?.concertKey == -1)
+        }
+
+        /// The control: a flat hugging its note, 1.3 spaces left on the same line, is that note's own.
+        @Test func aSmallStaffsFlatHuggingItsNoteIsNoKey() {
+            #expect(Self.smallStaffKey(flatAt: 75.5, noteAt: 80, noteSA: Self.flatLadder[0]) == nil)
+        }
+
         // MARK: - Naturals cancellation
 
         /// Treble sharps engrave at `sa` 8, 5, 9 (F, C, G) for three sharps.

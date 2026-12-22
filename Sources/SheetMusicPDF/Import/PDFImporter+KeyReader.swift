@@ -127,7 +127,7 @@ extension PDFImporter {
         // positions — so the valve is scoped to count == 1.
         if max(sharpN, flatN) == 1 {
             let only = sharpN == 1 ? sharpAccs[0] : flatAccs[0]
-            if pairsWithFollowingNotehead(at: only.index, in: sorted) {
+            if pairsWithFollowingNotehead(at: only.index, in: sorted, lineSpacing: anchor.lineSpacing) {
                 return nil
             }
         }
@@ -181,7 +181,7 @@ extension PDFImporter {
             && ladderCountSkippingOne(naturals, ladder: Array(ladder.prefix(full)), lineSpacing: anchor.lineSpacing)
             == full - 1
         guard n == full || oneLost else { return nil }
-        if n == 1, pairsWithFollowingNotehead(at: naturalAccs[0].index, in: sorted) {
+        if n == 1, pairsWithFollowingNotehead(at: naturalAccs[0].index, in: sorted, lineSpacing: anchor.lineSpacing) {
             return nil
         }
         return KeySignature(concertKey: 0)
@@ -345,9 +345,7 @@ extension PDFImporter {
             case .accidentalSharp:
                 if !pairsWithFollowingNotehead(at: i, in: sorted) { sharps += 1 }
             case .accidentalFlat, .accidentalNatural:
-                if !pairsWithFollowingNotehead(at: i, in: sorted) {
-                    if case .accidentalFlat = glyph.semantic { flats += 1 }
-                }
+                if !pairsWithFollowingNotehead(at: i, in: sorted), case .accidentalFlat = glyph.semantic { flats += 1 }
             default: continue
             }
         }
@@ -359,8 +357,12 @@ extension PDFImporter {
     /// visual signature of an accidental modifying that single note,
     /// rather than a key-signature accidental (which sits at a canonical
     /// staff position with the notes spaced well to its right).
+    ///
+    /// With the staff's `lineSpacing`, "same line" stays under a step and "close" within 2.5 spaces: on Happiness's
+    /// 3.5 pt staves the fixed 2 pt and 14 pt reached a one-flat key change's first note a step away (or 3.3 spaces
+    /// off on the flat's own line), so three staves kept the outgoing five flats.
     private static func pairsWithFollowingNotehead(
-        at index: Int, in sorted: [ClassifiedGlyph],
+        at index: Int, in sorted: [ClassifiedGlyph], lineSpacing: CGFloat? = nil,
     ) -> Bool {
         let acc = sorted[index]
         guard index + 1 < sorted.count else { return false }
@@ -372,9 +374,11 @@ extension PDFImporter {
                  .noteheadXBlack, .noteheadXHalf, .noteheadXWhole:
                 let dx = g.geometry.origin.x - acc.geometry.origin.x
                 let dy = abs(g.geometry.origin.y - acc.geometry.origin.y)
-                // Local accidental: notehead is just to the right (≤ ~14pt)
-                // at essentially the same y (≤ ~2pt, i.e. same staff line).
-                return dx >= 0 && dx <= 14 && dy <= 2
+                // Local accidental: notehead is just to the right (≤ 14 pt,
+                // and 2.5 spaces) on the same staff line (≤ 2 pt, under a step).
+                let maxDx = lineSpacing.map { min(14, $0 * 2.5) } ?? 14
+                let maxDy = lineSpacing.map { min(2, $0 / 2 * 0.95) } ?? 2
+                return dx >= 0 && dx <= maxDx && dy <= maxDy
             default:
                 continue
             }
