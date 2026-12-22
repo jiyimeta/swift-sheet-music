@@ -60,5 +60,31 @@
             wild.geometry.renderedSize = 100
             #expect(TrebleClefOctaveCheck.clefSpacePt(wild, staffSpacingPt: 10) == 10)
         }
+
+        /// The raster detector's size is a clef's height, so the page's spacing stands in; a clef 80% the size of the
+        /// page's others of its class is a clef change drawn small, while 90% is a full-size clef of the other class.
+        @Test func aClefFourFifthsTheSizeOfItsPeersMeasuresItsBandInItsOwnSmallerSpace() {
+            var cue = Self.glyph(.clefG8vb)
+            cue.geometry.renderedSize = 32
+            #expect(TrebleClefOctaveCheck.clefSpacePt(cue, staffSpacingPt: 5, peerSize: 40) == 4)
+            var plain = Self.glyph(.clefG8vb)
+            plain.geometry.renderedSize = 36
+            #expect(TrebleClefOctaveCheck.clefSpacePt(plain, staffSpacingPt: 5, peerSize: 40) == 5)
+            #expect(TrebleClefOctaveCheck.clefSpacePt(cue, staffSpacingPt: 5) == 5)
+        }
+
+        /// `ラストソング`'s mid-system octave clef: its "8" (rows 61..<64 at a 4-pt space) lies above the band a 5-pt
+        /// space would look in (rows 64..<67), and two full-size octave clefs on the page say this one is small.
+        @Test func aCueSizeOctaveClefKeepsItsEightAmongFullSizeOnes() {
+            let bitmap = Self.page(ink: [(52 ..< 59, 61 ..< 64)])
+            var cue = Self.glyph(.clefG8vb)
+            cue.geometry.renderedSize = 32
+            var full = Self.glyph(.clefG8vb, at: CGPoint(x: 120, y: 120))
+            full.geometry.renderedSize = 40
+            let settled = TrebleClefOctaveCheck.apply(
+                [cue, full, full], bitmap: bitmap, transform: Self.transform, staffSpacingPt: 5,
+            )
+            #expect(settled[0].semantic == .clefG8vb)
+        }
     }
 #endif
