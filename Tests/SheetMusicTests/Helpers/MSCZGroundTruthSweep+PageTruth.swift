@@ -129,14 +129,21 @@
         private static func pageDrum(_ note: Note, duration: NoteDuration, drumset: [Int: DrumsetEntry]) -> Int {
             guard let entry = drumset[note.pitch] else { return note.pitch }
             let head = note.headType ?? entry.head
-            let isX = head == "cross" || head == "custom" && entry.noteheads.map {
+            let isX = crossHeadGroups.contains(head) || head == "custom" && entry.noteheads.map {
                 crossGlyphs.contains(customGlyph($0, for: duration))
             } == true
             return PDFImporter.percussionMidi(stepsAbove: 8 - entry.line, isX: isX)
         }
 
-        /// The plain X noteheads, which the importer reads as a cross head (`smuflSemantic`).
-        private static let crossGlyphs: Set = ["noteheadXBlack", "noteheadXHalf", "noteheadXWhole"]
+        /// The MuseScore head groups whose glyphs the importer reads as a cross head (`smuflSemantic`): the plain X,
+        /// the circled X a GM kit gives its open hi-hat, and the X in a hollow head. Taken for round heads, the
+        /// circled X expected a tom where the importer reads a hi-hat: `Fanfare`'s 195 open hi-hats, in both copies.
+        private static let crossHeadGroups: Set = ["cross", "xcircle", "withx"]
+
+        /// The X noteheads, which the importer reads as a cross head (`smuflSemantic`).
+        private static let crossGlyphs: Set = [
+            "noteheadXBlack", "noteheadXHalf", "noteheadXWhole", "noteheadCircleX", "noteheadVoidWithX",
+        ]
 
         /// The glyph MuseScore's custom head group draws for a note of `duration`: the kit's quarter glyph for every
         /// black notehead (`Problem`'s claves draw `noteheadXBlack` for their eighths). A tuplet member, whose value

@@ -97,6 +97,30 @@
             #expect(Self.pitches(page.score) == [[51, 50]])
         }
 
+        /// Every head the importer reads as an X is expected as one: the circled X of a GM kit's open hi-hat and the
+        /// X in a hollow head, by head group or as a custom head's glyph. Taken for round heads, an open hi-hat above
+        /// the staff was expected as a high tom.
+        @Test func everyXHeadIsExpectedAsACross() {
+            let kit: [Int: DrumsetEntry] = [
+                46: DrumsetEntry(name: "open hat", head: "xcircle", line: -1, voiceIndex: 0, stem: 1),
+                57: DrumsetEntry(name: "crash 2", head: "withx", line: -1, voiceIndex: 0, stem: 1),
+                59: DrumsetEntry(
+                    name: "ride 2", head: "custom", line: -1, voiceIndex: 0, stem: 1,
+                    noteheads: DrumsetNoteheads(quarter: "noteheadCircleX"),
+                ),
+                50: DrumsetEntry(name: "high tom", head: "normal", line: -1, voiceIndex: 0, stem: 1),
+            ]
+            let notes = [
+                Self.note(46, head: "xcircle"), Self.note(57), Self.note(59, head: "custom"), Self.note(50),
+            ]
+            let drums = Part(
+                id: "drums", instrument: Instrument(id: "drumset", useDrumset: true, drumset: kit),
+                staves: [Self.staff(notes, group: "percussion")],
+            )
+            let page = MSCZGroundTruthSweep.pageTruth(Score(division: 480, parts: [drums]))
+            #expect(Self.pitches(page.score) == [[42, 42, 42, 50]])
+        }
+
         @Test func aScoreWithNeitherIsItsOwnPageTruth() {
             let part = Part(id: "piano", instrument: Instrument(id: "piano"), staves: [Self.staff([Self.note(60)])])
             let page = MSCZGroundTruthSweep.pageTruth(Score(division: 480, parts: [part]))
