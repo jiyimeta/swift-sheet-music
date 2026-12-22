@@ -104,17 +104,96 @@ extension PDFImporter {
     /// (interior eighth read as a quarter); using y alone re-routed a note
     /// off its own (x-abutting) stem onto a y-overlapping neighbour
     /// (trailing note over-read as a sixteenth).
+    ///
+    /// `beamedEnds` (from `beamTouchedEnds`, keyed by index in `stems`) marks the end a beam meets; a head sitting
+    /// at that end pays `beamedEndPenaltyInSpaces`.
     static func nearestStem(
-        toX x: CGFloat, noteY: CGFloat, stems: [PathSegment], spatium: CGFloat,
+        toX x: CGFloat, noteY: CGFloat, stems: [PathSegment], spatium: CGFloat, beamedEnds: [Int: CGFloat] = [:],
     ) -> (stem: PathSegment, index: Int)? {
         let candidates = stems.enumerated().filter {
             abs($0.element.rect.midX - x) <= stemAttachWindow(spatium: spatium, for: $0.element)
         }
-        guard let best = candidates.min(by: { a, b in
-            stemCost(a.element, x: x, noteY: noteY, spatium: spatium)
-                < stemCost(b.element, x: x, noteY: noteY, spatium: spatium)
-        }) else { return nil }
-        return (best.element, best.offset)
+        func cost(_ candidate: (offset: Int, element: PathSegment)) -> CGFloat {
+            let atBeamedEnd = headSitsAtBeamedEnd(
+                candidate.element, noteY: noteY, beamedEnd: beamedEnds[candidate.offset], spatium: spatium,
+            )
+            return stemCost(candidate.element, x: x, noteY: noteY, spatium: spatium)
+                + (atBeamedEnd ? beamedEndPenaltyInSpaces * spatium : 0)
+        }
+        guard let best = candidates.min(by: { cost($0) < cost($1) }) else { return nil }
+        let startingHere = candidates.filter { candidate in
+            abs(candidate.element.rect.midX - best.element.rect.midX) <= sharedStemColumnInSpaces * spatium
+                && startsAt(candidate.element, noteY: noteY, beamedEnd: beamedEnds[candidate.offset], spatium: spatium)
+        }
+        let chosen = startingHere.min(by: { cost($0) < cost($1) }) ?? best
+        return (chosen.element, chosen.offset)
+    }
+
+    /// How far apart in x, in staff spaces, two stems may stand and still share a column (`nearestStem`).
+    ///
+    /// Two voices can stand their stems in one column. On `Love Again`'s drum staff a cross stick's short up-stem
+    /// (from its head to its own beam) and a quarter chord's long up-stem stand 0.1pt apart; the cross stick's head,
+    /// inside the long stem's span, cost nothing in y there and joined the chord, taking its rhythm out of its voice.
+    /// So among the stems in the cheapest stem's column, one that starts at the head (`startsAt`) is the head's.
+    static let sharedStemColumnInSpaces: CGFloat = 0.3
+
+    /// Whether `stem` has an end within `stemHeadReachInSpaces` of a head at `noteY` that is not the end its beam
+    /// meets — the head's own end.
+    static func startsAt(_ stem: PathSegment, noteY: CGFloat, beamedEnd: CGFloat?, spatium: CGFloat) -> Bool {
+        let reach = stemHeadReachInSpaces * spatium
+        return [stem.rect.minY, stem.rect.maxY].contains { end in
+            end != beamedEnd && abs(noteY - end) <= reach
+        }
+    }
+
+    /// How close, in staff spaces, a beam's band may come to a stem's end for the beam to meet the stem there
+    /// (`beamTouchedEnds`).
+    static let beamTouchInSpaces: CGFloat = 0.5
+
+    /// Additive cost, in staff spaces, for a stem whose end at the notehead is the one a beam meets: a beam meets a
+    /// stem at its bare end, away from the head, so a head there is another note's.
+    ///
+    /// On a small staff a stem-up note's stem can end right by the next note's head. On `余白計画ジングル2`'s drum
+    /// staff (staff space 2.8pt) the last sixteenth of a beamed group has its stem 0.6pt left of the next note's
+    /// origin, its top end 0.7pt from that head: read as the next note's down-stem it was nearer than the next note's
+    /// own up-stem, 3.8pt right, and both notes lost their beams. 2 sp clears that 3pt gap at that size and stays
+    /// under the out-of-reach rank.
+    static let beamedEndPenaltyInSpaces: CGFloat = 2
+
+    /// Whether a head at `noteY` sits at `stem`'s `beamedEnd`: within `stemHeadReachInSpaces` of it, and nearer it
+    /// than the stem's other end. A chord's head along the stem is not at the end.
+    static func headSitsAtBeamedEnd(
+        _ stem: PathSegment, noteY: CGFloat, beamedEnd: CGFloat?, spatium: CGFloat,
+    ) -> Bool {
+        guard let beamedEnd else { return false }
+        let other = beamedEnd == stem.rect.maxY ? stem.rect.minY : stem.rect.maxY
+        return abs(noteY - beamedEnd) <= stemHeadReachInSpaces * spatium
+            && abs(noteY - beamedEnd) < abs(noteY - other)
+    }
+
+    /// The end (its y) of each stem that a beam meets, for a stem a beam meets at exactly one end: the beam spans the
+    /// stem's x (within `beamEndpointPad`) and its band there comes within `beamTouchInSpaces` of that end. Keyed
+    /// by the stem's index in `stems`. A stem with a beam at both ends, or at neither, has no entry.
+    static func beamTouchedEnds(stems: [PathSegment], beams: [PathSegment], spatium: CGFloat) -> [Int: CGFloat] {
+        let reach = beamTouchInSpaces * spatium
+        var ends: [Int: CGFloat] = [:]
+        for (index, stem) in stems.enumerated() {
+            let x = stem.rect.midX
+            let bands = beams.compactMap { beam -> ClosedRange<CGFloat>? in
+                let span = beam.quad?.xRange ?? (beam.rect.minX ... beam.rect.maxX)
+                guard x >= span.lowerBound - beamEndpointPad, x <= span.upperBound + beamEndpointPad else { return nil }
+                guard let quad = beam.quad else { return beam.rect.minY ... beam.rect.maxY }
+                let edges = [quad.topY(at: x), quad.botY(at: x)]
+                return (edges.min() ?? 0) ... (edges.max() ?? 0)
+            }
+            let touched = { (y: CGFloat) in
+                bands.contains { $0.lowerBound - reach <= y && y <= $0.upperBound + reach }
+            }
+            let low = touched(stem.rect.minY)
+            let high = touched(stem.rect.maxY)
+            if low != high { ends[index] = high ? stem.rect.maxY : stem.rect.minY }
+        }
+        return ends
     }
 
     /// Joint stem-attachment cost: x-offset from the notehead, the

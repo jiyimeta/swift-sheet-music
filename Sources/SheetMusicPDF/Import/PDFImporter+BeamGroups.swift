@@ -309,6 +309,7 @@ extension PDFImporter {
         noteheadOrigins: [CGPoint] = [], spatium: CGFloat,
     ) -> [Int: Int] {
         guard !stems.isEmpty, !beams.isEmpty else { return [:] }
+        let touched = beamTouchedEnds(stems: stems, beams: beams, spatium: spatium)
         let infos: [StemInfo] = stems.enumerated().map { idx, stem in
             StemInfo(
                 index: idx,
@@ -318,7 +319,7 @@ extension PDFImporter {
                 beamedEndY: beamedEnd(
                     loY: stem.rect.minY, hiY: stem.rect.maxY,
                     stemX: stem.rect.midX, noteheads: noteheadOrigins,
-                    window: stemAttachWindow(spatium: spatium, for: stem),
+                    window: stemAttachWindow(spatium: spatium, for: stem), touched: touched[idx],
                 ),
             )
         }
@@ -328,17 +329,20 @@ extension PDFImporter {
     /// The stem end where beams attach: the end farther from the notehead the
     /// stem abuts (within `stemAttachWindow` in x, y nearest either stem
     /// end). `nil` when no notehead abuts the stem.
+    ///
+    /// When a beam meets one end (`touched`, from `beamTouchedEnds`) and a head in the window has its far end there,
+    /// that end is it, whichever head is nearer: on a small staff the next note's head can sit nearer the stem's
+    /// beamed end than its own head does its other end (see `beamedEndPenaltyInSpaces`).
     private static func beamedEnd(
         loY: CGFloat, hiY: CGFloat, stemX: CGFloat, noteheads: [CGPoint],
-        window: CGFloat,
+        window: CGFloat, touched: CGFloat?,
     ) -> CGFloat? {
-        var bestY: CGFloat?
-        var bestDist = CGFloat.greatestFiniteMagnitude
-        for nh in noteheads where abs(nh.x - stemX) <= window {
-            let d = min(abs(nh.y - loY), abs(nh.y - hiY))
-            if d < bestDist { bestDist = d; bestY = nh.y }
-        }
-        guard let noteY = bestY else { return nil }
-        return abs(hiY - noteY) >= abs(loY - noteY) ? hiY : loY
+        let farEnd = { (noteY: CGFloat) in abs(hiY - noteY) >= abs(loY - noteY) ? hiY : loY }
+        let abutting = noteheads.filter { abs($0.x - stemX) <= window }
+        if let touched, abutting.contains(where: { farEnd($0.y) == touched }) { return touched }
+        guard let nearest = abutting.min(by: {
+            min(abs($0.y - loY), abs($0.y - hiY)) < min(abs($1.y - loY), abs($1.y - hiY))
+        }) else { return nil }
+        return farEnd(nearest.y)
     }
 }

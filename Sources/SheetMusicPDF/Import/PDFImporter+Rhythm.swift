@@ -22,9 +22,7 @@ extension PDFImporter {
         for dp in decoded {
             pitchByGlyph[dp.glyph] = dp
         }
-        let glyphs = measure.glyphs.sorted {
-            $0.geometry.origin.x < $1.geometry.origin.x
-        }
+        let glyphs = measure.glyphs.sorted { $0.geometry.origin.x < $1.geometry.origin.x }
         // Staff space (sp), derived from this staff's five line
         // y-coordinates. Sizes the geometry side-car (noteRects /
         // onsetRect) AND the stem-attachment x-window, which is a fraction
@@ -74,6 +72,7 @@ extension PDFImporter {
             stems: stems, beams: beams, noteheadOrigins: noteheadOrigins,
             spatium: spatium,
         )
+        let beamedEnds = beamTouchedEnds(stems: stems, beams: beams, spatium: spatium)
 
         var elements: [RhythmElement] = []
         var consumed = graceIndices
@@ -90,6 +89,7 @@ extension PDFImporter {
                     leadIndex: i,
                     glyphs: glyphs,
                     stems: stems,
+                    beamedEnds: beamedEnds,
                     levelByStem: levelByStem,
                     flagBand: yBand,
                     pitchByGlyph: pitchByGlyph,
@@ -138,6 +138,7 @@ extension PDFImporter {
         leadIndex: Int,
         glyphs: [ClassifiedGlyph],
         stems: [PathSegment],
+        beamedEnds: [Int: CGFloat],
         levelByStem: [Int: Int],
         flagBand: ClosedRange<CGFloat>?,
         pitchByGlyph: [ClassifiedGlyph: DecodedPitch],
@@ -147,7 +148,8 @@ extension PDFImporter {
     ) -> RhythmElement {
         let lead = glyphs[leadIndex]
         let cluster = stemCluster(
-            startingAt: leadIndex, in: glyphs, stems: stems, pitchByGlyph: pitchByGlyph, spatium: spatium,
+            startingAt: leadIndex, in: glyphs, stems: stems, beamedEnds: beamedEnds, pitchByGlyph: pitchByGlyph,
+            spatium: spatium,
         )
         consumed.formUnion(cluster.indices)
         let (notes, noteRects) = buildChordNotes(
@@ -550,6 +552,7 @@ extension PDFImporter {
         startingAt i: Int,
         in glyphs: [ClassifiedGlyph],
         stems: [PathSegment],
+        beamedEnds: [Int: CGFloat],
         pitchByGlyph: [ClassifiedGlyph: DecodedPitch],
         spatium: CGFloat,
     ) -> Cluster {
@@ -558,7 +561,7 @@ extension PDFImporter {
         // chord mates: the other stemless heads of its column (see the same-stem test below).
         let chosen = nearestStem(
             toX: lead.geometry.origin.x, noteY: lead.geometry.origin.y,
-            stems: stems, spatium: spatium,
+            stems: stems, spatium: spatium, beamedEnds: beamedEnds,
         )
         var indices = [i]
         let mateWindow = chordMateWindowInSpaces * spatium
@@ -596,7 +599,7 @@ extension PDFImporter {
             // another voice's.
             let gStem = nearestStem(
                 toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
-                stems: stems, spatium: spatium,
+                stems: stems, spatium: spatium, beamedEnds: beamedEnds,
             )
             if let gStem, gStem.index != chosen?.index { continue }
             indices.append(j)
