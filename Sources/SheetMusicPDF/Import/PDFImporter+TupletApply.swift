@@ -98,7 +98,9 @@ extension PDFImporter {
         let strict = applyTupletMarks(elements: elements, marks: anchored, spatium: spatium)
         let bar = Fraction(numerator: timeSignature.numerator, denominator: timeSignature.denominator)
         var voices: [Int: [Int]] = [:]
-        for (index, placement) in voiceAssignment(elements: elements, staffMidY: staffMidY).enumerated() {
+        for (index, placement) in voiceAssignment(elements: elements, staffMidY: staffMidY, barLength: bar)
+            .enumerated()
+        {
             voices[placement.voice, default: []].append(index)
         }
         var out = strict

@@ -233,5 +233,39 @@
             #expect(voices[0].elements == [.chord(up.chord), .chord(whole.chord)])
             #expect(voices[1].elements == [.chord(down.chord)])
         }
+
+        /// One voice's measure rest is centred in the bar, at none of the other voice's onsets, so nothing marks the
+        /// measure as two voices — but the notes already fill the bar, and laid in their line the rest put every note
+        /// after it a bar late. It takes the voice its height gives it, and the notes keep one unbroken line.
+        @Test func aWholeRestTheLineCannotHoldTakesItsOwnVoice() {
+            let notes = [100, 160, 220, 280, 340, 400, 460, 520].map {
+                element(x: CGFloat($0), y: 495, duration: .eighth, stem: .down, midi: 36)
+            }
+            let measureRest = rest(x: 300, y: 505, duration: .whole)
+            let elements = Array(notes[..<3]) + [measureRest] + Array(notes[3...])
+            let voices = PDFImporter.assignVoices(
+                elements: elements,
+                measureXRange: xRange,
+                timeSignature: four4,
+                staffMidY: staffMidY,
+            )
+            #expect(voices.count == 2)
+            #expect(voices[0].elements == [.chord(measureRest.chord)])
+            #expect(Array(voices[1].elements) == notes.map { VoiceElement.chord($0.chord) })
+        }
+
+        /// In a bar longer than a whole note the whole rest can be the line's own: 6/4 written whole rest + half.
+        @Test func aWholeRestThatFitsTheBarStaysInTheLine() {
+            let wholeRest = rest(x: 150, y: 505, duration: .whole)
+            let half = element(x: 400, y: 495, duration: .half, stem: .down)
+            let voices = PDFImporter.assignVoices(
+                elements: [half, wholeRest],
+                measureXRange: xRange,
+                timeSignature: TimeSignature(numerator: 6, denominator: 4),
+                staffMidY: staffMidY,
+            )
+            #expect(voices.count == 1)
+            #expect(voices[0].elements == [.chord(wholeRest.chord), .chord(half.chord)])
+        }
     }
 #endif

@@ -108,7 +108,10 @@
                 element(x: 100, stem: .up, midi: 62),
                 element(x: 200, stem: .up, midi: 64),
             ]
-            let placements = PDFImporter.voiceAssignment(elements: els, staffMidY: 500)
+            let placements = PDFImporter.voiceAssignment(
+                elements: els, staffMidY: 500,
+                barLength: PDFImporter.barLength(of: TimeSignature(numerator: 4, denominator: 4)),
+            )
             #expect(placements.map(\.voice) == [0, 0, 0])
             // Input index 0 (x=300) is last; index 1 (x=100) first; index 2 mid.
             #expect(placements[0].position == 2)
@@ -130,7 +133,10 @@
                 element(x: 100, stem: .up, midi: 72),
                 element(x: 100, stem: .down, midi: 48),
             ]
-            let placements = PDFImporter.voiceAssignment(elements: els, staffMidY: 500)
+            let placements = PDFImporter.voiceAssignment(
+                elements: els, staffMidY: 500,
+                barLength: PDFImporter.barLength(of: TimeSignature(numerator: 4, denominator: 4)),
+            )
             #expect(placements[0].voice == 0)
             #expect(placements[1].voice == 1)
             let voices = PDFImporter.assignVoices(

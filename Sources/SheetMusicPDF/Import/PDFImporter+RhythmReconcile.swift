@@ -87,7 +87,7 @@ extension PDFImporter {
         // against the bar length independently. A single melodic line is a
         // single group.
         let meanY = elements.map(\.y).reduce(0, +) / CGFloat(elements.count)
-        let groups = voicePartition(elements, staffMidY: staffMidY ?? meanY)
+        let groups = voicePartition(elements, staffMidY: staffMidY ?? meanY, barLength: barLength)
         var repaired = elements
         var anyRepaired = false
         var anyUnreconciled = false
@@ -124,9 +124,13 @@ extension PDFImporter {
     /// sums — the upper voice's last eighth stretched to a quarter or dotted quarter and a kick quarter cut to an
     /// eighth, while `assignVoices` put the rest back where it belongs. Raster `どれにしようかな`: 58 of the drum staff's
     /// 80 measures, against none in the vector read of the same pages.
-    private static func voicePartition(_ elements: [RhythmElement], staffMidY: CGFloat) -> [[Int]] {
+    private static func voicePartition(
+        _ elements: [RhythmElement], staffMidY: CGFloat, barLength: Fraction,
+    ) -> [[Int]] {
         var groups: [[Int]] = [[], []]
-        for (i, placement) in voiceAssignment(elements: elements, staffMidY: staffMidY).enumerated() {
+        for (i, placement) in voiceAssignment(elements: elements, staffMidY: staffMidY, barLength: barLength)
+            .enumerated()
+        {
             groups[placement.voice].append(i)
         }
         return groups.filter { !$0.isEmpty }

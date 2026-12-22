@@ -529,6 +529,7 @@ extension PDFImporter {
             geometry,
             reconciled: reconciled,
             staffMidY: staffMidY,
+            barLength: barLength(of: ts),
             leadingCount: leadingCount,
             importMeasure: importMeasure,
             slot: slot,
@@ -601,6 +602,7 @@ extension PDFImporter {
         _ geometry: PDFGeometryCollector?,
         reconciled: [RhythmElement],
         staffMidY: CGFloat,
+        barLength: Fraction?,
         leadingCount: Int,
         importMeasure: ImportMeasure,
         slot: Int,
@@ -614,7 +616,7 @@ extension PDFImporter {
             yLines: importMeasure.staffYLines,
             pageIndex: pageIndex,
         )
-        let placements = voiceAssignment(elements: reconciled, staffMidY: staffMidY)
+        let placements = voiceAssignment(elements: reconciled, staffMidY: staffMidY, barLength: barLength)
         for (i, element) in reconciled.enumerated() {
             guard let onsetRect = element.onsetRect else { continue }
             let p = placements[i]
