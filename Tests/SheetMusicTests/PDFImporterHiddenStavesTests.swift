@@ -60,6 +60,19 @@
             }
         }
 
+        /// The names in `specs` drawn as MuseScore draws them, one glyph to a text, 7pt apart from `x`.
+        private static func glyphNames(_ specs: [PartSpec], pageIndex: Int, x: CGFloat = 10) -> [TextGlyph] {
+            specs.indices.flatMap { index in
+                Array(specs[index].name ?? "").enumerated().map { offset, character in
+                    TextGlyph(
+                        text: String(character), fontName: "Edwin", fontSize: 10, renderedSize: 10,
+                        origin: CGPoint(x: x + 7 * CGFloat(offset), y: staffTop(index) - 23), bbox: .zero,
+                        pageIndex: pageIndex,
+                    )
+                }
+            }
+        }
+
         private static func mappings(reference: [PartSpec], shown: [PartSpec]) -> [[Int]] {
             let systems = [system(reference, pageIndex: 0), system(shown, pageIndex: 1)]
             return PDFImporter.systemPartMappings(
@@ -165,6 +178,31 @@
                 + Self.names([PartSpec(name: "rit.")], pageIndex: 0, x: Self.staffLeft + 30)
             let signatures = PDFImporter.partSignatures(system, texts: texts)
             #expect(signatures.map(\.name) == [nil, "Ba."])
+        }
+
+        /// MuseScore draws a name one glyph to a text: a number in it holds no letter but is still the name's, its
+        /// second digit included. A measure number above the first staff, off the names' baseline, is not.
+        @Test func aNamesDigitsDrawnAsTheirOwnGlyphsStayInTheName() {
+            let system = Self.system([PartSpec(), PartSpec()], pageIndex: 0)
+            let measureNumber = TextGlyph(
+                text: "5", fontName: "Edwin", fontSize: 8, renderedSize: 8,
+                origin: CGPoint(x: 45, y: Self.staffTop(0) + 20), bbox: .zero, pageIndex: 0,
+            )
+            let names = Self.glyphNames([PartSpec(name: "Tn.12"), PartSpec(name: "Tn.2")], pageIndex: 0)
+            let signatures = PDFImporter.partSignatures(system, texts: names + [measureNumber])
+            #expect(signatures.map(\.name) == ["Tn.12", "Tn.2"])
+        }
+
+        /// Two parts named alike but for their number: the number tells a system showing one of them which it is.
+        @Test func aNumberDrawnApartTellsTwoLikeNamedPartsApart() {
+            let reference = [PartSpec(name: "Vo.1"), PartSpec(name: "Vo.2"), PartSpec(name: "Ba.")]
+            let shown = [reference[1], reference[2]]
+            let systems = [Self.system(reference, pageIndex: 0), Self.system(shown, pageIndex: 1)]
+            let found = PDFImporter.systemPartMappings(
+                systems: systems, reference: systems[0],
+                texts: Self.glyphNames(reference, pageIndex: 0) + Self.glyphNames(shown, pageIndex: 1),
+            )
+            #expect(found.last == [1, 2])
         }
 
         @Test func aHiddenPartRestsThroughTheSystem() {

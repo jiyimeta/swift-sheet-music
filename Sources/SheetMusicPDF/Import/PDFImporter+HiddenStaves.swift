@@ -59,9 +59,8 @@ extension PDFImporter {
         return mappings
     }
 
-    /// The signature of each of a system's parts. A margin text is a name only when it holds a letter — a measure
-    /// number or a tempo mark printed beside the first staff is not — and belongs to the part whose staves it sits
-    /// nearest, within `instrumentNameReachInSpaces`; a part's name is its texts in reading order.
+    /// The signature of each of a system's parts. A margin text (`marginNameTexts`) belongs to the part whose staves
+    /// it sits nearest, within `instrumentNameReachInSpaces`; a part's name is its texts in reading order.
     static func partSignatures(_ system: ImportSystem, texts: [TextGlyph]) -> [PartSignature] {
         let spatium = referenceLineSpacing(system)
         let left = system.parts.flatMap(\.staves).map(\.staff.xRange.lowerBound).min() ?? 0
@@ -70,9 +69,7 @@ extension PDFImporter {
             return (ys.min() ?? 0) ... (ys.max() ?? 0)
         }
         var names: [[TextGlyph]] = Array(repeating: [], count: system.parts.count)
-        for text in texts where text.pageIndex == system.pageIndex && !text.detectedFromRaster
-            && text.origin.x < left && text.text.unicodeScalars.contains(where: CharacterSet.letters.contains)
-        {
+        for text in marginNameTexts(texts, pageIndex: system.pageIndex, left: left) {
             let distances = bands.map { band -> CGFloat in
                 let y = text.origin.y
                 return band.contains(y) ? 0 : min(abs(y - band.lowerBound), abs(y - band.upperBound))
@@ -93,6 +90,34 @@ extension PDFImporter {
                 name: name.isEmpty ? nil : name,
             )
         }
+    }
+
+    /// The texts left of a system's staves (x under `left`) that make up instrument names: each one holding a letter —
+    /// a measure number or a tempo mark printed beside the first staff holds none — and each letterless one set on the
+    /// baseline of a name glyph, within `nameGlyphReachInEms` of it, taken glyph by glyph along the baseline so a
+    /// number's second digit follows its first. MuseScore draws a name one glyph to a text, so a name's digit is a
+    /// text of its own: on それが答えだ！0830 the two parts of each numbered pair read as one name, and a system showing
+    /// one of them could not tell which slot it fills — the second part's entry went to the first. A measure number
+    /// sits about two ems off the names' baseline.
+    static func marginNameTexts(_ texts: [TextGlyph], pageIndex: Int, left: CGFloat) -> [TextGlyph] {
+        let margin = texts.filter { $0.pageIndex == pageIndex && !$0.detectedFromRaster && $0.origin.x < left }
+        var inName = margin.map { $0.text.unicodeScalars.contains(where: CharacterSet.letters.contains) }
+        func beside(_ a: TextGlyph, _ b: TextGlyph) -> Bool {
+            let em = max(a.renderedSize, b.renderedSize)
+            return abs(a.origin.y - b.origin.y) <= nameBaselineToleranceInEms * em
+                && abs(a.origin.x - b.origin.x) <= nameGlyphReachInEms * em
+        }
+        var grew = true
+        while grew {
+            grew = false
+            for i in margin.indices where !inName[i]
+                && margin.indices.contains(where: { inName[$0] && beside(margin[$0], margin[i]) })
+            {
+                inName[i] = true
+                grew = true
+            }
+        }
+        return margin.indices.filter { inName[$0] }.map { margin[$0] }
     }
 
     /// The reference's parts profiled over every system laid out like it (`signatures`, one entry per such system).
@@ -201,6 +226,14 @@ extension PDFImporter {
 
     /// How far, in staff spaces, a margin name may sit from its part's staves: a two-line name centred on a staff.
     static let instrumentNameReachInSpaces: CGFloat = 2
+
+    /// How far off a name glyph's baseline, in ems, a letterless glyph may sit and still be part of the name
+    /// (`marginNameTexts`). MuseScore sets a name's glyphs on one baseline exactly; a measure number is two ems off.
+    static let nameBaselineToleranceInEms: CGFloat = 0.2
+
+    /// How far, in ems, a letterless glyph may stand from the nearest of its name's glyphs on that baseline: one glyph
+    /// over, with room for a wide one.
+    static let nameGlyphReachInEms: CGFloat = 1.5
     /// Outweighs any clef evidence: the name is what MuseScore prints to say which part a staff is.
     static let instrumentNameMatchReward = 4.0
     static let staffCountMismatchCost = 2.0
