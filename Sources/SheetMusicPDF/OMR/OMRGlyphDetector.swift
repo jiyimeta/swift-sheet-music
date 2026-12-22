@@ -128,6 +128,10 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
     /// A position holds one rest too: on `Uma Thurman`'s dotted-sixteenth run a thirty-second rest also cleared τ as
     /// a sixteenth on the same cell, the extra rest overfilled the measure, and its rests went to a second voice.
     /// Two voices' rests at one x stand two staff spaces or more apart, far outside the radius.
+    ///
+    /// And one time-signature digit: on `丸の内サディスティック`'s 6/4 a numerator decoded as both 6 and 3 on one
+    /// staff and as 6 and 5 on another, and `readTime` took whichever the glyph order put first. A numerator and
+    /// its denominator stand two staff spaces apart, and two digits side by side a digit's width.
     static func onePerPosition(
         _ scored: [ScoredGlyph], detections: [OMRDetectorDecode.Detection], family: [PositionFamily?],
         radiusPx: Double,
@@ -147,11 +151,12 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
     }
 
     /// The classes of which a position holds one (`onePerPosition`).
-    enum PositionFamily { case clef, rest }
+    enum PositionFamily { case clef, rest, timeSignature }
 
     static func positionFamily(_ className: String) -> PositionFamily? {
         if className.hasPrefix("clef") { return .clef }
         if className.hasPrefix("rest") { return .rest }
+        if className.hasPrefix("timeSig") { return .timeSignature }
         return nil
     }
 

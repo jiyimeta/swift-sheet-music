@@ -73,6 +73,12 @@
             #expect(OMRGlyphDetector.positionFamily("noteheadBlack") == nil)
         }
 
+        /// A time-signature digit is a family of its own: a 6 and a 3 on one cell are one digit.
+        @Test func timeSignatureClassesAreAFamily() {
+            #expect(["timeSig3", "timeSig6", "timeSigCommon"].map(OMRGlyphDetector.positionFamily)
+                == [.timeSignature, .timeSignature, .timeSignature])
+        }
+
         /// Clefs keep the pass they had: an octave sibling on the same cell goes.
         @Test func aClefsOctaveSiblingOnTheSameCellGoes() {
             let cell = CGPoint(x: 100, y: 100)

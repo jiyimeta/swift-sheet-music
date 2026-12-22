@@ -15,7 +15,26 @@ extension PDFImporter {
     /// change, not this measure's own (see `isLeadingRegionTerminator`).
     ///
     /// Digits off the staff (`isOffStaffDigit`) are not read; an empty `staffYLines` keeps every digit.
-    static func readTime(from glyphs: [ClassifiedGlyph], staffYLines: [CGFloat] = []) -> TimeSignature? {
+    ///
+    /// A lone digit gives way to `systemTime`, the signature the system's other staves read at this measure
+    /// (`systemTimeConsensus`): a lone digit is half a signature whose other half the detector missed, and its
+    /// `n/4` fallback re-metered the staff. Raster `丸の内サディスティック`: staff 1 kept only the 4 of a 6/4,
+    /// read 4/4, and reconciliation cut the first note of 58 bars to fit.
+    static func readTime(
+        from glyphs: [ClassifiedGlyph], staffYLines: [CGFloat] = [], systemTime: TimeSignature? = nil,
+    ) -> TimeSignature? {
+        guard let read = readTimeDetail(from: glyphs, staffYLines: staffYLines) else { return nil }
+        if read.isLoneDigit, let systemTime { return systemTime }
+        return read.signature
+    }
+
+    /// A measure's own leading signature, and whether it came from a lone digit (`parseStackedDigits`' fallback).
+    struct TimeRead {
+        var signature: TimeSignature
+        var isLoneDigit = false
+    }
+
+    static func readTimeDetail(from glyphs: [ClassifiedGlyph], staffYLines: [CGFloat] = []) -> TimeRead? {
         let glyphs = glyphs.filter { !isOffStaffDigit($0, staffYLines: staffYLines) }
         for glyph in glyphs {
             if isLeadingRegionTerminator(glyph.semantic) { return nil }
@@ -24,15 +43,37 @@ extension PDFImporter {
             // itself is kept, so re-engraving the imported score draws the C the page had rather than a 4
             // over a 4.
             case .timeSignatureCommon:
-                return TimeSignature(numerator: 4, denominator: 4, symbol: .common)
+                return TimeRead(signature: TimeSignature(numerator: 4, denominator: 4, symbol: .common))
             case .timeSignatureCutTime:
-                return TimeSignature(numerator: 2, denominator: 2, symbol: .cutCommon)
+                return TimeRead(signature: TimeSignature(numerator: 2, denominator: 2, symbol: .cutCommon))
             case .timeSignatureDigit:
                 return parseStackedDigits(from: glyphs)
             default: continue
             }
         }
         return nil
+    }
+
+    /// Per measure index of one system, the signature its staves read from more than a lone digit, when one
+    /// reading has more staves than any other. A system's staves share their meter; the staves that read it whole
+    /// outvote a detector miss on one of them.
+    static func systemTimeConsensus(_ staves: [ImportStaff]) -> [Int: TimeSignature] {
+        var votes: [Int: [[Int]: (signature: TimeSignature, count: Int)]] = [:]
+        for staff in staves {
+            for (index, measure) in staff.measures.enumerated() {
+                let sorted = measure.glyphs.sorted { $0.geometry.origin.x < $1.geometry.origin.x }
+                guard let read = readTimeDetail(from: sorted, staffYLines: measure.staffYLines),
+                      !read.isLoneDigit
+                else { continue }
+                let key = [read.signature.numerator, read.signature.denominator]
+                votes[index, default: [:]][key, default: (read.signature, 0)].count += 1
+            }
+        }
+        return votes.compactMapValues { readings in
+            let ranked = readings.values.sorted { $0.count > $1.count }
+            guard let first = ranked.first, ranked.count == 1 || first.count > ranked[1].count else { return nil }
+            return first.signature
+        }
     }
 
     /// Group digit glyphs by x-cluster (within 3pt). Within a cluster
@@ -44,25 +85,25 @@ extension PDFImporter {
     /// leading signature and a trailing courtesy still reads the leading one.
     private static func parseStackedDigits(
         from glyphs: [ClassifiedGlyph],
-    ) -> TimeSignature? {
+    ) -> TimeRead? {
         let digits = collectDigits(from: glyphs)
         guard !digits.isEmpty else { return nil }
         let clusters = clusterDigitsByX(digits)
         let firstCluster = clusters[0]
         if firstCluster.count >= 2 {
             let sortedByY = firstCluster.sorted { $0.y > $1.y }
-            return TimeSignature(
+            return TimeRead(signature: TimeSignature(
                 numerator: sortedByY[0].n,
                 denominator: sortedByY[1].n,
-            )
+            ))
         }
         if clusters.count >= 2 {
-            return TimeSignature(
+            return TimeRead(signature: TimeSignature(
                 numerator: firstCluster[0].n,
                 denominator: clusters[1][0].n,
-            )
+            ))
         }
-        return TimeSignature(numerator: firstCluster[0].n, denominator: 4)
+        return TimeRead(signature: TimeSignature(numerator: firstCluster[0].n, denominator: 4), isLoneDigit: true)
     }
 
     private struct DigitGlyph {

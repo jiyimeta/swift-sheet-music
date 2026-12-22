@@ -197,6 +197,7 @@ extension PDFImporter {
         let systemStaffTops = system.parts
             .flatMap(\.staves)
             .map { $0.staff.yLines.last ?? -.greatestFiniteMagnitude }
+        let systemTime = systemTimeConsensus(system.parts.flatMap(\.staves))
         // `refForSystemPart`: the reference part each of this system's parts
         // fills — the identity on a full system; on an under-full one, the
         // parts it shows matched to theirs. See `systemPartMappings`.
@@ -229,6 +230,7 @@ extension PDFImporter {
                     graceSizeThreshold: staffGraceSizeThreshold(graceSizeThreshold, for: importStaff),
                     clefOverride: clefOverrides[slot],
                     clefConsensus: clefConsensus[slot]?[sysIndex],
+                    systemTime: systemTime,
                     rasterRead: rasterRead,
                     nextStaffTopY: nextStaffTopY,
                     state: &state,
@@ -321,6 +323,7 @@ extension PDFImporter {
         graceSizeThreshold: CGFloat,
         clefOverride: Clef?,
         clefConsensus: Clef?,
+        systemTime: [Int: TimeSignature],
         rasterRead: Bool,
         nextStaffTopY: CGFloat?,
         state: inout StaffStateMap,
@@ -332,7 +335,7 @@ extension PDFImporter {
     ) -> [Measure] {
         var events = scoreStateEvents(
             staff: importStaff, texts: [],
-            diagnostics: options.diagnostics, report: options.report, location: location,
+            diagnostics: options.diagnostics, report: options.report, location: location, systemTime: systemTime,
         )
         // Resolve this system's opening clef against the slot's other
         // systems before anything reads it. Ahead of the F8va remap on

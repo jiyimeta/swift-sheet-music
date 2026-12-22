@@ -15,7 +15,7 @@ extension PDFImporter {
     static func scoreStateEvents(
         staff: ImportStaff, texts: [TextGlyph],
         diagnostics: ((PDFImportDiagnostic) -> Void)? = nil, report: PDFImportReportCollector? = nil,
-        location: String = "",
+        location: String = "", systemTime: [Int: TimeSignature] = [:],
     ) -> [ScoreStateEvent] {
         var events: [ScoreStateEvent] = []
         // Running clef across measures: a mid-piece key signature can sit on a
@@ -49,7 +49,7 @@ extension PDFImporter {
                 runningKey = key
                 events.append(.keySignature(key, atMeasureIndex: i))
             }
-            if let timeSig = readTime(from: sorted, staffYLines: measure.staffYLines) {
+            if let timeSig = readTime(from: sorted, staffYLines: measure.staffYLines, systemTime: systemTime[i]) {
                 // Validate before the signature enters the score state: a PDF
                 // is hostile input, and stray digit glyphs (e.g. a horizontal
                 // "90" from a metronome number engraved with SMuFL time-sig
