@@ -37,6 +37,10 @@ extension PDFImporter {
         /// A raster number's wider search window, tried when the run its anchor bounds does not scale cleanly. See
         /// `rasterDigitWindow`.
         var fallbackWindow: ClosedRange<CGFloat>?
+        /// A number read off raster ink. Its bracket may be drawn in lines the raster did not yield (`公私混同`'s
+        /// triplets, bracketed in the vector PDF, anchor to their beams in its render), so its `.beam` anchor does not
+        /// say that no bracket was drawn.
+        var fromRaster = false
     }
 
     /// How far outside the staff (in spatia) a tuplet number may sit.
@@ -203,13 +207,19 @@ extension PDFImporter {
             let span: ClosedRange<CGFloat>
             let anchor: TupletMark.Anchor
             if inBand, let bracket = bracketSpan(
-                digit: glyph, paths: paths, spatium: spatium, pageIndex: pageIndex,
-            ) ?? slopedBracketSpan(digit: glyph, paths: paths, spatium: spatium, pageIndex: pageIndex) {
+                digit: glyph, paths: paths, spatium: spatium, pageIndex: pageIndex, hooksHangDown: y > topY,
+            ) ?? slopedBracketSpan(
+                digit: glyph, paths: paths, spatium: spatium, pageIndex: pageIndex, hooksHangDown: y > topY,
+            ) {
                 (span, anchor) = (bracket, .bracket)
             } else if baselineInBand, let window = beamWindow(
                 digit: glyph, paths: paths, spatium: spatium, pageIndex: pageIndex,
             ) {
                 (span, anchor) = (window, .beam)
+            } else if !inBand, let bracket = outerBracketSpan(
+                digit: glyph, paths: paths, staffYLines: staffYLines, spatium: spatium, pageIndex: pageIndex,
+            ) {
+                (span, anchor) = (bracket, .bracket)
             } else if !baselineInBand, let window = outerBeamWindow(
                 digit: glyph, paths: paths, staffYLines: staffYLines, spatium: spatium, pageIndex: pageIndex,
             ) {
@@ -226,6 +236,7 @@ extension PDFImporter {
                 digitOrigin: glyph.origin,
                 anchor: anchor,
                 fallbackWindow: fallback == span ? nil : fallback,
+                fromRaster: glyph.detectedFromRaster,
             ))
         }
         return marks.sorted { $0.xRange.lowerBound < $1.xRange.lowerBound }
@@ -237,10 +248,10 @@ extension PDFImporter {
     /// left of the digit and one starting right of it, each with a short
     /// vertical hook at its OUTER end. The digit sits in the gap between
     /// them — that gap is why MuseScore splits the arm in two, and it is
-    /// what makes the pattern unmistakable.
-    private static func bracketSpan(
+    /// what makes the pattern unmistakable. The hooks turn toward the notes: down when `hooksHangDown`.
+    static func bracketSpan(
         digit: TextGlyph, paths: [PathSegment],
-        spatium: CGFloat, pageIndex: Int,
+        spatium: CGFloat, pageIndex: Int, hooksHangDown: Bool,
     ) -> ClosedRange<CGFloat>? {
         let digitY = digit.origin.y
         let arms = paths.filter {
@@ -263,21 +274,10 @@ extension PDFImporter {
         else { return nil }
         let lo = left.rect.minX
         let hi = right.rect.maxX
-        guard hi > lo, hasHook(
-            paths,
-            atX: lo,
-            armY: left.rect.midY,
-            spatium: spatium,
-            pageIndex: pageIndex,
-        ),
-            hasHook(
-                paths,
-                atX: hi,
-                armY: right.rect.midY,
-                spatium: spatium,
-                pageIndex: pageIndex,
-            )
-        else { return nil }
+        let hooked = [(lo, left.rect.midY), (hi, right.rect.midY)].allSatisfy { x, armY in
+            hasHook(paths, atX: x, armY: armY, hangingDown: hooksHangDown, spatium: spatium, pageIndex: pageIndex)
+        }
+        guard hi > lo, hooked else { return nil }
         return lo ... hi
     }
 
@@ -375,9 +375,13 @@ extension PDFImporter {
             ... (raw.upperBound + beamEndpointPad)
     }
 
-    /// Whether a short vertical hook stands at `x` next to the arm's y.
+    /// Whether a short vertical hook stands at `x` next to the arm's y, hanging below it or standing above it.
+    ///
+    /// MuseScore turns a bracket's hooks toward its notes, so the side says which of two staves a bracket between
+    /// them numbers. On `アンパンマンのマーチ` a drum triplet's bracket, hanging over the drum staff 5 sp above it,
+    /// stood 0.8pt inside the band under the staff above, and was read there, over a whole rest.
     private static func hasHook(
-        _ paths: [PathSegment], atX x: CGFloat, armY: CGFloat,
+        _ paths: [PathSegment], atX x: CGFloat, armY: CGFloat, hangingDown: Bool,
         spatium: CGFloat, pageIndex: Int,
     ) -> Bool {
         paths.contains {
@@ -387,6 +391,7 @@ extension PDFImporter {
                 && $0.rect.height <= 2 * spatium
                 && $0.rect.minY <= armY + 0.5 * spatium
                 && $0.rect.maxY >= armY - 0.5 * spatium
+                && (hangingDown ? $0.rect.midY < armY : $0.rect.midY > armY)
         }
     }
 }

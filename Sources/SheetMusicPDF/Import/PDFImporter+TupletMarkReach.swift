@@ -5,7 +5,8 @@ import Foundation
 import SheetMusicCore
 
 /// TUPLET NUMBERS THE LEVEL-BRACKET AND IN-BAND-BEAM ANCHORS DO NOT REACH (see PDFImporter+TupletMark): a bracket
-/// MuseScore sloped to follow its notes, and a beam so far outside the staff that its number stands past the band.
+/// MuseScore sloped to follow its notes, and a bracket or a beam so far outside the staff that its number stands past
+/// the band.
 /// Both are read from vector paths only. A raster page has no bracket at all; its numbers search `rasterDigitWindow`.
 extension PDFImporter {
     /// How far (in spatia) the line through a sloped bracket's two arm ends may pass from the digit's middle.
@@ -29,13 +30,14 @@ extension PDFImporter {
     /// MuseScore slopes a bracket to follow its notes, and a sloped stroke is none of the path kinds the walk keeps,
     /// so `bracketSpan` never sees its arms. Its two hooks are vertical and are kept: a bracket is two short
     /// verticals, one each side of the digit, both hanging down from their arm (a bracket above its notes) or both
-    /// standing up from it (one below), and the line joining their arm ends passes through the middle of the digit.
+    /// standing up from it (one below, `hooksHangDown` false), and the line joining their arm ends passes through
+    /// the middle of the digit.
     /// Measured on a drum part (`score_2d0b92adaddd4244`, MuseScore 4 in the MScore face): four of its seventeen
     /// triplet numbers sit on sloped brackets, and none of the four was read before. Vector only: on a raster page
     /// the short verticals include the strokes of glyphs.
     static func slopedBracketSpan(
         digit: TextGlyph, paths: [PathSegment],
-        spatium: CGFloat, pageIndex: Int,
+        spatium: CGFloat, pageIndex: Int, hooksHangDown: Bool,
     ) -> ClosedRange<CGFloat>? {
         let extent = digitExtent(digit)
         let reach = tupletBracketArmMaxSpatia * spatium
@@ -57,9 +59,8 @@ extension PDFImporter {
         guard hi > lo else { return nil }
         let middleX = (extent.lowerBound + extent.upperBound) / 2
         let fraction = (middleX - lo) / (hi - lo)
-        let miss = [(left.rect.maxY, right.rect.maxY), (left.rect.minY, right.rect.minY)].map { leftY, rightY in
-            abs(leftY + (rightY - leftY) * fraction - middleY)
-        }.min() ?? .infinity
+        let (leftY, rightY) = hooksHangDown ? (left.rect.maxY, right.rect.maxY) : (left.rect.minY, right.rect.minY)
+        let miss = abs(leftY + (rightY - leftY) * fraction - middleY)
         guard miss <= tupletSlopedArmDigitTolSpatia * spatium else { return nil }
         return lo ... hi
     }
@@ -111,6 +112,43 @@ extension PDFImporter {
         }
         guard let nearest = owned.map(\.gap).min(), nearest <= tupletOuterBeamGapSpatia * spatium else { return nil }
         return owned.map(\.span).min { ($0.upperBound - $0.lowerBound) < ($1.upperBound - $1.lowerBound) }
+    }
+
+    /// How far (in spatia) short of the middle of a number beyond the band a stem of this staff may end, under the
+    /// bracket that number labels.
+    ///
+    /// Measured on `アンパンマンのマーチ`'s drum staff, where a triplet's bracket stands 5 sp over the staff, clear of
+    /// a beamed pair: the stem that stands on the staff ends 2.3 sp short of the number's middle. `3` is headroom
+    /// over that, and under the 3.7 sp or more a number beyond the band stands from the staff's outer line, so a bar
+    /// line cannot pass for such a stem.
+    static let tupletOuterBracketStemReachSpatia: CGFloat = 3
+
+    /// The span of a level bracket whose number stands BEYOND the band, or nil.
+    ///
+    /// MuseScore stands a bracket clear of the stems and beams under it, so over a beamed group with stems up (or
+    /// under one with stems down) it can stand past `tupletMarkBandSpatia`, where its number may sit in the band of
+    /// the next staff. The bracket proves it is this staff's twice: its hooks turn toward this staff (`hasHook`),
+    /// and a stem standing on this staff ends inside its span within `tupletOuterBracketStemReachSpatia` of the
+    /// number.
+    static func outerBracketSpan(
+        digit: TextGlyph, paths: [PathSegment], staffYLines: [CGFloat],
+        spatium: CGFloat, pageIndex: Int,
+    ) -> ClosedRange<CGFloat>? {
+        guard let bottomY = staffYLines.min(), let topY = staffYLines.max() else { return nil }
+        let above = digit.origin.y > topY
+        guard let span = bracketSpan(
+            digit: digit, paths: paths, spatium: spatium, pageIndex: pageIndex, hooksHangDown: above,
+        ) else { return nil }
+        let middleY = digit.origin.y + tupletDigitInkHeightPerEm * digit.renderedSize / 2
+        let reach = tupletOuterBracketStemReachSpatia * spatium
+        let reached = paths.contains { stem in
+            guard stem.kind == .vertical, stem.pageIndex == pageIndex, !stem.detectedFromRaster,
+                  span.contains(stem.rect.midX), stem.rect.minY <= topY, stem.rect.maxY >= bottomY
+            else { return false }
+            let gap = above ? middleY - stem.rect.maxY : stem.rect.minY - middleY
+            return gap > 0 && gap <= reach
+        }
+        return reached ? span : nil
     }
 
     /// The search window of a number the raster detector found: as far each side of the digit as a bracket arm can

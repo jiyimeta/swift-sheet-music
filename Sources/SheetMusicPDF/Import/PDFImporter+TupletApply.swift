@@ -52,24 +52,34 @@ extension PDFImporter {
     /// keeps out a stem-down note a quarter space left of the span (`stemDownDistractorJustOutsideTheSpanGetsNoSlack`).
     static let tupletStemDownSlackSpatia: CGFloat = 0.1
 
+    /// How far (in spatia) past the middle line, on the side away from a bracket's number, a rest stands that is the
+    /// other voice's.
+    ///
+    /// MuseScore moves each voice's rests toward its own stems: on `My_Best_Friend`'s drum staff the upper voice's
+    /// rests stand 1.0 and 2.0 sp over the middle line and the lower voice's 0.85 and 2.0 sp under it, while a single
+    /// voice's rests (`公私混同`'s eighth rests in its triplets) stand on it. `0.5` splits them.
+    static let tupletOtherVoiceRestSpatia: CGFloat = 0.5
+
     /// Apply every mark, scaling its members' durations and flagging them
     /// `inTuplet`. Marks whose member run fails the clean-sum gate are
-    /// dropped and their notes left at their straight values.
+    /// dropped and their notes left at their straight values. `staffMidY`, the middle line, tells a bracket's own
+    /// rests from the other voice's (`ownRests`).
     static func applyTupletMarks(
         elements: [RhythmElement],
         marks: [TupletMark],
         spatium: CGFloat,
+        staffMidY: CGFloat? = nil,
     ) -> [RhythmElement] {
         guard !marks.isEmpty, !elements.isEmpty else { return elements }
         var out = elements
         var claimed = Set<Int>()
         for mark in marks {
             let before = claimed.count
-            applyMark(mark, elements: &out, claimed: &claimed, spatium: spatium)
+            applyMark(mark, elements: &out, claimed: &claimed, spatium: spatium, staffMidY: staffMidY)
             if claimed.count == before, let window = mark.fallbackWindow {
                 var wide = mark
                 (wide.xRange, wide.anchor, wide.fallbackWindow) = (window, .window, nil)
-                applyMark(wide, elements: &out, claimed: &claimed, spatium: spatium)
+                applyMark(wide, elements: &out, claimed: &claimed, spatium: spatium, staffMidY: staffMidY)
             }
         }
         return out
@@ -88,14 +98,14 @@ extension PDFImporter {
         elements: [RhythmElement], marks: [TupletMark], spatium: CGFloat,
         timeSignature: TimeSignature, staffMidY: CGFloat,
     ) -> [RhythmElement] {
-        let read = applyTupletMarks(elements: elements, marks: marks, spatium: spatium)
+        let read = applyTupletMarks(elements: elements, marks: marks, spatium: spatium, staffMidY: staffMidY)
         let anchored = marks.filter { $0.anchor != .window }.map { mark in
             var anchored = mark
             anchored.fallbackWindow = nil
             return anchored
         }
         guard anchored != marks, timeSignature.numerator > 0, timeSignature.denominator > 0 else { return read }
-        let strict = applyTupletMarks(elements: elements, marks: anchored, spatium: spatium)
+        let strict = applyTupletMarks(elements: elements, marks: anchored, spatium: spatium, staffMidY: staffMidY)
         let bar = Fraction(numerator: timeSignature.numerator, denominator: timeSignature.denominator)
         var voices: [Int: [Int]] = [:]
         for (index, placement) in voiceAssignment(elements: elements, staffMidY: staffMidY, barLength: bar)
@@ -123,11 +133,18 @@ extension PDFImporter {
 
     private static func applyMark(
         _ mark: TupletMark, elements: inout [RhythmElement], claimed: inout Set<Int>, spatium: CGFloat,
+        staffMidY: CGFloat?,
     ) {
         let widened = windowIndices(mark: mark, in: elements, claimed: claimed, widen: true, spatium: spatium)
         guard widened.count >= 2 else { return }
         if mark.anchor == .bracket {
-            applyBracket(mark, widened: widened, elements: &elements, claimed: &claimed, spatium: spatium)
+            let sided = staffMidY.map { ownRests(widened, of: mark, in: elements, staffMidY: $0, spatium: spatium) }
+            let strict = windowIndices(mark: mark, in: elements, claimed: claimed, widen: false, spatium: spatium)
+            for window in [widened, strict, sided ?? []] where window.count >= 2 {
+                guard let scale = cleanScale(window, in: elements, mark: mark) else { continue }
+                apply(window, scale: scale, to: &elements, claimed: &claimed)
+                return
+            }
         } else if let run = bestRun(widened, in: elements, mark: mark, spatium: spatium),
                   let scale = cleanScale(run, in: elements, mark: mark)
         {
@@ -135,26 +152,24 @@ extension PDFImporter {
         }
     }
 
-    /// A `.bracket` mark's span is authoritative, so the widened window is
-    /// tried first; if slack swept in a neighbour that breaks the
-    /// clean-sum gate, retry once with the STRICT (unwidened) window
-    /// before giving up on the whole mark. Losing an authoritative bracket
-    /// entirely to a slack heuristic is worse than falling back to exact
-    /// containment.
-    private static func applyBracket(
-        _ mark: TupletMark, widened: [Int],
-        elements: inout [RhythmElement], claimed: inout Set<Int>, spatium: CGFloat,
-    ) {
-        if let scale = cleanScale(widened, in: elements, mark: mark) {
-            apply(widened, scale: scale, to: &elements, claimed: &claimed)
-            return
+    /// The widened window of a `.bracket` mark without the rests that stand on the far side of the middle line from
+    /// its number (`tupletOtherVoiceRestSpatia`).
+    ///
+    /// A `.bracket` mark's span is authoritative, so `applyMark` tries the widened window first; if slack swept in a
+    /// neighbour that breaks the clean-sum gate, it retries with the STRICT (unwidened) window, and then with this one,
+    /// before giving up on the whole mark. Losing an authoritative bracket entirely to a slack heuristic is worse than
+    /// falling back to exact containment. This last window is for the other voice's rest under the bracket: on
+    /// `My_Best_Friend`'s drum staff the lower voice's eighth rest stood under a sextuplet (a rest and five toms), and
+    /// with it the run did not scale cleanly.
+    private static func ownRests(
+        _ widened: [Int], of mark: TupletMark, in elements: [RhythmElement], staffMidY: CGFloat, spatium: CGFloat,
+    ) -> [Int] {
+        let above = mark.digitOrigin.y > staffMidY
+        return widened.filter { idx in
+            guard elements[idx].isRest else { return true }
+            let past = above ? staffMidY - elements[idx].y : elements[idx].y - staffMidY
+            return past < tupletOtherVoiceRestSpatia * spatium
         }
-        let strict = windowIndices(
-            mark: mark, in: elements, claimed: claimed, widen: false, spatium: spatium,
-        )
-        guard strict.count >= 2, let scale = cleanScale(strict, in: elements, mark: mark)
-        else { return }
-        apply(strict, scale: scale, to: &elements, claimed: &claimed)
     }
 
     /// Indices of unclaimed elements inside `mark`'s span, in x-order.
@@ -162,7 +177,11 @@ extension PDFImporter {
     /// (`tupletWindowSlackSpatia`), applied per element and direction-
     /// aware rather than uniformly:
     ///   * A REST has no stem to anchor to, so it gets the slack on BOTH
-    ///     sides.
+    ///     sides — except under a vector `.beam` mark, which gets none: MuseScore leaves a tuplet's bracket off only
+    ///     when its first and last members are notes on one beam, so a rest in a beam-anchored tuplet stands between
+    ///     the beam's stems. On `Groovynight`'s drum staff the other voice's rests just past a sixteenth triplet's
+    ///     beam (a sixteenth rest 1.8pt, a quarter rest 2.3pt past its last stem) made a run nearer the digit than
+    ///     the triplet's own first note did, and took its place. A raster mark keeps the slack (`fromRaster`).
     ///   * A stem-UP (or direction-unknown) note's origin sits left of its
     ///     own stem, so it gets the slack on the LOWER bound only.
     ///   * A stem-DOWN note's origin sits at or just left of its own stem
@@ -184,8 +203,9 @@ extension PDFImporter {
                 let lower: CGFloat
                 let upper: CGFloat
                 if element.isRest {
-                    lower = mark.xRange.lowerBound - slack
-                    upper = mark.xRange.upperBound + slack
+                    let restSlack = mark.anchor == .beam && !mark.fromRaster ? 0 : slack
+                    lower = mark.xRange.lowerBound - restSlack
+                    upper = mark.xRange.upperBound + restSlack
                 } else if element.stemDirection == .down {
                     lower = mark.xRange.lowerBound - stemDownSlack
                     upper = mark.xRange.upperBound

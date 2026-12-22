@@ -253,7 +253,7 @@
         /// swept into the widened window, the 4-element sum (3 straight
         /// eighths + one dotted eighth = 9/16) would ITSELF scale to a
         /// clean value (9/16 × 2/3 = 3/8, a dotted quarter) and pass the
-        /// clean-sum gate on the first try — meaning `applyBracket` would
+        /// clean-sum gate on the first try — meaning `applyMark` would
         /// never reach its strict-window retry, which (independent of the
         /// `.down` branch) would have excluded the distractor anyway since
         /// its retry slack is always 0. A plain-sixteenth distractor does
