@@ -617,12 +617,13 @@ extension PDFImporter {
             pageIndex: pageIndex,
         )
         let placements = voiceAssignment(elements: reconciled, staffMidY: staffMidY, barLength: barLength)
+        let voiceIndices = voiceElementIndices(elements: reconciled, placements: placements)
         for (i, element) in reconciled.enumerated() {
             guard let onsetRect = element.onsetRect else { continue }
             let p = placements[i]
             // Voice 0's chord/rest indices are shifted right by the leading
             // clef/key/time elements prepended into finalVoices[0].
-            let elementIndex = p.position + (p.voice == 0 ? leadingCount : 0)
+            let elementIndex = voiceIndices[i] + (p.voice == 0 ? leadingCount : 0)
             assert(
                 element.isRest || element.noteRects.count == element.chord.notes.count,
                 "PDF geometry: noteRects/notes misaligned",

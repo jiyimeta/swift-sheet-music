@@ -339,6 +339,11 @@ struct RhythmElement {
         tupletRatio != nil
     }
 
+    /// Part of the bar that this element's voice leaves unwritten just before it. MuseScore lets a second voice
+    /// drop its rests, and the voice then resumes after a stretch no glyph covers. The metric-sum reconciliation sets
+    /// it (`hiddenGap`), and `assignVoices` writes it as a `.locationShift` ahead of the element.
+    var hiddenGapBefore: Fraction?
+
     /// Per-note rects (PDF page coords, y-up), aligned 1:1 with
     /// `chord.notes` in deduped survivor order. Populated only on the
     /// geometry-capture path (`parseWithGeometry`); empty for rests and on

@@ -59,6 +59,10 @@ extension PDFImporter {
                 if occupied.contains(key) {
                     emitVoice3Warning(diagnostics, report: report, location: location)
                 }
+                if let gap = u.hiddenGapBefore {
+                    elems.append(.locationShift(delta: gap))
+                    ratios.append(nil)
+                }
                 elems.append(.chord(u.chord))
                 ratios.append(u.tupletRatio)
                 occupied.insert(key)
@@ -146,6 +150,20 @@ extension PDFImporter {
             counts[voice] += 1
         }
         return result
+    }
+
+    /// Where each element lands in its voice's element list as `assignVoices` builds it: its position, plus one for
+    /// every hidden gap (`hiddenGapBefore`) written as a `.locationShift` up to and including its own. One entry per
+    /// input element, in input order.
+    static func voiceElementIndices(
+        elements: [RhythmElement], placements: [(voice: Int, position: Int)],
+    ) -> [Int] {
+        placements.map { placement in
+            placement.position + zip(elements, placements).count { element, other in
+                other.voice == placement.voice && other.position <= placement.position
+                    && element.hiddenGapBefore != nil
+            }
+        }
     }
 
     /// The bar `timeSignature` gives, in whole notes; `nil` for a signature `Fraction` cannot hold.

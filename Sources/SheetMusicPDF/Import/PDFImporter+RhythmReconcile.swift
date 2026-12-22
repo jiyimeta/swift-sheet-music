@@ -23,6 +23,9 @@ import SheetMusicCore
 // rest, whose length is the bar's, not a whole note's (see
 // `normalizeMeasureRest`).
 //
+// In a two-voice measure it can also close a short voice with a gap the voice never wrote (`hiddenGap`): no value
+// changes, only where the voice resumes.
+//
 // Invariants (the reason this pass is safe to run over an
 // already-99.9%-correct decode):
 //   * A voice that ALREADY sums to the bar length is never touched — so
@@ -96,6 +99,7 @@ extension PDFImporter {
                 indices: group,
                 barLength: barLength,
                 spatium: spatium,
+                twoVoices: groups.count == 2,
                 elements: &repaired,
                 diagnostics: diagnostics,
                 location: location,
@@ -147,6 +151,7 @@ extension PDFImporter {
         indices: [Int],
         barLength: Fraction,
         spatium: CGFloat,
+        twoVoices: Bool,
         elements: inout [RhythmElement],
         diagnostics: ((PDFImportDiagnostic) -> Void)?,
         location: String,
@@ -231,6 +236,11 @@ extension PDFImporter {
                 best = choice
             }
         }
+        // A short voice of a two-voice measure may have left part of the bar unwritten (`hiddenGap`).
+        let deficit = barLength - currentSum
+        if twoVoices, closeWithHiddenGap(indices, deficit, stretchResidual: best?.spacingError, &elements) {
+            return .repaired
+        }
 
         guard let choice = best else {
             // No single-note straight repair reaches the bar length. Before
@@ -259,7 +269,7 @@ extension PDFImporter {
     }
 
     /// One viable single-note repair, with the tie-break keys.
-    private struct RepairChoice {
+    struct RepairChoice {
         var index: Int
         var duration: NoteDuration
         var lowConfidence: Bool
