@@ -59,6 +59,14 @@ extension PDFImporter {
         var full: CGFloat
         var group: CGFloat
         var stubOverlap: CGFloat
+        /// `beamEndpointPad` for full-beam membership, scaled to the staff: `endpointPadSpatia` of it, never more
+        /// than the 1.5pt fitted on full-size staves (0.3 sp at the corpus' 5pt).
+        var endpointPad: CGFloat = beamEndpointPad
+
+        /// Full-beam membership's endpoint pad, in spatia. On `Am I ready`'s drum staff (sp 3.3) a sixteenth's
+        /// beamlet ended 1.4pt short of the next note's stem, inside the absolute 1.5pt; the beamlet was then
+        /// filed as a two-stem beam and the eighth after it read as a sixteenth in 15 bars.
+        static let endpointPadSpatia: CGFloat = 0.3
 
         /// Level-counting reach, in spatia (was 15pt ≈ 3–4.5sp — too wide on a
         /// small drum staff, where it crossed into the neighbour).
@@ -75,6 +83,7 @@ extension PDFImporter {
                 full: fullSpatia * sp,
                 group: groupSpatia * sp,
                 stubOverlap: stubOverlapSpatia * sp,
+                endpointPad: min(beamEndpointPad, endpointPadSpatia * sp),
             )
         }
     }
@@ -88,12 +97,12 @@ extension PDFImporter {
         _ beam: PathSegment, stem s: StemInfo, reach: BeamReach,
     ) -> Bool {
         guard let q = beam.quad else {
-            return s.x >= beam.rect.minX - beamEndpointPad
-                && s.x <= beam.rect.maxX + beamEndpointPad
+            return s.x >= beam.rect.minX - reach.endpointPad
+                && s.x <= beam.rect.maxX + reach.endpointPad
                 && s.beamEndDistance(to: beam.rect.midY) <= reach.full
         }
-        guard s.x >= q.xRange.lowerBound - beamEndpointPad,
-              s.x <= q.xRange.upperBound + beamEndpointPad
+        guard s.x >= q.xRange.lowerBound - reach.endpointPad,
+              s.x <= q.xRange.upperBound + reach.endpointPad
         else { return false }
         let edgeMid = (q.topY(at: s.x) + q.botY(at: s.x)) / 2
         return s.beamEndDistance(to: edgeMid) <= reach.full
