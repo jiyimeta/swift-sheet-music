@@ -232,9 +232,10 @@
             #expect(rhythm.first.map { Set($0.chord.notes.map(\.pitch)) } == [37, 38])
         }
 
-        /// A mirrored head at the lead's position that decodes to the SAME pitch still does not join: the chord
-        /// would drop it as a duplicate.
-        @Test func aSamePitchUnisonMateIsNotFoldedIntoTheChord() {
+        /// A mirrored head at the lead's position that decodes to the SAME pitch, on the lead's own stem, joins the
+        /// chord even though the chord keeps one note for the two: split off, it was a chord of its own after the lead,
+        /// and every later note of the voice moved back by its length.
+        @Test func aSamePitchUnisonMateOnTheLeadsStemJoinsTheChord() {
             let (left, leftPitch) = notehead(x: 100, y: 500, midi: 71)
             let (right, rightPitch) = notehead(x: 106, y: 500, midi: 71)
             let rhythm = PDFImporter.decodeRhythm(
@@ -242,7 +243,42 @@
                 decoded: [leftPitch, rightPitch],
                 paths: [stem(x: 106, yMin: 500, yMax: 530)],
             )
+            #expect(rhythm.count == 1)
+            #expect(rhythm.first?.chord.notes.map(\.pitch) == [71])
+        }
+
+        /// Two stemless heads at one position, side by side, stay two: with no stem to share, nothing says they
+        /// sound together.
+        @Test func aSamePitchUnisonWithoutAStemStaysApart() {
+            let (left, leftPitch) = notehead(x: 100, y: 500, midi: 71)
+            let (right, rightPitch) = notehead(x: 106, y: 500, midi: 71)
+            let rhythm = PDFImporter.decodeRhythm(
+                measure: measure([left, right]), decoded: [leftPitch, rightPitch], paths: [],
+            )
             #expect(rhythm.count == 2)
+        }
+
+        /// A chord's upper head standing just past the stem window, a point and a half left of the lower head, is
+        /// still one head of the chord, not a stemless quarter of its own beside it. `measure` engraves a 5pt staff
+        /// space, so the 1.4 sp window reaches 7pt: the lower head's origin is 6pt from the stem, the upper's 7.5pt.
+        @Test func aHeadJustPastTheStemWindowStaysInItsChord() {
+            let (upper, upperPitch) = notehead(x: 98.5, y: 510, midi: 45)
+            let (lower, lowerPitch) = notehead(x: 100, y: 500, midi: 43)
+            let rhythm = PDFImporter.decodeRhythm(
+                measure: measure([upper, lower]), decoded: [upperPitch, lowerPitch],
+                paths: [stem(x: 106, yMin: 500, yMax: 530)],
+            )
+            #expect(rhythm.count == 1)
+            #expect(rhythm.first.map { Set($0.chord.notes.map(\.pitch)) } == [43, 45])
+            #expect(rhythm.first?.stemDirection == .up)
+        }
+
+        /// A black head with no stem anywhere near still reads as a note of its own.
+        @Test func aBlackHeadWithNoStemStillLeads() {
+            let (lone, lonePitch) = notehead(x: 100, y: 500, midi: 43)
+            let rhythm = PDFImporter.decodeRhythm(measure: measure([lone]), decoded: [lonePitch], paths: [])
+            #expect(rhythm.count == 1)
+            #expect(rhythm.first?.chord.notes.map(\.pitch) == [43])
         }
 
         /// Two noteheads at one x on TWO stems stay two chords — the drum

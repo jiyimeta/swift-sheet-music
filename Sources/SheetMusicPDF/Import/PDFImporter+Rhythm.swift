@@ -77,7 +77,7 @@ extension PDFImporter {
         var elements: [RhythmElement] = []
         var consumed = graceIndices
 
-        for (i, g) in glyphs.enumerated() where !consumed.contains(i) {
+        for (i, g) in stemlessHeadsLast(glyphs, stems, spatium, beamedEnds) where !consumed.contains(i) {
             switch g.semantic {
             case let .rest(dur):
                 elements.append(makeRest(glyph: g, duration: dur, glyphs: glyphs, spatium: spatium))
@@ -546,6 +546,11 @@ extension PDFImporter {
     /// stick's cross beside a snare's round head on the snare line, a ride's cross beside a tom — which the kit
     /// strikes together. Split off, the mirrored head became a chord of its own after the lead, and every later
     /// note of the voice moved back by its length: 236 such notes on `La La Latch` shifted 562 more.
+    ///
+    /// A same-pitch head on the lead's OWN stem joins too, and is deleted: one note lost against a voice shifted.
+    /// `Problem`'s drum staff writes two drums on one line with one head shape, which decode alike, and its triplets
+    /// of such pairs split into twice as many notes. `Alive`, where admitting every same-position mate cost the 10
+    /// notes above, reads the same under this narrower rule.
     static let chordMirrorMinDYInSpaces: CGFloat = 0.25
 
     fileprivate static func stemCluster(
@@ -582,11 +587,17 @@ extension PDFImporter {
             // vertical collision — so it must be at a different staff
             // position. A same-position (unison) head would be deleted by
             // `ChordNotes`' pitch dedup if it were folded in here — unless it
-            // decodes to a pitch the cluster lacks (see `chordMirrorMinDYInSpaces`).
+            // decodes to a pitch the cluster lacks, or hangs on the lead's own
+            // stem (see `chordMirrorMinDYInSpaces`).
+            let gStem = nearestStem(
+                toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
+                stems: stems, spatium: spatium, beamedEnds: beamedEnds,
+            )
             if dx > chordColumnToleranceInSpaces * spatium,
                abs(g.geometry.origin.y - lead.geometry.origin.y)
                < chordMirrorMinDYInSpaces * spatium,
-               !isDistinctUnisonMate(g, joining: indices, of: glyphs, pitchByGlyph: pitchByGlyph) { continue }
+               !isDistinctUnisonMate(g, joining: indices, of: glyphs, pitchByGlyph: pitchByGlyph),
+               !(chosen != nil && gStem?.index == chosen?.index) { continue }
             // …but a shared x is NOT sufficient: a drum downbeat stacks two
             // VOICES at one x — a crash (stem-up) over a kick (stem-down), each
             // on its OWN stem — and the old x-only rule fused them into one
@@ -597,16 +608,45 @@ extension PDFImporter {
             // notehead with no detected stem still joins. A stemless lead takes
             // only stemless mates: a head on a stem of its own at that x is
             // another voice's.
-            let gStem = nearestStem(
-                toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
-                stems: stems, spatium: spatium, beamedEnds: beamedEnds,
-            )
             if let gStem, gStem.index != chosen?.index { continue }
             indices.append(j)
         }
         return Cluster(
             indices: indices.sorted(), stem: chosen?.stem, stemIndex: chosen?.index,
         )
+    }
+
+    /// `glyphs` with their indices in the order `decodeRhythm` takes them as leads: in x, except that a black head no
+    /// stem reaches (`isStemlessBlackHead`) comes after every other glyph, so a stemmed chord takes it first.
+    static func stemlessHeadsLast(
+        _ glyphs: [ClassifiedGlyph], _ stems: [PathSegment], _ spatium: CGFloat, _ beamedEnds: [Int: CGFloat],
+    ) -> [(offset: Int, element: ClassifiedGlyph)] {
+        let ordered = Array(glyphs.enumerated())
+        let stemless = ordered.map {
+            isStemlessBlackHead($0.element, stems: stems, spatium: spatium, beamedEnds: beamedEnds)
+        }
+        return ordered.filter { !stemless[$0.offset] } + ordered.filter { stemless[$0.offset] }
+    }
+
+    /// Whether `g` is a black notehead that no stem reaches (`nearestStem`). A black head always has a stem, so one
+    /// that finds none is most often a chord's head standing just past `stemAttachWindowInSpaces` of the chord's stem:
+    /// on `Problem`'s drum staff a triplet chord's upper head, standing a point left of the lower one, misses the
+    /// up-stem by a fraction of a point. Taken as a lead before the chord's other heads, it became a stemless quarter
+    /// beside the chord — which took it too, since a head without a stem joins any chord at its column — and the
+    /// extra onset split the measure into two voices. Led after them (`decodeRhythm`), it is already the chord's;
+    /// with no chord to join, it leads as before.
+    static func isStemlessBlackHead(
+        _ g: ClassifiedGlyph, stems: [PathSegment], spatium: CGFloat, beamedEnds: [Int: CGFloat],
+    ) -> Bool {
+        switch g.semantic {
+        case .noteheadBlack, .noteheadXBlack:
+            nearestStem(
+                toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
+                stems: stems, spatium: spatium, beamedEnds: beamedEnds,
+            ) == nil
+        default:
+            false
+        }
     }
 
     /// Whether a mirrored head at the lead's staff position carries a pitch none of the cluster's heads decode to,
