@@ -45,8 +45,19 @@ extension MSCXTopLevelStaff {
         var systemElementEIDsByMeasure: [[EID]] = []
         var measureEIDs: [EID] = []
         var tieSides: [MSCXTieSide] = []
+        // The file's absolute tick at each measure's start, as MuseScore keeps it (`Measure::tick()`): the lengths of
+        // the measures before, each its `len` or else the meter in force. Only a MuseScore 2 `<tick>` needs it.
+        let division = MSCXParserContext.division ?? 480
+        var startTick = 0
+        var meter = Fraction(numerator: 4, denominator: 4)
         for measureNode in measureNodes {
-            let result = try Measure.decodeWithSystemElements(measureNode)
+            meter = Self.meter(setBy: measureNode) ?? meter
+            let length = measureNode.attributes["len"].flatMap(Fraction.init(mscxString:)) ?? meter
+            let endTick = startTick + length.ticks(division: division)
+            let result = try Measure.decodeWithSystemElements(
+                measureNode, ms2Ticks: startTick < endTick ? startTick ..< endTick : nil,
+            )
+            startTick = endTick
             tieSides += result.tieSides.stamped(\.measure, measures.count)
             measures.append(result.measure)
             systemElementsByMeasure.append(result.systemElements)
@@ -61,5 +72,15 @@ extension MSCXTopLevelStaff {
             measureEIDs: measureEIDs,
             tieSides: tieSides,
         )
+    }
+
+    /// The meter a `<TimeSig>` at the start of this measure sets: a child of the measure in MuseScore 2, inside its
+    /// first voice in MuseScore 3 and 4.
+    private static func meter(setBy measure: XMLTreeNode) -> Fraction? {
+        guard let timeSig = measure.first("TimeSig") ?? measure.first("voice")?.first("TimeSig"),
+              let n = timeSig.first("sigN").flatMap({ Int($0.text) }),
+              let d = timeSig.first("sigD").flatMap({ Int($0.text) }), n > 0, d > 0
+        else { return nil }
+        return Fraction(numerator: n, denominator: d)
     }
 }

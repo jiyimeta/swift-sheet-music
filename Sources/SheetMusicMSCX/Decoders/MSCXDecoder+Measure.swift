@@ -95,7 +95,9 @@ extension Measure {
         try decodeWithSystemElements(node).measure
     }
 
-    static func decodeWithSystemElements(_ node: XMLTreeNode) throws -> DecodeResult {
+    /// `ms2Ticks` is the measure's span in the file's absolute ticks, `start ..< start + length`, which a MuseScore 2
+    /// `<tick>` is counted in (`MSCXTopLevelStaff.decode` sums it). Without it a `<tick>` is dropped.
+    static func decodeWithSystemElements(_ node: XMLTreeNode, ms2Ticks: Range<Int>? = nil) throws -> DecodeResult {
         let startRepeat = node.children.contains(where: { $0.name == "startRepeat" })
         let endRepeatCount = node.first("endRepeat").flatMap { Int($0.text) }
         let measureRepeatCount = node.first("measureRepeatCount").flatMap { Int($0.text) }
@@ -110,7 +112,7 @@ extension Measure {
             // resetting the absolute-tick cursor between voice groups.
             // Demux by (track mod 4) so non-default voices land in
             // their own `Voice` and don't get appended to voice 0.
-            voiceResults = try decodeMS2FlatVoices(measure: node)
+            voiceResults = try decodeMS2FlatVoices(measure: node, ticks: ms2Ticks)
         } else {
             // Older / simpler mscx form: musical elements are direct children of
             // <Measure> (no <voice> wrapper). Treat them as a single implicit voice.
@@ -206,18 +208,27 @@ extension Measure {
     /// Bucket the children of an MS2 flat-form `<Measure>` by voice
     /// index (`<track>N</track> mod 4`, defaulting to 0), then decode
     /// each bucket as its own voice. Measure-level metadata
-    /// (`<tick>`, `<LayoutBreak>`, `<Marker>`, `<Jump>`, repeat
+    /// (`<LayoutBreak>`, `<Marker>`, `<Jump>`, repeat
     /// markers, …) is excluded from the buckets — it's read off the
-    /// measure node directly by the caller. `<tick>X</tick>` resets
-    /// MuseScore's score-wide cursor between voice groups; for our
-    /// per-voice decode it would be a no-op, so we drop it.
+    /// measure node directly by the caller.
+    ///
+    /// `<tick>X</tick>` sets MuseScore 2's cursor to absolute tick X (`Measure::read206`); its writer puts one before
+    /// any chord or rest that does not follow on from the last one written. Between voice groups it is usually the
+    /// measure start, but a voice that starts later has no rests before its first note — `Love_Again`'s drum staff
+    /// holds a second voice's half note at tick 960 of its bar, which read from the bar's start. Inside `ticks`, a
+    /// `<tick>` becomes a `Voice.ms2PositionTag` before the chord or rest it places; outside, or with no `ticks`, it is
+    /// dropped.
     private static func decodeMS2FlatVoices(
-        measure node: XMLTreeNode,
+        measure node: XMLTreeNode, ticks: Range<Int>?,
     ) throws -> [Voice.DecodeResult] {
         var buckets: [Int: [XMLTreeNode]] = [:]
+        var pendingTick: Int?
         for child in node.children {
             switch child.name {
-            case "tick", "voice", "LayoutBreak", "Marker", "Jump",
+            case "tick":
+                pendingTick = Int(child.text)
+                continue
+            case "voice", "LayoutBreak", "Marker", "Jump",
                  "startRepeat", "endRepeat", "irregular",
                  "multiMeasureRest", "measureRepeatCount",
                  "stretch", "noOffset":
@@ -233,6 +244,17 @@ extension Measure {
                 }
                 return 0
             }()
+            if child.name == "Chord" || child.name == "Rest", let tick = pendingTick {
+                pendingTick = nil
+                if let ticks, ticks.contains(tick) {
+                    let division = MSCXParserContext.division ?? 480
+                    let offset = Fraction(numerator: tick - ticks.lowerBound, denominator: 4 * division)
+                    buckets[voiceIndex, default: []].append(XMLTreeNode(
+                        name: Voice.ms2PositionTag,
+                        children: [XMLTreeNode(name: "fractions", text: "\(offset.numerator)/\(offset.denominator)")],
+                    ))
+                }
+            }
             buckets[voiceIndex, default: []].append(child)
         }
         // A voice keeps its index even when one below it is empty — voices 0 and 2 stay 0 and 2, with an empty 1, as
