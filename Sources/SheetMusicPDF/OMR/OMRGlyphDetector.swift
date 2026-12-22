@@ -99,9 +99,9 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
         // The tap sees everything the decode produced, siblings included:
         // that is the measurement. What leaves is one clef per position.
         observer?(pageIndex, scored)
-        let kept = Self.oneClefPerPosition(
+        let kept = Self.onePerPosition(
             scored, detections: detections,
-            isClef: detections.map { manifest.classes[$0.classIndex].hasPrefix("clef") },
+            family: detections.map { Self.positionFamily(manifest.classes[$0.classIndex]) },
             radiusPx: manifest.nmsRadiusSp * manifest.staffSpacePx,
         )
         let reserve = try decoded.indices.filter { inReserve[$0] }.map {
@@ -124,21 +124,35 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
     /// `radiusPx` (the merge's own dedupe radius, in normalized pixels) of
     /// a kept clef is dropped. Non-clef classes pass through untouched, in
     /// their original order.
-    static func oneClefPerPosition(
-        _ scored: [ScoredGlyph], detections: [OMRDetectorDecode.Detection], isClef: [Bool],
+    ///
+    /// A position holds one rest too: on `Uma Thurman`'s dotted-sixteenth run a thirty-second rest also cleared τ as
+    /// a sixteenth on the same cell, the extra rest overfilled the measure, and its rests went to a second voice.
+    /// Two voices' rests at one x stand two staff spaces or more apart, far outside the radius.
+    static func onePerPosition(
+        _ scored: [ScoredGlyph], detections: [OMRDetectorDecode.Detection], family: [PositionFamily?],
         radiusPx: Double,
     ) -> [ScoredGlyph] {
-        precondition(scored.count == detections.count && isClef.count == detections.count)
-        var kept: [Int] = [] // indices of clefs kept, highest score first
+        precondition(scored.count == detections.count && family.count == detections.count)
+        var kept: [Int] = [] // indices kept, highest score first
         var dropped = Set<Int>()
-        for i in scored.indices.filter({ isClef[$0] }).sorted(by: { scored[$0].score > scored[$1].score }) {
+        for i in scored.indices.filter({ family[$0] != nil }).sorted(by: { scored[$0].score > scored[$1].score }) {
             let center = detections[i].centerPx
             let shadowed = kept.contains { j in
-                hypot(detections[j].centerPx.x - center.x, detections[j].centerPx.y - center.y) <= radiusPx
+                family[j] == family[i]
+                    && hypot(detections[j].centerPx.x - center.x, detections[j].centerPx.y - center.y) <= radiusPx
             }
             if shadowed { dropped.insert(i) } else { kept.append(i) }
         }
         return scored.indices.filter { !dropped.contains($0) }.map { scored[$0] }
+    }
+
+    /// The classes of which a position holds one (`onePerPosition`).
+    enum PositionFamily { case clef, rest }
+
+    static func positionFamily(_ className: String) -> PositionFamily? {
+        if className.hasPrefix("clef") { return .clef }
+        if className.hasPrefix("rest") { return .rest }
+        return nil
     }
 
     /// Runs every tile of `bitmap` through the classifier and merges the
