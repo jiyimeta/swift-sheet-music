@@ -58,6 +58,19 @@ extension PDFImporter {
     /// load-bearing (proven by deliberately mutating it to 2 and back).
     static let tupletWindowSlackSpatia: CGFloat = 1.25
 
+    /// `tupletWindowSlackSpatia` for a bracket read off raster ink (`RasterTupletBrackets`). Over stems up the bracket
+    /// starts at the first stem, a head and a stem's width right of the head's origin: on `公私混同`'s first staff (m56)
+    /// that was 6.2 pt, 1.31 of the staff space the raster page measured (4.75 against the vector's 5.0), so the first
+    /// note fell outside its triplet and the other two read straight. The next element stands about two spaces away.
+    static let tupletRasterBracketSlackSpatia: CGFloat = 1.4
+
+    /// How far (in spatia) a raster bracket's right end is pulled in for a stem-up note. A stem-up member's origin
+    /// stands well left of that end: the bracket ends at the last stem, or under the heads past the last head. The
+    /// next note's origin can stand at the end itself. On `愛をこめて花束を`'s top staff (m61, sp 3.5) triplets of an
+    /// eighth and a sixteenth had brackets under the heads; each one's last member stood 1.66 sp in from the end and
+    /// the next triplet's first note 0.1 sp, so every window took that note too, and its last two scaled cleanly.
+    static let tupletRasterBracketRightTrimSpatia: CGFloat = 0.5
+
     /// The widened window's slack below a STEM-DOWN note's origin, in spatia.
     ///
     /// A stem-down note's stem sits at its origin only for a round head. An X head's stem meets it at a corner,
@@ -92,15 +105,21 @@ extension PDFImporter {
         // A bracket or beam proves which notes its number labels; a raster number's own window only guesses. Left
         // in x order, the guess on `ファタール`'s second staff (m19), reaching left over the first triplet, took its
         // last eighth before the beam's number could.
-        let anchoredFirst = marks.filter { $0.anchor != .window } + marks.filter { $0.anchor == .window }
-        for mark in anchoredFirst {
+        // A bracket or beam that does not scale falls back to its number's window only after every other bracket and
+        // beam has taken its notes: on `ラストソング`'s drum staff (m83) a bracket that held two of its three notes
+        // fell back at once, and its window took the next triplet's first note before that triplet's beam could.
+        var guesses: [TupletMark] = []
+        for mark in marks where mark.anchor != .window {
             let before = claimed.count
             applyMark(mark, elements: &out, claimed: &claimed, spatium: spatium, staffMidY: staffMidY)
             if claimed.count == before, let window = mark.fallbackWindow {
                 var wide = mark
                 (wide.xRange, wide.anchor, wide.fallbackWindow) = (window, .window, nil)
-                applyMark(wide, elements: &out, claimed: &claimed, spatium: spatium, staffMidY: staffMidY)
+                guesses.append(wide)
             }
+        }
+        for mark in guesses + marks.filter({ $0.anchor == .window }) {
+            applyMark(mark, elements: &out, claimed: &claimed, spatium: spatium, staffMidY: staffMidY)
         }
         return out
     }
@@ -241,10 +260,12 @@ extension PDFImporter {
         mark: TupletMark, in elements: [RhythmElement], claimed: Set<Int>,
         widen: Bool, trimRasterPad: Bool = true, spatium: CGFloat,
     ) -> [Int] {
-        let slack = widen ? tupletWindowSlackSpatia * spatium : 0
+        let rasterBracket = mark.anchor == .bracket && mark.fromRaster
+        let slack = widen ? (rasterBracket ? tupletRasterBracketSlackSpatia : tupletWindowSlackSpatia) * spatium : 0
         let stemDownSlack = widen ? tupletStemDownSlackSpatia * spatium : 0
         // A raster beam's range comes padded by `beamMemberSpan`; this takes the pad back off where it overreaches.
         let rasterBeamPad = trimRasterPad && mark.anchor == .beam && mark.fromRaster ? beamEndpointPad : 0
+        let stemUpTrim = rasterBeamPad + (rasterBracket ? tupletRasterBracketRightTrimSpatia * spatium : 0)
         return elements.indices
             .filter { idx in
                 guard !claimed.contains(idx) else { return false }
@@ -260,7 +281,7 @@ extension PDFImporter {
                     upper = mark.xRange.upperBound
                 } else {
                     lower = mark.xRange.lowerBound - slack
-                    upper = mark.xRange.upperBound - rasterBeamPad
+                    upper = mark.xRange.upperBound - stemUpTrim
                 }
                 return element.x >= lower && element.x <= upper
             }
