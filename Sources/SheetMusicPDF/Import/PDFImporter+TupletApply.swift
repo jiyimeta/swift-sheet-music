@@ -64,12 +64,13 @@ extension PDFImporter {
     /// note fell outside its triplet and the other two read straight. The next element stands about two spaces away.
     static let tupletRasterBracketSlackSpatia: CGFloat = 1.4
 
-    /// How far (in spatia) a raster bracket's right end is pulled in for a stem-up note. A stem-up member's origin
-    /// stands well left of that end: the bracket ends at the last stem, or under the heads past the last head. The
-    /// next note's origin can stand at the end itself. On `愛をこめて花束を`'s top staff (m61, sp 3.5) triplets of an
-    /// eighth and a sixteenth had brackets under the heads; each one's last member stood 1.66 sp in from the end and
-    /// the next triplet's first note 0.1 sp, so every window took that note too, and its last two scaled cleanly.
-    static let tupletRasterBracketRightTrimSpatia: CGFloat = 0.5
+    /// How far (in spatia) a bracket's right end is pulled in for a stem-up note. A stem-up member's origin stands
+    /// well left of that end: the bracket ends at the last stem, or under the heads past the last head. The next
+    /// note's origin can stand at the end itself. On `愛をこめて花束を`'s top staff (m61, sp 3.5) triplets of an eighth
+    /// and a sixteenth had brackets under the heads; each one's last member stood 1.66 sp in from the end and the
+    /// next triplet's first note 0.1 sp, so every window took that note too, and its last two scaled cleanly — on the
+    /// raster page and the vector page alike.
+    static let tupletBracketRightTrimSpatia: CGFloat = 0.5
 
     /// The widened window's slack below a STEM-DOWN note's origin, in spatia.
     ///
@@ -265,7 +266,7 @@ extension PDFImporter {
         let stemDownSlack = widen ? tupletStemDownSlackSpatia * spatium : 0
         // A raster beam's range comes padded by `beamMemberSpan`; this takes the pad back off where it overreaches.
         let rasterBeamPad = trimRasterPad && mark.anchor == .beam && mark.fromRaster ? beamEndpointPad : 0
-        let stemUpTrim = rasterBeamPad + (rasterBracket ? tupletRasterBracketRightTrimSpatia * spatium : 0)
+        let stemUpTrim = rasterBeamPad + (mark.anchor == .bracket ? tupletBracketRightTrimSpatia * spatium : 0)
         return elements.indices
             .filter { idx in
                 guard !claimed.contains(idx) else { return false }

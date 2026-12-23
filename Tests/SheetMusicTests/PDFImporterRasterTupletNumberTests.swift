@@ -123,13 +123,14 @@
         }
 
         /// `愛をこめて花束を`'s top staff (sp 3.5), m61: a triplet of an eighth and a sixteenth under a bracket below
-        /// the heads, which ends 0.34pt past the next triplet's first head origin.
-        @Test func aRasterBracketsWindowStopsShortOfTheNextStemUpNote() {
+        /// the heads, which ends 0.34pt past the next triplet's first head origin. The vector page read it alike.
+        @Test(arguments: [true, false])
+        func aBracketsWindowStopsShortOfTheNextStemUpNote(fromRaster: Bool) {
             var bracket = PDFImporter.TupletMark(
                 xRange: 88.80 ... 99.12, normal: 2, actual: 3,
                 digitCenterX: 94.2, digitOrigin: CGPoint(x: 92.4, y: 505.7), anchor: .bracket,
             )
-            bracket.fromRaster = true
+            bracket.fromRaster = fromRaster
             let up = { (duration: NoteDuration, x: CGFloat) in Base.note(duration, x: x, stemDirection: .up) }
             let elements = [
                 up(.eighth, 86.07), up(.sixteenth, 93.29), up(.eighth, 98.78), up(.sixteenth, 105.75),
