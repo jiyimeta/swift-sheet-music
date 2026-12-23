@@ -59,7 +59,13 @@ extension PDFImporter {
             staffAnchor(clef: change.clef, yLines: measure.staffYLines).map { (x: change.x, anchor: $0) }
         }
         let anchorAt: (CGFloat) -> StaffAnchor = { x in changes.last { $0.x < x }?.anchor ?? anchor }
-        let placed = pairAccidentalsPositional(sorted: sorted, anchor: anchor, anchorAt: anchorAt)
+        let keyBlock = keySignatureIndices(
+            sorted: sorted, clef: activeClef, yLines: measure.staffYLines, key: activeKey,
+        )
+        let placed = pairAccidentalsPositional(
+            sorted: sorted.enumerated().filter { !keyBlock.contains($0.offset) }.map(\.element),
+            anchor: anchor, anchorAt: anchorAt,
+        )
         // Running measure-local accidental state: an accidental applies to
         // its own note and all SUBSEQUENT same-pitch notes in the measure,
         // never to PRECEDING ones. (A position-agnostic dict flatted the

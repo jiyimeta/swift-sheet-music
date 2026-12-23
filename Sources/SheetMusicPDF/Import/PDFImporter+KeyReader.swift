@@ -22,8 +22,8 @@ extension PDFImporter {
     /// position **down by 2**, an alto C staff (bottom F, step 3) by 1. The
     /// shift is confirmed empirically on the corpus (G / G8vb: shift 0; F: −2,
     /// e.g. 地球儀 p5 flats at sa 2,5 and カゲロウ p6 flats at sa 2,5,1).
-    private static let trebleSharpLadder = [8, 5, 9, 6, 3, 7, 4]
-    private static let trebleFlatLadder = [4, 7, 3, 6, 2, 5, 1]
+    static let trebleSharpLadder = [8, 5, 9, 6, 3, 7, 4]
+    static let trebleFlatLadder = [4, 7, 3, 6, 2, 5, 1]
 
     /// Read the leading key signature, if any, by **structural block
     /// recognition** against the per-clef canonical accidental ladder.
@@ -313,7 +313,7 @@ extension PDFImporter {
         ))
     }
 
-    private static func ladderPrefixCount(
+    static func ladderPrefixCount(
         _ accs: [(sa: Int, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
     ) -> Int {
         let maxGap = lineSpacing * 1.6
