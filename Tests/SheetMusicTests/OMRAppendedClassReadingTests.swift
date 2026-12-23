@@ -129,7 +129,9 @@
             let text = split.texts.first
             #expect(text?.text == "3")
             #expect(text?.origin == CGPoint(x: 200, y: 450))
-            #expect(text?.renderedSize == 9)
+            // The em comes from the staff space the advance carries, not the detected size.
+            let staffSpace = 4 / CGFloat(OMRGlyphDetector.advanceInSpaces)
+            #expect(abs((text?.renderedSize ?? 0) - RasterFrontEnd.tupletDigitEmInSpaces * staffSpace) < 0.001)
             #expect(text?.pageIndex == 0)
             // The tuplet reader takes it as a triplet number.
             #expect(PDFImporter.tupletRatio(forDigit: text?.text ?? "").map { [$0.normal, $0.actual] } == [2, 3])

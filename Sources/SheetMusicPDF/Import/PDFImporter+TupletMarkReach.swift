@@ -74,6 +74,11 @@ extension PDFImporter {
     /// other text that stands there, sits further out.
     static let tupletOuterBeamGapSpatia: CGFloat = 1.5
 
+    /// `tupletOuterBeamGapSpatia` for a number read off raster ink, whose detected baseline can stand ~1pt further
+    /// out than the text's: `Groovy_night`'s drum-staff "6" sits 1.28 sp from its beam in the vector PDF and 1.51 sp
+    /// in the render.
+    static let tupletOuterBeamGapRasterSpatia: CGFloat = 1.6
+
     /// The window of the beam numbered by a digit whose baseline stands BEYOND the band, or nil.
     ///
     /// A beam far from the staff — stems down under low notes, or up over high ones — carries its number further
@@ -116,7 +121,8 @@ extension PDFImporter {
             }
             return joined ? (beamMemberSpan(beam), gap) : nil
         }
-        guard let nearest = owned.map(\.gap).min(), nearest <= tupletOuterBeamGapSpatia * spatium else { return nil }
+        let reach = digit.detectedFromRaster ? tupletOuterBeamGapRasterSpatia : tupletOuterBeamGapSpatia
+        guard let nearest = owned.map(\.gap).min(), nearest <= reach * spatium else { return nil }
         return owned.map(\.span).min { ($0.upperBound - $0.lowerBound) < ($1.upperBound - $1.lowerBound) }
     }
 

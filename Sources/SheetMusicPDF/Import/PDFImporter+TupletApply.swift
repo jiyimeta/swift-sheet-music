@@ -23,6 +23,22 @@ extension PDFImporter {
     /// (separate) window-membership tolerance.
     static let tupletRunCentreTolSpatia: CGFloat = 2
 
+    /// How far (in spatia) right of the midpoint of a run's notehead origins MuseScore centres its number: half a
+    /// black notehead (1.18 sp wide). A bracket runs from the first head's left edge to the last stem or head's
+    /// right edge, a beam from the first stem to the last — over stems up a whole head right, over stems down
+    /// none — so half a head is the bracket's offset and within half a head of a beam's.
+    ///
+    /// It decides only between runs whose unshifted distances tie (`tupletRunCentreTieSpatia`): a raster triplet of
+    /// sixteenths before a quarter (`koisuruotome`'s drum staff) tied within 0.1pt with the run one note right, and
+    /// that run took the number. Ranking every run by it instead let a whole bar of five notes (`Memory_0914`'s
+    /// second staff), as centred under the number once shifted, outrank the triplet 1.9pt (0.48 sp) nearer
+    /// unshifted.
+    static let tupletRunCentreOffsetSpatia: CGFloat = 0.59
+
+    /// How near (in spatia) two runs' unshifted distances from the number must be for
+    /// `tupletRunCentreOffsetSpatia` to choose between them: under the 0.48 sp `Memory_0914` kept apart.
+    static let tupletRunCentreTieSpatia: CGFloat = 0.25
+
     /// How far (in spatia) a member's notehead origin may sit outside a
     /// mark's span and still count as inside it. A bracket arm or beam
     /// quad is anchored to the STEM, but `RhythmElement.x` is the
@@ -73,7 +89,11 @@ extension PDFImporter {
         guard !marks.isEmpty, !elements.isEmpty else { return elements }
         var out = elements
         var claimed = Set<Int>()
-        for mark in marks {
+        // A bracket or beam proves which notes its number labels; a raster number's own window only guesses. Left
+        // in x order, the guess on `ファタール`'s second staff (m19), reaching left over the first triplet, took its
+        // last eighth before the beam's number could.
+        let anchoredFirst = marks.filter { $0.anchor != .window } + marks.filter { $0.anchor == .window }
+        for mark in anchoredFirst {
             let before = claimed.count
             applyMark(mark, elements: &out, claimed: &claimed, spatium: spatium, staffMidY: staffMidY)
             if claimed.count == before, let window = mark.fallbackWindow {
@@ -316,7 +336,7 @@ extension PDFImporter {
         _ window: [Int], in elements: [RhythmElement],
         mark: TupletMark, spatium: CGFloat,
     ) -> [Int]? {
-        var best: (run: [Int], exact: Bool, distance: CGFloat)?
+        var best: (run: [Int], exact: Bool, distance: CGFloat, shifted: CGFloat)?
         for start in window.indices {
             for end in (start + 1) ..< window.count {
                 let run = Array(window[start ... end])
@@ -327,13 +347,16 @@ extension PDFImporter {
                 let distance = abs((lo + hi) / 2 - mark.digitCenterX)
                 guard distance <= tupletRunCentreTolSpatia * spatium
                 else { continue }
-                let candidate = (run: run, exact: run.count == mark.actual, distance: distance)
+                let shifted = abs((lo + hi) / 2 + tupletRunCentreOffsetSpatia * spatium - mark.digitCenterX)
+                let candidate = (run: run, exact: run.count == mark.actual, distance: distance, shifted: shifted)
                 guard let current = best else {
                     best = candidate
                     continue
                 }
                 if candidate.exact != current.exact {
                     if candidate.exact { best = candidate }
+                } else if abs(distance - current.distance) <= tupletRunCentreTieSpatia * spatium {
+                    if shifted < current.shifted { best = candidate }
                 } else if distance < current.distance {
                     best = candidate
                 }

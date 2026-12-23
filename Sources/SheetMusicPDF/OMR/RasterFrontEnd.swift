@@ -90,10 +90,21 @@ enum RasterFrontEnd {
         return (walked, analysis.pageSizePt, scored?.count ?? 0, scored?.reduce(0) { $0 + $1.score } ?? 0)
     }
 
+    /// A MuseScore tuplet number's em in staff spaces. Its size is staff-relative by default (10pt at the 5pt
+    /// staff space, 2.0); the vector pages measured 2.00 (`Problem`), 2.02 (`unlasting`), 1.80 (`どれにしようかな`)
+    /// and 1.79 (`koisuruotome`, set to 9pt). `1.9` sits within 6% of each.
+    static let tupletDigitEmInSpaces: CGFloat = 1.9
+
     /// A tuplet number reaches the importer as TEXT on a vector page — MuseScore draws it in a text font — and
     /// `detectTupletMarks` reads it from there. The detector finds it as a `.tupletDigit` glyph, so it is handed
-    /// over the same way: as a one-character text at the detected origin and em size, which is all
-    /// `digitExtent` reads.
+    /// over the same way: as a one-character text at the detected origin, with the em `tupletDigitEmInSpaces` of
+    /// the page's staff space.
+    ///
+    /// The detector's own size for a digit is not used: against the vector page's em it read 6.0 for 7.7
+    /// (`Groovynight`), 7.2 for 10.1 (`unlasting`), 6.2 for 9.5 (`Problem`) but 7.1 for 5.9 (`koisuruotome`) —
+    /// near 6.5 whatever the digit. Every reader of `renderedSize` scales by it — the number's middle height, its
+    /// width and so its centre — so `Problem`'s drum-staff number missed its beam, and dividing out an ink ratio
+    /// moved `koisuruotome`'s centre 1pt right, onto the wrong run of a triplet.
     static func splittingTupletDigits(
         _ glyphs: [ClassifiedGlyph],
     ) -> (glyphs: [ClassifiedGlyph], texts: [TextGlyph]) {
@@ -104,11 +115,14 @@ enum RasterFrontEnd {
                 music.append(glyph)
                 continue
             }
+            // The advance is `OMRGlyphDetector.advanceInSpaces` of the page's staff space (see `geometry`).
+            let staffSpace = glyph.geometry.advance / CGFloat(OMRGlyphDetector.advanceInSpaces)
+            let emSize = tupletDigitEmInSpaces * staffSpace
             texts.append(TextGlyph(
                 text: String(digit),
                 fontName: "",
-                fontSize: glyph.geometry.renderedSize,
-                renderedSize: glyph.geometry.renderedSize,
+                fontSize: emSize,
+                renderedSize: emSize,
                 origin: glyph.geometry.origin,
                 bbox: .zero,
                 pageIndex: glyph.geometry.pageIndex,
