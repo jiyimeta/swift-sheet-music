@@ -196,16 +196,20 @@ extension PDFImporter {
     /// every element landed in voice 2 and the rests were laid end to end with the notes: on `So_Obvious` each half
     /// rest pushed the next beat's notes back by a half.
     ///
-    /// When every element shares one voice, each rest standing at a note's x moves to the other voice; the notes keep
-    /// the voice their stems give them. A rest at no note's x stays with the notes, as a rest inside their line.
+    /// Each rest standing at the x of a note in its own voice moves to the other voice, when that voice has nothing
+    /// at that x; the notes keep the voice their stems give them. A rest at no note's x stays with the notes, as a rest
+    /// inside their line. The other voice need not be empty: on a raster page of the same `So_Obvious` bars the
+    /// crash over the line read stem-up, so voice 1 held it, and the half rest after it still sat in the down line.
     static func separatingCoincidentRests(_ elements: [RhythmElement], voices: [Int]) -> [Int] {
-        guard let shared = voices.first, voices.allSatisfy({ $0 == shared }) else { return voices }
-        let notes = elements.filter { !$0.isRest }
         var out = voices
-        for i in elements.indices where elements[i].isRest
-            && notes.contains(where: { abs($0.x - elements[i].x) < coincidentOnsetTolerance })
-        {
-            out[i] = 1 - shared
+        for i in elements.indices where elements[i].isRest {
+            let coincident = elements.indices.filter {
+                $0 != i && abs(elements[$0].x - elements[i].x) < coincidentOnsetTolerance
+            }
+            guard coincident.contains(where: { voices[$0] == voices[i] && !elements[$0].isRest }),
+                  !coincident.contains(where: { voices[$0] != voices[i] })
+            else { continue }
+            out[i] = 1 - voices[i]
         }
         return out
     }

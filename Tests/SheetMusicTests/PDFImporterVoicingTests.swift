@@ -183,6 +183,41 @@
             #expect(Array(voices[1].elements) == notes.map { VoiceElement.chord($0.chord) })
         }
 
+        /// The same bars as a raster page reads them: the crash over the line comes out stem-up, so voice 1 holds it,
+        /// and the half rest after it still sits under the staff at a note of the down line. It moves to the crash's
+        /// voice, which has nothing at its x.
+        @Test func aRestAtANotesXLeavesTheNotesVoiceWhenTheOtherVoiceHasNotes() {
+            let crash = element(x: 100, y: 521, duration: .half, stem: .up, midi: 49)
+            let r = rest(x: 300, y: 470, duration: .half)
+            let notes = [100, 150, 200, 250, 300, 350, 400, 450].map {
+                element(x: CGFloat($0), y: 495, duration: .eighth, stem: .down)
+            }
+            let voices = PDFImporter.assignVoices(
+                elements: [crash] + notes + [r],
+                measureXRange: xRange,
+                timeSignature: four4,
+                staffMidY: staffMidY,
+            )
+            #expect(voices.count == 2)
+            #expect(voices[0].elements == [.chord(crash.chord), .chord(r.chord)])
+            #expect(Array(voices[1].elements) == notes.map { VoiceElement.chord($0.chord) })
+        }
+
+        /// A rest where both voices already hold a note has no voice to go to, and stays where its height puts it.
+        @Test func aRestStaysWhenBothVoicesHoldItsX() {
+            let up = element(x: 100, y: 510, duration: .half, stem: .up)
+            let down = element(x: 100, y: 490, duration: .half, stem: .down)
+            let r = rest(x: 100, y: 470, duration: .half)
+            let voices = PDFImporter.assignVoices(
+                elements: [up, down, r],
+                measureXRange: xRange,
+                timeSignature: four4,
+                staffMidY: staffMidY,
+            )
+            #expect(voices[0].elements == [.chord(up.chord)])
+            #expect(voices[1].elements == [.chord(down.chord), .chord(r.chord)])
+        }
+
         /// A rest at no note's x stays in the notes' line — it is a rest inside that voice, and moving it would pull
         /// the notes after it forward.
         @Test func aRestBetweenTheNotesStaysInTheirVoice() {
