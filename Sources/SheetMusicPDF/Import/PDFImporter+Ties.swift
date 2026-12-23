@@ -223,7 +223,7 @@ extension PDFImporter {
     /// headroom above the widest observed tie; precision is still
     /// protected because a wide arc only becomes a tie if BOTH endpoints
     /// anchor to two distinct SAME-line noteheads in `pairEndpoints`.
-    private static let tieWidthMax: CGFloat = 180
+    static let tieWidthMax: CGFloat = 180
 
     /// Narrow flat-arc band. Dense 16th-note ties render as flat curves
     /// only 3.3–5.9pt wide (bbox height 1.6–2.6pt) — under the normal

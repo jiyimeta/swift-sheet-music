@@ -157,6 +157,7 @@ extension PDFImporter {
             walked.curves.removeAll { $0.pageIndex == index }
             walked.glyphs += result.walked.glyphs
             walked.paths += result.walked.paths
+            walked.curves += result.walked.curves
             // The tuplet numbers the detector found, as text (`RasterFrontEnd.splittingTupletDigits`). Added to, not
             // replacing, whatever text the vector walk found here: a scan's OCR layer stays as it was.
             walked.texts += result.walked.texts

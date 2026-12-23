@@ -83,13 +83,17 @@ enum RasterFrontEnd {
         let glyphs = TrebleClefOctaveCheck.apply(
             completed, bitmap: deskewed, transform: analysis.transform, staffSpacingPt: analysis.staffSpacingPt,
         )
-        // No OCR and no curve detector: a raster page carries no title, lyrics, tempo text or ties. The one text
-        // it does carry is a tuplet number, which the detector finds as a glyph (see `splittingTupletDigits`).
+        // No OCR: a raster page carries no title, lyrics or tempo text. The one text it does carry is a tuplet
+        // number, which the detector finds as a glyph (see `splittingTupletDigits`). Its only curves are ties.
         let (musicGlyphs, texts) = splittingTupletDigits(glyphs)
         let brackets = RasterTupletBrackets.segments(
             digits: texts, bitmap: deskewed, transform: analysis.transform, staffSpacingPt: analysis.staffSpacingPt,
         )
-        let walked = WalkedContent(glyphs: musicGlyphs, texts: texts, paths: analysis.paths + brackets, curves: [])
+        let ties = RasterTies.curves(
+            glyphs: musicGlyphs, bitmap: deskewed, transform: analysis.transform,
+            staffSpacingPt: analysis.staffSpacingPt,
+        )
+        let walked = WalkedContent(glyphs: musicGlyphs, texts: texts, paths: analysis.paths + brackets, curves: ties)
         return (walked, analysis.pageSizePt, scored?.count ?? 0, scored?.reduce(0) { $0 + $1.score } ?? 0)
     }
 
