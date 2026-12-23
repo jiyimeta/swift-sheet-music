@@ -136,8 +136,8 @@ extension PDFImporter {
         staffMidY: CGFloat?,
     ) {
         let widened = windowIndices(mark: mark, in: elements, claimed: claimed, widen: true, spatium: spatium)
-        guard widened.count >= 2 else { return }
         if mark.anchor == .bracket {
+            guard widened.count >= 2 else { return }
             let sided = staffMidY.map { ownRests(widened, of: mark, in: elements, staffMidY: $0, spatium: spatium) }
             let strict = windowIndices(mark: mark, in: elements, claimed: claimed, widen: false, spatium: spatium)
             for window in [widened, strict, sided ?? []] where window.count >= 2 {
@@ -145,10 +145,29 @@ extension PDFImporter {
                 apply(window, scale: scale, to: &elements, claimed: &claimed)
                 return
             }
-        } else if let run = bestRun(widened, in: elements, mark: mark, spatium: spatium),
-                  let scale = cleanScale(run, in: elements, mark: mark)
-        {
-            apply(run, scale: scale, to: &elements, claimed: &claimed)
+        } else {
+            // A raster beam's window is tried with its pad trimmed first (`windowIndices`), then whole: its `.beam`
+            // anchor may stand for a bracket whose last member stands past the beam. On `unlasting`'s top staff a
+            // triplet of two beamed sixteenths and a quarter had the quarter's head 1.1pt past the beam's end.
+            let rasterBeam = mark.anchor == .beam && mark.fromRaster
+            let padded = rasterBeam
+                ? windowIndices(
+                    mark: mark, in: elements, claimed: claimed, widen: true, trimRasterPad: false, spatium: spatium,
+                )
+                : []
+            for window in [widened, padded] where window.count >= 2 {
+                // The window, slack and pad together, reaches past the beam's ends; the other voice's rest there
+                // (`Groovynight`'s drum staff: a quarter rest 1.2pt past a sixteenth triplet's last stem, 2.6 sp
+                // under the middle line with the number above) made a run nearer the number than the triplet's own.
+                let own = rasterBeam
+                    ? staffMidY.map { ownRests(window, of: mark, in: elements, staffMidY: $0, spatium: spatium) }
+                    ?? window
+                    : window
+                guard let run = bestRun(own, in: elements, mark: mark, spatium: spatium),
+                      let scale = cleanScale(run, in: elements, mark: mark) else { continue }
+                apply(run, scale: scale, to: &elements, claimed: &claimed)
+                return
+            }
         }
     }
 
@@ -181,7 +200,9 @@ extension PDFImporter {
     ///     when its first and last members are notes on one beam, so a rest in a beam-anchored tuplet stands between
     ///     the beam's stems. On `Groovynight`'s drum staff the other voice's rests just past a sixteenth triplet's
     ///     beam (a sixteenth rest 1.8pt, a quarter rest 2.3pt past its last stem) made a run nearer the digit than
-    ///     the triplet's own first note did, and took its place. A raster mark keeps the slack (`fromRaster`).
+    ///     the triplet's own first note did, and took its place. A raster mark keeps the slack (`fromRaster`): its
+    ///     `.beam` anchor may stand for a bracket whose edge member is a rest, and `applyMark` drops the other
+    ///     voice's rests from its window by height instead (`ownRests`).
     ///   * A stem-UP (or direction-unknown) note's origin sits left of its
     ///     own stem, so it gets the slack on the LOWER bound only.
     ///   * A stem-DOWN note's origin sits at or just left of its own stem
@@ -190,12 +211,20 @@ extension PDFImporter {
     /// The upper bound is never widened for a note: the rightmost true
     /// member's stem sits at or inside the mark's right edge already, so
     /// widening there only risks admitting the NEXT (non-member) note.
+    ///
+    /// For a stem-up note it is narrowed back under a raster beam: `beamMemberSpan` pads a raster beam's range by
+    /// `beamEndpointPad` so its outermost STEMS fall inside, but a stem-up note's origin stands a notehead left of its
+    /// stem, so the pad at the right only reached the next note's origin. On `Groovynight`'s drum staff (sp 3.3)
+    /// sixteenth triplets 6.8pt apart took the next triplet's first note and dropped their own first. `applyMark`
+    /// retries with the pad kept (`trimRasterPad: false`) when the trimmed window does not scale.
     private static func windowIndices(
         mark: TupletMark, in elements: [RhythmElement], claimed: Set<Int>,
-        widen: Bool, spatium: CGFloat,
+        widen: Bool, trimRasterPad: Bool = true, spatium: CGFloat,
     ) -> [Int] {
         let slack = widen ? tupletWindowSlackSpatia * spatium : 0
         let stemDownSlack = widen ? tupletStemDownSlackSpatia * spatium : 0
+        // A raster beam's range comes padded by `beamMemberSpan`; this takes the pad back off where it overreaches.
+        let rasterBeamPad = trimRasterPad && mark.anchor == .beam && mark.fromRaster ? beamEndpointPad : 0
         return elements.indices
             .filter { idx in
                 guard !claimed.contains(idx) else { return false }
@@ -211,7 +240,7 @@ extension PDFImporter {
                     upper = mark.xRange.upperBound
                 } else {
                     lower = mark.xRange.lowerBound - slack
-                    upper = mark.xRange.upperBound
+                    upper = mark.xRange.upperBound - rasterBeamPad
                 }
                 return element.x >= lower && element.x <= upper
             }
