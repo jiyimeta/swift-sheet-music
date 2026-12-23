@@ -77,6 +77,23 @@
             #expect(fit == nil)
         }
 
+        /// The edges left once the line's columns are out are trimmed like `bandFit`'s: a falling beam across the line
+        /// whose first column, at the stem, sits 3 px above the rest of its top edge, against a 1.44 px gate.
+        @Test func oneColumnOffTheEdgeAtTheStemIsTrimmed() {
+            let interval = (0 ..< 100).map { x in
+                let top = 90 + Int((0.14 * Double(x)).rounded())
+                return RasterPage.BeamColumn(x: x, y0: x == 0 ? top - 3 : top, y1: top + 5, levels: 1)
+            }
+            let fit = RasterPage.staffLineFreeFit(
+                for: interval,
+                tops: interval.map { (Double($0.x), Double($0.y0)) },
+                bottoms: interval.map { (Double($0.x), Double($0.y1 + 1)) },
+                staffLines: [RasterPage.StaffLineBand(x0: 0, x1: 99, rows: 100 ... 101)], spacingPx: Self.spacing,
+            )
+            #expect(fit != nil)
+            #expect(abs((fit?.top.y(at: 0) ?? 0) - 90) < 1)
+        }
+
         /// The band is the LINE's rows, not the blob's box: a row of foreign ink merged above or below the line is
         /// narrower than the line and stays out.
         @Test func theBandIsTheLineCoreNotTheBlobBox() {
