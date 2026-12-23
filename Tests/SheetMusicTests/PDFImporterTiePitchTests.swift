@@ -59,13 +59,24 @@
             #expect(pitches == [63, 68])
         }
 
-        /// Single notes pair as before, whatever step the decoder put them on: an E♭ read back a step low as D.
-        @Test func aSingleNoteTieStillAdoptsItsSource() {
+        /// A single note adopts its source across the barline when it sits on the source's step: ギブス's E♭ read back
+        /// as E♮.
+        @Test func aSingleNoteTieAdoptsItsSource() {
+            let pitches = Self.continuation(
+                from: [Self.note(63, tpc: 11, forward: true)],
+                to: [Self.note(64, tpc: 18, back: true)],
+            )
+            #expect(pitches == [63])
+        }
+
+        /// A single note on another step is not the source held on: a tie joins one step, so the curve was something
+        /// else.
+        @Test func aSingleNoteOnAnotherStepIsLeftAlone() {
             let pitches = Self.continuation(
                 from: [Self.note(63, tpc: 11, forward: true)],
                 to: [Self.note(62, tpc: 16, back: true)],
             )
-            #expect(pitches == [63])
+            #expect(pitches == [62])
         }
     }
 #endif

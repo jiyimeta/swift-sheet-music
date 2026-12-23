@@ -79,12 +79,15 @@ extension PDFImporter {
 
         // Walk consecutive chords; when the earlier carries tie-forward notes
         // and the later tie-back notes, copy each source pitch onto its
-        // continuation. Two single-note chords pair their notes outright. In a
-        // chord, a continuation pairs with the tied-forward note written on its
-        // own staff step: the decoder reads the step right and misses only the
-        // alteration, so the step survives the very error being repaired.
-        // 私らしく's two- and four-note chords tied across a barline lost their
-        // D♮ and E♮ to the key signature while only single notes were paired.
+        // continuation. A continuation pairs with the tied-forward note written
+        // on its own staff step: the decoder reads the step right and misses
+        // only the alteration, so the step survives the very error being
+        // repaired. 私らしく's two- and four-note chords tied across a barline
+        // lost their D♮ and E♮ to the key signature while only single notes
+        // were paired. A single note on another step than its source keeps its
+        // pitch too: a tie joins one step, so that curve was not one, and
+        // pairing single notes outright cost ランデブー 6 notes and
+        // Treasure_既存譜2 13 on their vector pages.
         for k in 0 ..< (sequence.count - 1) {
             guard let source = chord(staff: staff, at: sequence[k]),
                   source.notes.contains(where: { $0.tieForward != nil })
@@ -120,7 +123,6 @@ extension PDFImporter {
     ) {
         guard var c = chord(staff: staff, at: addr) else { return }
         let sources = source.notes.filter { $0.tieForward != nil }
-        let single = source.notes.count == 1 && c.notes.count == 1
         var changed = false
         for idx in c.notes.indices {
             let current = c.notes[idx]
@@ -135,7 +137,7 @@ extension PDFImporter {
             // decoder missed the tied pitch), so ギブス's repairs are unaffected.
             guard current.tieBack != nil, current.accidental == nil else { continue }
             let step = writtenStep(current)
-            guard let from = single ? sources.first : sources.first(where: { writtenStep($0) == step }),
+            guard let from = sources.first(where: { writtenStep($0) == step }),
                   current.pitch != from.pitch || current.tpc != from.tpc
             else { continue }
             c.notes.updateNote(at: idx) { note in
