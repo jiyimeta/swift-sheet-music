@@ -47,16 +47,28 @@ extension PDFImporter {
         let profiles = slotProfiles(signatures: fullLayout.map { signatures[$0] })
         var mappings: [[Int]] = []
         var shown: Set<Int>?
+        var quiet: Set<Int> = []
         for index in systems.indices {
             let neighbors = [fullLayout.last { $0 < index }, fullLayout.first { $0 > index }]
                 .compactMap(\.self).map { slotProfiles(signatures: [signatures[$0]]) }
             let mapping = underFull[index]
-                ? alignedParts(signatures[index], to: profiles, neighbors: neighbors, previouslyShown: shown)
+                ? alignedParts(
+                    signatures[index], to: profiles, neighbors: neighbors, previouslyShown: shown,
+                    previouslyQuiet: quiet,
+                )
                 : Array(0 ..< systems[index].parts.count)
             mappings.append(mapping)
             shown = Set(mapping.filter { $0 < sizes.count })
+            quiet = Set(zip(systems[index].parts, mapping).filter { !endsPlaying($0.0) }.map(\.1))
         }
         return mappings
+    }
+
+    /// Whether any staff of `part` holds a notehead in its last measure (`quietEndCost`).
+    static func endsPlaying(_ part: ImportPart) -> Bool {
+        part.staves.contains { staff in
+            staff.measures.last?.glyphs.contains { isNotehead($0.semantic) } == true
+        }
     }
 
     /// The signature of each of a system's parts. A margin text (`marginNameTexts`) belongs to the part whose staves
@@ -149,14 +161,19 @@ extension PDFImporter {
     /// matches anything it once showed; the neighbors say what it shows around this system.
     static func alignedParts(
         _ parts: [PartSignature], to slots: [SlotProfile], neighbors: [[SlotProfile]] = [],
-        previouslyShown: Set<Int>? = nil,
+        previouslyShown: Set<Int>? = nil, previouslyQuiet: Set<Int> = [],
     ) -> [Int] {
         let count = parts.count
         let slotCount = slots.count
         guard count <= slotCount else { return Array(0 ..< count) }
-        let hiding = slots.indices.map { previouslyShown?.contains($0) == true ? shownChangeCost : 0 }
-        let showing = slots.indices.map { slot in
-            previouslyShown.map { $0.contains(slot) ? 0 : shownChangeCost } ?? 0
+        let hiding = slots.indices.map { slot -> Double in
+            guard previouslyShown?.contains(slot) == true else { return 0 }
+            return shownChangeCost + (previouslyQuiet.contains(slot) ? 0 : quietEndCost)
+        }
+        let showing = slots.indices.map { slot -> Double in
+            guard let previouslyShown else { return 0 }
+            guard previouslyShown.contains(slot) else { return shownChangeCost }
+            return previouslyQuiet.contains(slot) ? quietEndCost : 0
         }
         func placed(_ part: Int, _ slot: Int) -> Double {
             let around = neighbors.reduce(0.0) { sum, profiles in
@@ -245,6 +262,15 @@ extension PDFImporter {
     /// Per slot shown or hidden unlike the system before. Moving a part to another slot shows one and hides one, 1.0
     /// together: more than an octave-mark mismatch, no more than a different clef, far less than a name.
     static let shownChangeCost = 0.5
+    /// Showing a slot whose part the system before showed silent through its last measure, or hiding one whose part
+    /// was still playing there. MuseScore hides a staff for resting through the whole system, and a part that rested
+    /// into the line break is the likelier one to keep resting. Half `shownChangeCost`: it decides between slots the
+    /// clefs and the system before leave tied, and nothing the clefs settle.
+    ///
+    /// On `公私混同`'s raster page the five G staves of the fourth system all open with G and no names; the fifth system
+    /// shows three of them. The second and third parts held one note in that system's first measure and rested to its
+    /// end, the fourth and fifth played through it — the ones the fifth system shows — but the earliest slots won.
+    static let quietEndCost = 0.25
     /// Share of a clef mismatch for each neighboring full system (`alignedParts`). Half: the two neighbors together
     /// weigh what the pooled profile does, and one changed clef across a section stays under a part coming and going.
     ///

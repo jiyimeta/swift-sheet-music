@@ -171,6 +171,28 @@
             #expect(found == [0, 2, 3])
         }
 
+        /// `公私混同`'s raster page: five G parts and no names. After a system showing them all, where the second and
+        /// third rest through the last measure, a system showing three of them shows the ones still playing.
+        @Test func thePartsStillPlayingIntoTheLineBreakStayShown() {
+            let reference = [
+                PartSpec(clef: .clefG), PartSpec(clef: .clefG), PartSpec(clef: .clefG), PartSpec(clef: .clefG),
+                PartSpec(clef: .clefG), PartSpec(clef: .clefF),
+            ]
+            var full = Self.system(reference, pageIndex: 0)
+            for index in [0, 3, 4, 5] {
+                let lines = full.parts[index].staves[0].measures[0].staffYLines
+                full.parts[index].staves[0].measures[0].glyphs.append(ClassifiedGlyph(
+                    geometry: GlyphGeometry(
+                        origin: CGPoint(x: 300, y: lines[2]), advance: 12, renderedSize: 40, pageIndex: 0, fontSize: 0,
+                    ),
+                    semantic: .noteheadBlack,
+                ))
+            }
+            let shown = Self.system([reference[0], reference[1], reference[2], reference[5]], pageIndex: 1)
+            let found = PDFImporter.systemPartMappings(systems: [full, shown], reference: full, texts: [])
+            #expect(found.last == [0, 3, 4, 5])
+        }
+
         /// A measure number beside the first staff is not a name, and neither is text past the staff's start.
         @Test func onlyMarginTextWithALetterIsAName() {
             let system = Self.system([PartSpec(), PartSpec()], pageIndex: 0)
