@@ -139,8 +139,9 @@ extension PDFImporter {
         let lineYs = clusters.map(lineY)
         var i = 0
         while i + 4 < lineYs.count {
-            let ys = Array(lineYs[i ... (i + 4)])
-            if gapCV(ys) < 0.1, linesSpanOneSystem(clusters[i ... (i + 4)]) {
+            if isStaffWindow(clusters, lineYs, at: i) {
+                i = staffWindowDroppingTheShorterEnd(clusters, lineYs, from: i)
+                let ys = Array(lineYs[i ... (i + 4)])
                 let xRange = extendXRangeWithNarrowSegments(
                     staffXRange(clusters[i ... (i + 4)]), lineYs: ys, spacing: spacing,
                     pageHoriz: pageHoriz, contentGlyphs: contentGlyphs,
@@ -186,7 +187,7 @@ extension PDFImporter {
     /// (`Just The Way You Are_ⅲ`, `然らば`), over the page-relative floor
     /// `RasterPage.staffLineMinWidthFractionOfWidest` and under half their staff. The vector walk never sees one — its
     /// ledger lines are short segments `lineClusterWidthGate` drops.
-    private static func linesSpanOneSystem(_ window: ArraySlice<[PathSegment]>) -> Bool {
+    static func linesSpanOneSystem(_ window: ArraySlice<[PathSegment]>) -> Bool {
         let extents = window.map { cluster -> CGFloat in
             (cluster.map(\.rect.maxX).max() ?? 0) - (cluster.map(\.rect.minX).min() ?? 0)
         }
@@ -208,7 +209,7 @@ extension PDFImporter {
     }
 
     /// Coefficient of variation of pairwise gaps in a y-sequence.
-    private static func gapCV(_ ys: [CGFloat]) -> CGFloat {
+    static func gapCV(_ ys: [CGFloat]) -> CGFloat {
         let gaps = zip(ys.dropFirst(), ys).map { $0 - $1 }
         guard !gaps.isEmpty else { return .infinity }
         let mean = gaps.reduce(0, +) / CGFloat(gaps.count)

@@ -24,6 +24,25 @@
             #expect(staves.first?.yLines == [100, 110, 120, 130, 140])
         }
 
+        /// …and one bridged through three measures, past half the staff's width, as under `Radioactive20190128`'s
+        /// bass staff: both windows are staves, and the staff drops the shorter end.
+        @Test func aLedgerRowOverHalfTheStaffStillGivesWayToTheStaffsOwnLine() {
+            let lines = horizontals(at: [100, 110, 120, 130, 140], xRange: 50 ... 500)
+            let ledgerRow = horizontals(at: [90], xRange: 120 ... 420)
+            let staves = PDFImporter.detectStaves(paths: ledgerRow + lines, classified: [], pageIndex: 0)
+            #expect(staves.count == 1)
+            #expect(staves.first?.yLines == [100, 110, 120, 130, 140])
+        }
+
+        /// The same row on the other side of the staff, where the walk meets the staff first, is dropped the same way.
+        @Test func aLedgerRowOnTheFarSideIsDroppedToo() {
+            let lines = horizontals(at: [100, 110, 120, 130, 140], xRange: 50 ... 500)
+            let ledgerRow = horizontals(at: [150], xRange: 120 ... 420)
+            let staves = PDFImporter.detectStaves(paths: lines + ledgerRow, classified: [], pageIndex: 0)
+            #expect(staves.count == 1)
+            #expect(staves.first?.yLines == [100, 110, 120, 130, 140])
+        }
+
         /// A 100pt segment 1.7pt above a staff's fourth line, within the merge tolerance — the flat top of a slur the
         /// raster front-end emitted on `Love Again(download)` — joins that line's cluster. It does not move the line:
         /// averaged plainly it would, by 0.85pt against a 4.7pt spacing, and the staff would fail the evenness gate.
