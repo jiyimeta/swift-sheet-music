@@ -38,7 +38,10 @@ enum TrebleClefOctaveCheck {
         let peerSizes = fullSizes(glyphs)
         return glyphs.map { glyph in
             guard glyph.semantic == .clefG || glyph.semantic == .clefG8vb else { return glyph }
-            let space = clefSpacePt(glyph, staffSpacingPt: staffSpacingPt, peerSize: peerSizes[glyph.semantic])
+            let space = clefSpacePt(
+                glyph, staffSpacingPt: staffSpacingPt, peerSize: peerSizes[glyph.semantic],
+                isChange: isClefChange(glyph, among: glyphs, staffSpacingPt: staffSpacingPt),
+            )
             guard space > 0, let share = inkShare(
                 below: glyph.geometry.origin, spacePt: space, bitmap: bitmap, transform: transform,
                 threshold: threshold,
@@ -70,15 +73,38 @@ enum TrebleClefOctaveCheck {
     /// The raster detector's size is the clef's height (about 7 staff spaces), not its font size, so for its clefs the
     /// first reading never holds and the page's spacing is what is used. Measured against `peerSize`, the median of the
     /// page's clefs of the same class, a clef inside `cueSizeRange` is a clef change drawn small.
-    static func clefSpacePt(_ glyph: ClassifiedGlyph, staffSpacingPt: Double, peerSize: Double? = nil) -> Double {
+    ///
+    /// A clef with music before it on its staff (`isChange`) is a clef change, which engravers draw small, so its
+    /// space is the cue size's even when its detected size says otherwise: on `大声ダイヤモンド` a mid-system cue
+    /// `clefG8vb` came out as tall as the page's full-size plain clefs (35.3 against 35), its "8" lay above the
+    /// full-size band, and the octave clef read plain, moving four measures up an octave.
+    static func clefSpacePt(
+        _ glyph: ClassifiedGlyph, staffSpacingPt: Double, peerSize: Double? = nil, isChange: Bool = false,
+    ) -> Double {
         let detected = Double(glyph.geometry.renderedSize) / 4
         guard staffSpacingPt > 0 else { return detected }
         guard detected > 0 else { return staffSpacingPt }
         let ratio = detected / staffSpacingPt
         if ratio >= 0.6, ratio <= 1.3 { return detected }
-        guard let peerSize, peerSize > 0 else { return staffSpacingPt }
-        let share = Double(glyph.geometry.renderedSize) / peerSize
-        return cueSizeRange.contains(share) ? staffSpacingPt * share : staffSpacingPt
+        let share = peerSize.map { Double(glyph.geometry.renderedSize) / $0 } ?? 0
+        if cueSizeRange.contains(share) { return staffSpacingPt * share }
+        return isChange ? staffSpacingPt * cueScale : staffSpacingPt
+    }
+
+    /// The size MuseScore draws a clef change at, relative to a system-start clef.
+    static let cueScale = 0.8
+
+    /// Whether a notehead or rest lies to the clef's left on its own staff — from 2.5 staff spaces below its origin
+    /// (the G line) to 4 above, the staff and a ledger line either side — so the clef changes the clef mid-system.
+    static func isClefChange(_ clef: ClassifiedGlyph, among glyphs: [ClassifiedGlyph], staffSpacingPt: Double) -> Bool {
+        guard staffSpacingPt > 0 else { return false }
+        let origin = clef.geometry.origin
+        return glyphs.contains { other in
+            let isRest = if case .rest = other.semantic { true } else { false }
+            guard PDFImporter.isNotehead(other.semantic) || isRest else { return false }
+            let dy = Double(other.geometry.origin.y - origin.y) / staffSpacingPt
+            return other.geometry.origin.x < origin.x - CGFloat(staffSpacingPt) && dy >= -2.5 && dy <= 4
+        }
     }
 
     /// The share of ink pixels in `band` below `origin` (page points, y up), or nil when the band leaves the page.

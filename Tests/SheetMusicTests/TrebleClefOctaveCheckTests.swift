@@ -86,5 +86,24 @@
             )
             #expect(settled[0].semantic == .clefG8vb)
         }
+
+        /// `大声ダイヤモンド`'s mid-system octave clef, detected as tall as the page's plain clefs: a note before it on
+        /// its staff makes it a clef change, so its "8" is looked for at the cue size (rows 61..<64 at a 4-pt space)
+        /// rather than in the full-size band (rows 64..<67), which is blank.
+        @Test func aClefAfterANoteOnItsStaffLooksForItsEightAtCueSize() {
+            let bitmap = Self.page(ink: [(52 ..< 59, 61 ..< 64)])
+            var change = Self.glyph(.clefG)
+            change.geometry.renderedSize = 40
+            var full = Self.glyph(.clefG, at: CGPoint(x: 10, y: 120))
+            full.geometry.renderedSize = 40
+            let note = Self.glyph(.noteheadBlack, at: CGPoint(x: 30, y: 152))
+            let settle = { (glyphs: [ClassifiedGlyph]) in
+                TrebleClefOctaveCheck.apply(glyphs, bitmap: bitmap, transform: Self.transform, staffSpacingPt: 5)[0]
+                    .semantic
+            }
+            #expect(settle([change, full, full, full, note]) == .clefG8vb)
+            // The control: with no music before it, the same clef is a system-start one, measured at full size.
+            #expect(settle([change, full, full, full]) == .clefG)
+        }
     }
 #endif
