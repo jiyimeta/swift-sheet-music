@@ -84,6 +84,7 @@ class StaffSpec:
     clef: str = "G"
     measures: list[str] = field(default_factory=list)
     measure_siblings: list[str] = field(default_factory=list)
+    small: bool = False
 
 
 @dataclass
@@ -94,6 +95,10 @@ class PartSpec:
     `braced=True` draws the curly brace spanning the part's staves. It is
     a property of the part rather than of a staff because the brace's
     span is the part's staff count.
+
+    `small=True` draws staff 1 as a small staff (MuseScore's "Small
+    staff", 70% of the score's spatium), the size a vocal or cue staff
+    takes beside full-size ones.
     """
     name: str
     clef: str = "G"
@@ -101,11 +106,13 @@ class PartSpec:
     measure_siblings: list[str] = field(default_factory=list)
     extra_staves: list[StaffSpec] = field(default_factory=list)
     braced: bool = False
+    small: bool = False
 
     @property
     def staves(self) -> list[StaffSpec]:
         first = StaffSpec(clef=self.clef, measures=self.measures,
-                          measure_siblings=self.measure_siblings)
+                          measure_siblings=self.measure_siblings,
+                          small=self.small)
         return [first, *self.extra_staves]
 
 
@@ -116,8 +123,10 @@ def _part_staff_block(staff: StaffSpec, staff_id: int, *,
     measures."""
     lines = [f'      <Staff id="{staff_id}">',
              '        <StaffType group="pitched">',
-             "          <name>stdNormal</name>",
-             "        </StaffType>"]
+             "          <name>stdNormal</name>"]
+    if staff.small:
+        lines.append("          <small>1</small>")
+    lines.append("        </StaffType>")
     if brace_span:
         lines.append(
             f'        <bracket type="1" span="{brace_span}" col="0" visible="1"/>')
@@ -207,7 +216,8 @@ def chord(pitch: int, tpc: int, duration: str = "quarter", dots: int = 0,
           accidental: str | None = None, tie: str | None = None,
           tie_fraction: str = "1/4", tie_measures: int | None = None,
           head: str | None = None, stem: str | None = None,
-          no_beam: bool = False, articulations: tuple[str, ...] = ()) -> str:
+          no_beam: bool = False, articulations: tuple[str, ...] = (),
+          color: tuple[int, int, int] | None = None) -> str:
     """One `<Chord>` holding one `<Note>`.
 
     Element order mirrors MuseScore Studio's own writer: `<BeamMode>` and
@@ -220,7 +230,8 @@ def chord(pitch: int, tpc: int, duration: str = "quarter", dots: int = 0,
     joining a beam group. `articulations` are SymId tokens
     (`"articStaccatoAbove"`, `"ornamentTrill"`, ...) -- MuseScore 3 files
     carry ornaments as `<Articulation>` too, which is why one argument
-    covers both.
+    covers both. `color` is the note's `(r, g, b)`: MuseScore paints the
+    notehead (and only the notehead) in it.
     """
     beam_el = "            <BeamMode>no</BeamMode>\n" if no_beam else ""
     dots_el = f"            <dots>{dots}</dots>\n" if dots else ""
@@ -231,6 +242,10 @@ def chord(pitch: int, tpc: int, duration: str = "quarter", dots: int = 0,
         "            </Articulation>\n"
         for name in articulations)
     head_el = f"\n              <head>{head}</head>" if head else ""
+    color_el = (
+        f'\n              <color r="{color[0]}" g="{color[1]}" b="{color[2]}" a="255"/>'
+        if color else ""
+    )
     acc_el = (
         f"\n              <Accidental>\n                <subtype>{accidental}"
         "</subtype>\n              </Accidental>"
@@ -277,7 +292,7 @@ def chord(pitch: int, tpc: int, duration: str = "quarter", dots: int = 0,
         f"{stem_el}{artic_el}"
         "            <Note>\n"
         f"              <pitch>{pitch}</pitch>\n"
-        f"              <tpc>{tpc}</tpc>{head_el}{acc_el}{tie_el}\n"
+        f"              <tpc>{tpc}</tpc>{color_el}{head_el}{acc_el}{tie_el}\n"
         "            </Note>\n"
         "          </Chord>"
     )
