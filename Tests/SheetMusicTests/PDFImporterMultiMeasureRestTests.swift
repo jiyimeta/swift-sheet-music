@@ -18,12 +18,24 @@
         }
 
         /// A count digit `spaces` staff spaces above the top line of the staff whose bottom line is at `bottomY`.
-        private func digit(_ value: Int, spacesAbove spaces: CGFloat, bottomY: CGFloat) -> ClassifiedGlyph {
+        private func digit(
+            _ value: Int, spacesAbove spaces: CGFloat, bottomY: CGFloat, x: CGFloat = 300,
+        ) -> ClassifiedGlyph {
             ClassifiedGlyph(
                 geometry: GlyphGeometry(
-                    origin: CGPoint(x: 300, y: bottomY + 40 + 10 * spaces), advance: 6, pageIndex: 0, fontSize: 20,
+                    origin: CGPoint(x: x, y: bottomY + 40 + 10 * spaces), advance: 6, pageIndex: 0, fontSize: 20,
                 ),
                 semantic: .timeSignatureDigit(value),
+            )
+        }
+
+        /// A tempo mark's quarter note (metNoteQuarterUp) `spaces` staff spaces above the top line.
+        private func tempoNote(spacesAbove spaces: CGFloat, bottomY: CGFloat, x: CGFloat) -> ClassifiedGlyph {
+            ClassifiedGlyph(
+                geometry: GlyphGeometry(
+                    origin: CGPoint(x: x, y: bottomY + 40 + 10 * spaces), advance: 6, pageIndex: 0, fontSize: 20,
+                ),
+                semantic: .unknown(0xECA5),
             )
         }
 
@@ -44,6 +56,30 @@
                 staff(bottomY: 100, glyphs: [digit(2, spacesAbove: 1.4, bottomY: 100)]),
             ])
             #expect(counts == [2, 2])
+        }
+
+        /// `アイデア#0131`: the tempo mark's first digit, read as an 8, sits 2.7 spaces above the top staff — under
+        /// the ceiling — 3.6 spaces right of the mark's note and 1.4 below it. It is the mark's number, not a count.
+        @Test func aDigitOfTheTempoMarkIsNotACount() {
+            let counts = measureCounts([
+                staff(bottomY: 300, glyphs: [
+                    tempoNote(spacesAbove: 4.1, bottomY: 300, x: 264),
+                    digit(8, spacesAbove: 2.7, bottomY: 300, x: 300),
+                ]),
+                staff(bottomY: 100, glyphs: []),
+            ])
+            #expect(counts == [1, 1])
+        }
+
+        /// A count to the LEFT of a tempo mark's note is still a count.
+        @Test func aCountLeftOfATempoNoteStillExpands() {
+            let counts = measureCounts([
+                staff(bottomY: 100, glyphs: [
+                    digit(3, spacesAbove: 1.5, bottomY: 100, x: 300),
+                    tempoNote(spacesAbove: 2.5, bottomY: 100, x: 340),
+                ]),
+            ])
+            #expect(counts == [3])
         }
     }
 #endif

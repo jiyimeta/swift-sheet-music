@@ -126,9 +126,13 @@ extension PDFImporter {
         guard lines.count >= 2 else { return nil }
         let cutoff = staffTopLine(lines) + countDigitMargin(lines)
         let ceiling = staffTopLine(lines) + countDigitMargin(lines) * 2 * countDigitCeilingInSpaces
+        let tempoNotes = cell.glyphs.filter { isMetronomeNote($0.semantic) }.map(\.geometry.origin)
+        let space = countDigitMargin(lines) * 2
         let digits = cell.glyphs.compactMap { g -> (x: CGFloat, d: Int)? in
             guard case let .timeSignatureDigit(d) = g.semantic,
-                  g.geometry.origin.y > cutoff, g.geometry.origin.y <= ceiling else { return nil }
+                  g.geometry.origin.y > cutoff, g.geometry.origin.y <= ceiling,
+                  !followsTempoNote(g.geometry.origin, tempoNotes: tempoNotes, space: space)
+            else { return nil }
             return (g.geometry.origin.x, d)
         }
         guard !digits.isEmpty, digits.count <= 4 else { return nil }
@@ -144,6 +148,30 @@ extension PDFImporter {
     /// digit of the tempo mark 4.3 spaces above the top staff as an 8, it tied with the 2 read on the bottom staff, the
     /// tie went to the larger, and every measure after the rest moved six bars late.
     private static let countDigitCeilingInSpaces: CGFloat = 3
+
+    /// How far right of a tempo mark's note, and how far above or below it, a digit belongs to that mark's number, in
+    /// staff spaces. Inside the ceiling the tempo mark can still sit close enough to pass for a count: on the clean
+    /// raster of `アイデア#0131` and `#0115` a retrained detector read the mark's first digit as an 8 2.7 spaces above
+    /// the top staff, 3.6 spaces right of the mark's note and 1.4 spaces below it, and the opening header cell became
+    /// an eight-bar rest (2026-12-24).
+    private static let tempoDigitReachInSpaces: CGFloat = 8
+    private static let tempoDigitRiseInSpaces: CGFloat = 2
+
+    /// Whether `semantic` is a SMuFL metronome-mark note (U+ECA0–ECB7), the note a tempo mark's "= N" follows.
+    static func isMetronomeNote(_ semantic: SMuFLSemantic) -> Bool {
+        guard case let .unknown(codepoint) = semantic else { return false }
+        return (0xECA0 ... 0xECB7).contains(codepoint)
+    }
+
+    /// Whether a digit at `origin` sits right of one of `tempoNotes` at about its height — a digit of that tempo
+    /// mark's number rather than a multi-measure-rest count.
+    static func followsTempoNote(_ origin: CGPoint, tempoNotes: [CGPoint], space: CGFloat) -> Bool {
+        tempoNotes.contains { note in
+            let dx = origin.x - note.x
+            return dx > 0 && dx <= tempoDigitReachInSpaces * space
+                && abs(origin.y - note.y) <= tempoDigitRiseInSpaces * space
+        }
+    }
 
     private static func hasNotehead(_ cell: ImportMeasure) -> Bool {
         cell.glyphs.contains { isNotehead($0.semantic) }
