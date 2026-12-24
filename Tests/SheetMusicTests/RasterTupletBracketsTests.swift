@@ -48,6 +48,10 @@
             )
             // Each end sits at its one-pixel hook's middle, as a vector path puts it.
             #expect(span == 60.5 ... 149.5)
+            // …and each arm at its one-pixel row's middle, 43.5, page y 200 − 43.5, flush with the hook's top edge at
+            // row 43 as the ink is: the row index alone put it half a point above the hook.
+            let arms = paths.filter { $0.kind == .horizontal }.map { Double($0.rect.midY) }
+            #expect(arms == [156.5, 156.5])
         }
 
         /// A two-pixel line ends a whole pixel in from its ink's outer edge.

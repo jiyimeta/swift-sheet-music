@@ -48,6 +48,10 @@
         @Test func aThinRunAcrossTheGapIsTheTieTheImporterPairs() {
             let arcs = Self.curves(Self.tie)
             #expect(arcs.count == 1)
+            // Both ends sit on rows 56 and 57, which cover 56 ..< 58: their middle is 57, page y 143. The mean of the
+            // row indices, 56.5, put the tie half a point high.
+            #expect(arcs.first?.leftPoint.y == 143)
+            #expect(arcs.first?.rightPoint.y == 143)
             let marks = PDFImporter.detectTies(curves: arcs, noteheads: Self.heads)
             #expect(marks.forward == [PDFImporter.NoteheadID(Self.heads[0].geometry)])
             #expect(marks.back == [PDFImporter.NoteheadID(Self.heads[1].geometry)])

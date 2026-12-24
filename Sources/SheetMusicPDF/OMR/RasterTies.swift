@@ -131,7 +131,8 @@ enum RasterTies {
                 while bottom + 1 <= middle + reach, dark(col, bottom + 1) {
                     bottom += 1
                 }
-                if bottom - row + 1 <= thick { centres.append(Double(row + bottom) / 2) }
+                // Rows `row ... bottom` cover `row ..< bottom + 1` of the frame `transform` maps.
+                if bottom - row + 1 <= thick { centres.append(Double(row + bottom + 1) / 2) }
                 row = bottom + 1
             }
             recent.removeAll { col - $0.col > maxBreak + 1 }

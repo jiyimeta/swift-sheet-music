@@ -150,8 +150,9 @@ enum RasterTupletBrackets {
         let rightward = arm.outer >= arm.inner
         let outerX = rightward ? Double(arm.outer) + 1 - half : Double(arm.outer) + half
         let innerX = rightward ? Double(arm.inner) : Double(arm.inner) + 1
-        let start = transform.point(x: min(innerX, outerX), y: Double(arm.row))
-        let end = transform.point(x: max(innerX, outerX), y: Double(arm.row))
+        // Row `r` covers `r ..< r + 1` of the frame `transform` maps; its middle is half a row down.
+        let start = transform.point(x: min(innerX, outerX), y: Double(arm.row) + 0.5)
+        let end = transform.point(x: max(innerX, outerX), y: Double(arm.row) + 0.5)
         let hookTop = transform.point(x: outerX, y: Double(arm.hook.lowerBound))
         let hookBottom = transform.point(x: outerX, y: Double(arm.hook.upperBound + 1))
         let width = CGFloat(Double(arm.thickness) * 72 / transform.dpi)
