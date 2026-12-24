@@ -37,10 +37,6 @@ extension PDFImporter {
         // stem ends and the beam above/below them without touching the
         // neighbouring staff (~3 staff-heights away centre-to-centre).
         let yBand = staffBeamBand(measure.staffYLines)
-        let stems = paths.filter {
-            isStem(in: measure, $0, noteheads: glyphs, spatium: spatium)
-                && segmentOverlapsBand($0, yBand)
-        }
         // Beam segments overlapping this measure cell (page-filtered
         // upstream). Gate on x so a beam belonging to a neighbouring
         // measure cannot bleed in, and on the staff band so a beam over a
@@ -48,6 +44,10 @@ extension PDFImporter {
         let beams = paths.filter {
             $0.kind == .beam
                 && measure.xRange.contains($0.rect.midX)
+                && segmentOverlapsBand($0, yBand)
+        }
+        let stems = paths.filter {
+            isStem(in: measure, $0, noteheads: glyphs, spatium: spatium, beams: beams)
                 && segmentOverlapsBand($0, yBand)
         }
         // Grace noteheads render through a down-scaled matrix (~70% in
@@ -336,6 +336,7 @@ extension PDFImporter {
         _ path: PathSegment,
         noteheads: [ClassifiedGlyph],
         spatium: CGFloat,
+        beams: [PathSegment] = [],
     ) -> Bool {
         guard path.kind == .vertical,
               measure.xRange.contains(path.rect.midX)
@@ -435,11 +436,7 @@ extension PDFImporter {
                   abs(g.geometry.origin.x - x) <= window
             else { return false }
             guard path.detectedFromRaster else { return true }
-            let toEnd = min(
-                abs(g.geometry.origin.y - path.rect.minY),
-                abs(g.geometry.origin.y - path.rect.maxY),
-            )
-            return toEnd <= stemHeadEndToleranceInSpaces * spatium
+            return rasterHeadSitsAtStemEnd(g.geometry.origin.y, stem: path, beams: beams, spatium: spatium)
         }
     }
 
