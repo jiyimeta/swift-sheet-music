@@ -7,6 +7,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- **Debug builds: `ScoreEditor`'s identity gates walk the score once a seam, not three or four times.** Each apply,
+  undo and redo in a debug build checked the whole score's structural identifiers — a set taken before the command,
+  then separate walks for uniqueness, allocator coverage and tuplet endpoints (undo and redo one more to compare
+  sets), each building intermediate arrays. One walk now answers both identifier gates and collects the set, and the
+  editor keeps that set as the next seam's "before" set, since only its own seams change the score. On a 6-staff,
+  127-bar score (9157 identifiers) the gate went from 17.9 ms to 5.9 ms, the "before" set an apply took (9.3 ms) is
+  free, and an undo or redo of an inserted measure from 54 ms to 25 ms. The gates check exactly what they did; release
+  builds have none of this code.
+
 ## [4.55.0] - 2026-12-19
 
 ### Fixed
