@@ -208,7 +208,9 @@ extension PDFImporter {
         // measured end fell outside the tight level-counting reach.
         var beamGroupMembers: [Int: [Int]] = [:]
         for (bi, beam) in fullBeams.enumerated() {
-            for s in stems {
+            for s in stems where !liesBeyondTipBeam(
+                beam, stem: s, fullBeams: fullBeams, reach: reach, spatium: spatium,
+            ) {
                 if fullBeamSpans(beam, stem: s, reach: reach) {
                     fullCount[s.index, default: 0] += 1
                     beamMembers[bi, default: []].append(s.index)
