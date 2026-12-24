@@ -259,17 +259,19 @@
                 mask, spacingPx: 12, transform: Self.transform(bmp), pageIndex: 0,
             )
             #expect(segs.count == 1)
-            // Row 150 of a 300px page at 300dpi is page y 36.0pt; half a
-            // raster row is 0.12pt.
-            #expect(abs(Double(segs.first?.rect.midY ?? 0) - 36.0) <= 0.12)
+            // Row 150 spans 150 ..< 151, centre 150.5: page y
+            // (300 − 150.5) × 72/300 = 35.88pt; half a raster row is 0.12pt.
+            #expect(abs(Double(segs.first?.rect.midY ?? 0) - 35.88) <= 0.12)
         }
 
         /// …while a line that is genuinely thick keeps its true centre,
         /// including the half-row offset an even thickness implies. Fixing
         /// the merge above by snapping to one row would lose that.
         ///
-        /// Four rows at 150–153 centre on 151.5, page y
-        /// (300 − 151.5) × 72/300 = 35.64pt.
+        /// Four rows at 150–153 cover 150 ..< 154 and centre on 152, page y
+        /// (300 − 152) × 72/300 = 35.52pt. The row-index mean, 151.5, put
+        /// every raster staff line half a row high, and every detector glyph,
+        /// whose origin is continuous, half a row low against it.
         @Test func aThickLineKeepsItsSubRowCentre() {
             var bmp = RasterTestBitmaps.blank(widthPx: 900, heightPx: 300, dpi: 300)
             RasterTestBitmaps.hLine(&bmp, y: 150, x0: 40, x1: 860, thickness: 4)
@@ -278,7 +280,7 @@
                 mask, spacingPx: 12, transform: Self.transform(bmp), pageIndex: 0,
             )
             #expect(segs.count == 1)
-            #expect(abs(Double(segs.first?.rect.midY ?? 0) - 35.64) <= 0.05)
+            #expect(abs(Double(segs.first?.rect.midY ?? 0) - 35.52) <= 0.05)
         }
 
         /// Segments carry MEASURED ink thickness, not the vector path's

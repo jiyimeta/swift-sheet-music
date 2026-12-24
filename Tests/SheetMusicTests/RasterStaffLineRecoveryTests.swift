@@ -11,7 +11,8 @@
             PageTransform(dpi: bmp.dpi, widthPx: bmp.width, heightPx: bmp.height, deskewDegrees: 0)
         }
 
-        /// The raster row each segment sits on (`PageTransform.point` flips y).
+        /// Where on the raster each segment sits, continuous: row `r` spans `r ..< r + 1` (`PageTransform.point`
+        /// flips y).
         static func lineRows(_ segs: [PathSegment], _ bmp: GrayBitmap) -> [Double] {
             segs.map { Double(bmp.height) - Double($0.rect.midY) * bmp.dpi / 72.0 }.sorted()
         }
@@ -25,7 +26,8 @@
             return bmp
         }
 
-        static let lineCenters: [Double] = [100.5, 121.5, 142.5, 163.5, 184.5]
+        /// A 2px line on rows 100 and 101 covers 100 ..< 102, so its centre is 101.
+        static let lineCenters: [Double] = [101, 122, 143, 164, 185]
 
         /// A flat beam half a space thick hanging from the second line, over 65% of its width — the shape under a
         /// staff of `DESIRE` that put the line 1pt low and lost the staff.

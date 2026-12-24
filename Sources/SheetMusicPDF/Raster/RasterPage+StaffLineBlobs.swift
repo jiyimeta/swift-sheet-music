@@ -231,10 +231,15 @@ extension RasterPage {
         )
     }
 
+    /// `centerRow` averages row INDICES, and row `r` covers `r ..< r + 1` of the continuous frame `transform` maps,
+    /// so the line's centre is half a row below it. Without the half row every raster staff line sat half a pixel
+    /// high against the detector's glyph origins, which are continuous: the 64,654 key accidentals of val + test
+    /// read 0.10–0.12 diatonic step low on average, and a raster staff line sat ~0.25pt off its vector twin, where
+    /// it now sits within 0.05pt.
     static func segment(
         from blob: LineBlob, spacingPx: Double, transform: PageTransform, pageIndex: Int,
     ) -> PathSegment {
-        let midRow = centerRow(blob, spacingPx: spacingPx)
+        let midRow = centerRow(blob, spacingPx: spacingPx) + 0.5
         let span = coreSpan(of: blob, spacingPx: spacingPx)
         let left = transform.point(x: Double(span.x0), y: midRow)
         let right = transform.point(x: Double(span.x1 + 1), y: midRow)
