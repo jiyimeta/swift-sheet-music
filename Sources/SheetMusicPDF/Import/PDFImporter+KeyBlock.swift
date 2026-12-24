@@ -21,11 +21,11 @@ extension PDFImporter {
         else { return [] }
         let halfStep = anchor.lineSpacing / 2
         let sharps = key.concertKey > 0
-        var accs: [(index: Int, sa: Int, x: CGFloat)] = []
+        var accs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
         for (i, g) in sorted.enumerated() {
             if isLeadingRegionTerminator(g.semantic) { break }
             guard let alt = accidentalAlteration(g.semantic), sharps ? alt > 0 : alt < 0 else { continue }
-            accs.append((i, Int(((g.geometry.origin.y - anchor.bottomY) / halfStep).rounded()), g.geometry.origin.x))
+            accs.append((i, (g.geometry.origin.y - anchor.bottomY) / halfStep, g.geometry.origin.x))
         }
         let shift = 2 - anchor.bottomStep
         let match = keyLadderMatch(
@@ -51,7 +51,7 @@ extension PDFImporter {
     /// is the first note's own accidental two ladder places on. On `それが答えだ` a five-sharp key and a sharp on the
     /// first B read as seven sharps, and every B of the system as C.
     static func keyLadderMatch(
-        _ accs: [(sa: Int, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
+        _ accs: [(sa: CGFloat, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
         hugsNote: (Int) -> Bool,
     ) -> (accidentals: Int, positions: Int) {
         let n = ladderPrefixCount(accs, ladder: ladder, lineSpacing: lineSpacing)
@@ -61,5 +61,20 @@ extension PDFImporter {
               !hugsNote(skipping.accidentals - 1)
         else { return (n, n) }
         return skipping
+    }
+
+    /// How far, in diatonic steps, a key accidental may sit from its ladder position and still be on it.
+    ///
+    /// Positions were rounded to whole steps and then compared, so detector error of half a step decided the key.
+    /// On raster pages a key accidental's origin scatters about its line or space: across the 64,654 key-block
+    /// accidentals of val + test it sat 0.10–0.12 step low on average while the staff lines sat half a pixel high
+    /// (see `RasterPage.segment`), and a few sat nearly half a step off. On `脱法ロック` the first of three flats read
+    /// 3.47 for 4 and the key was none; on `ワイルド_アット_ハート` the third of five read 3.51 for 3 and the key was
+    /// two. Neighbouring places on either ladder are three or four steps apart, so 0.75 cannot take one for the
+    /// next; a whole step off still ends the run, as before.
+    static let keyLadderToleranceSteps: CGFloat = 0.75
+
+    static func isOnLadder(_ position: CGFloat, _ step: Int) -> Bool {
+        abs(position - CGFloat(step)) < keyLadderToleranceSteps
     }
 }

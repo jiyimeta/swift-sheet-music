@@ -71,13 +71,13 @@ extension PDFImporter {
         // cancellation `readTrailingKey` applies at i + 1. Stopping at a
         // notehead alone let a rest-only measure swallow that courtesy as its
         // own key — see `isLeadingRegionTerminator`.
-        var sharpAccs: [(index: Int, sa: Int, x: CGFloat)] = []
-        var flatAccs: [(index: Int, sa: Int, x: CGFloat)] = []
-        var naturalAccs: [(index: Int, sa: Int, x: CGFloat)] = []
+        var sharpAccs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
+        var flatAccs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
+        var naturalAccs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
         for (i, g) in sorted.enumerated() {
             if isLeadingRegionTerminator(g.semantic) { break }
             guard let alt = accidentalAlteration(g.semantic) else { continue }
-            let sa = Int(((g.geometry.origin.y - anchor.bottomY) / halfStep).rounded())
+            let sa = (g.geometry.origin.y - anchor.bottomY) / halfStep
             if alt > 0 {
                 sharpAccs.append((i, sa, g.geometry.origin.x))
             } else if alt < 0 {
@@ -157,7 +157,7 @@ extension PDFImporter {
     /// nothing to do; and a lone natural (running key ±1) that HUGS the
     /// following note is a local accidental, not a cancellation.
     private static func readNaturalsCancellation(
-        naturalAccs: [(index: Int, sa: Int, x: CGFloat)],
+        naturalAccs: [(index: Int, sa: CGFloat, x: CGFloat)],
         runningKey: KeySignature, anchor: StaffAnchor,
         sorted: [ClassifiedGlyph],
     ) -> KeySignature? {
@@ -193,7 +193,7 @@ extension PDFImporter {
     /// `ladderPrefixCount` that may pass over one ladder position, whose neighbors then sit up to twice the usual
     /// gap apart: the accidentals matched, and the ladder positions they reach (one more when one was passed over).
     static func ladderCountSkippingOne(
-        _ accs: [(sa: Int, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
+        _ accs: [(sa: CGFloat, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
     ) -> (accidentals: Int, positions: Int) {
         let maxGap = lineSpacing * 1.6
         var n = 0
@@ -201,10 +201,10 @@ extension PDFImporter {
         var skipped = false
         var prevX: CGFloat?
         for acc in accs {
-            if next < ladder.count, acc.sa == ladder[next] {
+            if next < ladder.count, isOnLadder(acc.sa, ladder[next]) {
                 if let prevX, acc.x - prevX > maxGap { break }
                 next += 1
-            } else if !skipped, next + 1 < ladder.count, acc.sa == ladder[next + 1] {
+            } else if !skipped, next + 1 < ladder.count, isOnLadder(acc.sa, ladder[next + 1]) {
                 if let prevX, acc.x - prevX > maxGap * 2 { break }
                 skipped = true
                 next += 2
@@ -247,11 +247,11 @@ extension PDFImporter {
         }
         guard let lastContentX else { return nil }
         let halfStep = anchor.lineSpacing / 2
-        var naturalAccs: [(index: Int, sa: Int, x: CGFloat)] = []
+        var naturalAccs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
         for (i, g) in sorted.enumerated() where g.geometry.origin.x > lastContentX {
             guard let alt = accidentalAlteration(g.semantic) else { continue }
             if alt != 0 { return nil }
-            let sa = Int(((g.geometry.origin.y - anchor.bottomY) / halfStep).rounded())
+            let sa = (g.geometry.origin.y - anchor.bottomY) / halfStep
             naturalAccs.append((i, sa, g.geometry.origin.x))
         }
         return readNaturalsCancellation(
@@ -291,7 +291,7 @@ extension PDFImporter {
     /// other cause produces, and one that says the bug is in the CLEF, not in
     /// the accidentals this message is about.
     private static func reportRefusedBlock(
-        _ accs: [(sa: Int, x: CGFloat)], matched: Int, kind: String,
+        _ accs: [(sa: CGFloat, x: CGFloat)], matched: Int, kind: String,
         ladder: [Int], anchor: StaffAnchor, clef: Clef,
         diagnostics: ((PDFImportDiagnostic) -> Void)?, location: String,
     ) {
@@ -304,7 +304,7 @@ extension PDFImporter {
             prevX = acc.x
         }
         guard run >= 2, run > matched else { return }
-        let seen = accs.prefix(run).map { String($0.sa) }.joined(separator: ",")
+        let seen = accs.prefix(run).map { String(Int($0.sa.rounded())) }.joined(separator: ",")
         let expected = ladder.prefix(run).map(String.init).joined(separator: ",")
         diagnostics(PDFImportDiagnostic(
             severity: .warning, location: location,
@@ -317,13 +317,13 @@ extension PDFImporter {
     }
 
     static func ladderPrefixCount(
-        _ accs: [(sa: Int, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
+        _ accs: [(sa: CGFloat, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
     ) -> Int {
         let maxGap = lineSpacing * 1.6
         var n = 0
         var prevX: CGFloat?
         for acc in accs {
-            guard n < ladder.count, acc.sa == ladder[n] else { break }
+            guard n < ladder.count, isOnLadder(acc.sa, ladder[n]) else { break }
             if let prevX, acc.x - prevX > maxGap { break }
             n += 1
             prevX = acc.x

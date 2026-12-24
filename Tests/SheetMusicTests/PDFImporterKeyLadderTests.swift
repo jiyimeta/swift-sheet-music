@@ -69,12 +69,8 @@
             #expect(Self.key(events)?.concertKey == -3)
         }
 
-        /// The gate this suite exists for: `ladderPrefixCount` compares the
-        /// rounded step index with `==`, so an accidental landing one diatonic
-        /// step off its canonical position does not weaken the match — it ends
-        /// it. A vector glyph's origin is the font's own, so this never fires
-        /// there; a detector's origin carries error, and half a line spacing
-        /// of it is the whole difference between a key and no key.
+        /// The gate this suite exists for: an accidental landing a whole diatonic step off its canonical position does
+        /// not weaken the match — it ends it. A vector glyph's origin is the font's own, so this never fires there.
         @Test func oneStepOffTheLadderIsNoKeyAtAll() {
             let events = PDFImporter.scoreStateEvents(
                 staff: Self.staff(Self.flatBlock(3, offsetBy: 1)), texts: [],
@@ -91,6 +87,24 @@
             glyphs[3] = Self.glyph(.accidentalFlat, x: 92, sa: Self.flatLadder[2] + 1)
             let events = PDFImporter.scoreStateEvents(staff: Self.staff(glyphs), texts: [])
             #expect(Self.key(events)?.concertKey == -2)
+        }
+
+        /// A detector's origin carries error, and positions used to be rounded before they were compared: the first
+        /// flat of `脱法ロック`'s three read 3.47 steps up for 4, rounded to 3, and the key was none. Within 0.75 of a
+        /// step it is still on the ladder.
+        @Test func anAccidentalHalfAStepOffStaysOnTheLadder() {
+            var glyphs = Self.flatBlock(3)
+            glyphs[1].geometry.origin.y = Self.bottomY + 3.47 * Self.halfStep
+            let events = PDFImporter.scoreStateEvents(staff: Self.staff(glyphs), texts: [])
+            #expect(Self.key(events)?.concertKey == -3)
+        }
+
+        /// …and the tolerance stops short of the next place: 0.8 of a step off is off.
+        @Test func fourFifthsOfAStepOffIsOff() {
+            var glyphs = Self.flatBlock(3)
+            glyphs[1].geometry.origin.y = Self.bottomY + 3.2 * Self.halfStep
+            let events = PDFImporter.scoreStateEvents(staff: Self.staff(glyphs), texts: [])
+            #expect(Self.key(events) == nil)
         }
 
         /// A detector loses one accidental from inside a block (the D♭ of five flats, on its line): the ones after it,
