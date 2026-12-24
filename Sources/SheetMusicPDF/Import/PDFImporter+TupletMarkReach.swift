@@ -141,7 +141,8 @@ extension PDFImporter {
     /// under one with stems down) it can stand past `tupletMarkBandSpatia`, where its number may sit in the band of
     /// the next staff. The bracket proves it is this staff's twice: its hooks turn toward this staff (`hasHook`),
     /// and a stem standing on this staff ends inside its span within `tupletOuterBracketStemReachSpatia` of the
-    /// number.
+    /// number. A stem the raster front end traced counts as well: kept out at first, it left `My_Best_Friend`'s drum
+    /// sextuplets read through their beam alone on the render, five toms as a quintuplet.
     static func outerBracketSpan(
         digit: TextGlyph, paths: [PathSegment], staffYLines: [CGFloat],
         spatium: CGFloat, pageIndex: Int,
@@ -154,7 +155,7 @@ extension PDFImporter {
         let middleY = digit.origin.y + tupletDigitInkHeightPerEm * digit.renderedSize / 2
         let reach = tupletOuterBracketStemReachSpatia * spatium
         let reached = paths.contains { stem in
-            guard stem.kind == .vertical, stem.pageIndex == pageIndex, !stem.detectedFromRaster,
+            guard stem.kind == .vertical, stem.pageIndex == pageIndex,
                   span.contains(stem.rect.midX), stem.rect.minY <= topY, stem.rect.maxY >= bottomY
             else { return false }
             let gap = above ? middleY - stem.rect.maxY : stem.rect.minY - middleY

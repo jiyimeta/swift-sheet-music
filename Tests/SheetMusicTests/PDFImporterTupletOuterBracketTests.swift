@@ -50,6 +50,14 @@
             #expect(abs((found.first?.xRange.upperBound ?? 0) - 307.9) < 0.01)
         }
 
+        /// A stem the raster front end traced proves it as well: `My_Best_Friend`'s drum sextuplets kept their bracket
+        /// only in the vector PDF, and on its render read the five toms under the beam as a quintuplet.
+        @Test func aRasterStemUnderTheBracketProvesItToo() {
+            var traced = Self.standingStem
+            traced.detectedFromRaster = true
+            #expect(Self.marks(Self.drumYLines, [traced] + Self.pair).map(\.anchor) == [.bracket])
+        }
+
         /// Without a stem standing on the staff under it, nothing says the bracket is this staff's.
         @Test func aBracketPastTheBandWithNoStemOfThisStaffUnderItIsNotRead() {
             #expect(Self.marks(Self.drumYLines, Self.pair).isEmpty)
