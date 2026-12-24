@@ -88,16 +88,19 @@ extension PDFImporter {
         }
 
         let shift = 2 - anchor.bottomStep
-        let sharpN = ladderPrefixCount(
+        let hugs = { (i: Int) in pairsWithFollowingNotehead(at: i, in: sorted, lineSpacing: anchor.lineSpacing) }
+        let sharpN = keyLadderMatch(
             sharpAccs.map { (sa: $0.sa, x: $0.x) },
             ladder: trebleSharpLadder.map { $0 + shift },
             lineSpacing: anchor.lineSpacing,
-        )
-        let flatN = ladderPrefixCount(
+            hugsNote: { hugs(sharpAccs[$0].index) },
+        ).positions
+        let flatN = keyLadderMatch(
             flatAccs.map { (sa: $0.sa, x: $0.x) },
             ladder: trebleFlatLadder.map { $0 + shift },
             lineSpacing: anchor.lineSpacing,
-        )
+            hugsNote: { hugs(flatAccs[$0].index) },
+        ).positions
         reportRefusedBlock(
             sharpAccs.map { (sa: $0.sa, x: $0.x) }, matched: sharpN, kind: "sharp",
             ladder: trebleSharpLadder.map { $0 + shift }, anchor: anchor, clef: clef,
@@ -179,7 +182,7 @@ extension PDFImporter {
         // in the running key's own ladder order, with nothing drawn but naturals, cancel nothing else.
         let oneLost = full >= 3
             && ladderCountSkippingOne(naturals, ladder: Array(ladder.prefix(full)), lineSpacing: anchor.lineSpacing)
-            == full - 1
+            .accidentals == full - 1
         guard n == full || oneLost else { return nil }
         if n == 1, pairsWithFollowingNotehead(at: naturalAccs[0].index, in: sorted, lineSpacing: anchor.lineSpacing) {
             return nil
@@ -188,10 +191,10 @@ extension PDFImporter {
     }
 
     /// `ladderPrefixCount` that may pass over one ladder position, whose neighbors then sit up to twice the usual
-    /// gap apart.
-    private static func ladderCountSkippingOne(
+    /// gap apart: the accidentals matched, and the ladder positions they reach (one more when one was passed over).
+    static func ladderCountSkippingOne(
         _ accs: [(sa: Int, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
-    ) -> Int {
+    ) -> (accidentals: Int, positions: Int) {
         let maxGap = lineSpacing * 1.6
         var n = 0
         var next = 0
@@ -211,7 +214,7 @@ extension PDFImporter {
             n += 1
             prevX = acc.x
         }
-        return n
+        return (n, next)
     }
 
     /// A naturals-only cancellation engraved as a COURTESY at the END of a
@@ -361,7 +364,7 @@ extension PDFImporter {
     /// With the staff's `lineSpacing`, "same line" stays under a step and "close" within 2.5 spaces: on Happiness's
     /// 3.5 pt staves the fixed 2 pt and 14 pt reached a one-flat key change's first note a step away (or 3.3 spaces
     /// off on the flat's own line), so three staves kept the outgoing five flats.
-    private static func pairsWithFollowingNotehead(
+    static func pairsWithFollowingNotehead(
         at index: Int, in sorted: [ClassifiedGlyph], lineSpacing: CGFloat? = nil,
     ) -> Bool {
         let acc = sorted[index]

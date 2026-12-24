@@ -93,6 +93,37 @@
             #expect(Self.key(events)?.concertKey == -2)
         }
 
+        /// A detector loses one accidental from inside a block (the D♭ of five flats, on its line): the ones after it,
+        /// a place further along the ladder, still count, and the key is the whole block.
+        @Test func aBlockShortOneInsideStillReadsWhole() {
+            let glyphs = Self.flatBlock(5).enumerated().filter { $0.offset != 4 }.map(\.element)
+            let events = PDFImporter.scoreStateEvents(staff: Self.staff(glyphs), texts: [])
+            #expect(Self.key(events)?.concertKey == -5)
+        }
+
+        /// With only two found, a gap is as likely a one-flat key and the first note's own flat: the prefix stands.
+        @Test func twoFoundAcrossAGapKeepThePrefix() {
+            let glyphs = Self.flatBlock(3).enumerated().filter { $0.offset != 2 }.map(\.element)
+            let events = PDFImporter.scoreStateEvents(staff: Self.staff(glyphs), texts: [])
+            #expect(Self.key(events)?.concertKey == -1)
+        }
+
+        /// Treble sharps engrave at `sa` 8, 5, 9, 6, 3, 7, 4 (F, C, G, D, A, E, B).
+        static let fullSharpLadder = [8, 5, 9, 6, 3, 7, 4]
+
+        /// Five sharps and the first note's own sharp hugging it on the B line, two ladder places on: it is that
+        /// note's, so the key stays five sharps rather than seven.
+        @Test func theFirstNotesOwnSharpTwoPlacesOnIsNotTheKey() {
+            let glyphs = [Self.glyph(.clefG, x: 60, sa: 4)]
+                + (0 ..< 5).map { Self.glyph(.accidentalSharp, x: 80 + CGFloat($0) * 6, sa: Self.fullSharpLadder[$0]) }
+                + [
+                    Self.glyph(.accidentalSharp, x: 113, sa: Self.fullSharpLadder[6]),
+                    Self.glyph(.noteheadBlack, x: 117, sa: Self.fullSharpLadder[6]),
+                ]
+            let events = PDFImporter.scoreStateEvents(staff: Self.staff(glyphs), texts: [])
+            #expect(Self.key(events)?.concertKey == 5)
+        }
+
         static func diagnostics(_ glyphs: [ClassifiedGlyph]) -> [PDFImportDiagnostic] {
             var collected: [PDFImportDiagnostic] = []
             _ = PDFImporter.scoreStateEvents(

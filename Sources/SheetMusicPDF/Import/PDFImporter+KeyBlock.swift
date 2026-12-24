@@ -28,12 +28,38 @@ extension PDFImporter {
             accs.append((i, Int(((g.geometry.origin.y - anchor.bottomY) / halfStep).rounded()), g.geometry.origin.x))
         }
         let shift = 2 - anchor.bottomStep
-        let n = ladderPrefixCount(
+        let match = keyLadderMatch(
             accs.map { (sa: $0.sa, x: $0.x) },
             ladder: (sharps ? trebleSharpLadder : trebleFlatLadder).map { $0 + shift },
             lineSpacing: anchor.lineSpacing,
+            hugsNote: { pairsWithFollowingNotehead(at: accs[$0].index, in: sorted, lineSpacing: anchor.lineSpacing) },
         )
-        guard n == abs(key.concertKey) else { return [] }
-        return Set(accs.prefix(n).map(\.index))
+        guard match.positions == abs(key.concertKey) else { return [] }
+        return Set(accs.prefix(match.accidentals).map(\.index))
+    }
+
+    /// How far along its clef's ladder a leading run of same-type accidentals reaches, as the accidentals matched
+    /// and the ladder positions they cover: `ladderPrefixCount`, or the run with one position passed over when a
+    /// detector lost one accidental from inside the block (`ladderCountSkippingOne`).
+    ///
+    /// Only past the block's first accidental, and with three or more found: on a raster page of `僕らの永遠103`
+    /// the D♭ of a bass staff's five flats, on its middle line, went undetected, the key read three
+    /// flats, and every G♭ and D♭ there read natural. Two accidentals one position apart are as likely a one-flat key
+    /// and the first note's own flat, so they still read as the prefix says.
+    ///
+    /// Nor when the accidental the pass reaches hugs the note after it (`hugsNote`, given its index in `accs`): that
+    /// is the first note's own accidental two ladder places on. On `それが答えだ` a five-sharp key and a sharp on the
+    /// first B read as seven sharps, and every B of the system as C.
+    static func keyLadderMatch(
+        _ accs: [(sa: Int, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
+        hugsNote: (Int) -> Bool,
+    ) -> (accidentals: Int, positions: Int) {
+        let n = ladderPrefixCount(accs, ladder: ladder, lineSpacing: lineSpacing)
+        let skipping = ladderCountSkippingOne(accs, ladder: ladder, lineSpacing: lineSpacing)
+        guard n >= 1, skipping.accidentals >= 3, skipping.positions > n,
+              skipping.positions == skipping.accidentals + 1,
+              !hugsNote(skipping.accidentals - 1)
+        else { return (n, n) }
+        return skipping
     }
 }
