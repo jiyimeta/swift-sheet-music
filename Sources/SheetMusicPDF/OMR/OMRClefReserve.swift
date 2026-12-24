@@ -18,6 +18,8 @@ import Foundation
 ///   most 2 sp, the next staff's by more than 4);
 /// - nothing but a brace is to its left in its staff, so it starts the staff;
 /// - at least three staff lines run within 2.5 sp above or below its origin, so it sits on a staff.
+///
+/// A candidate that does not start its staff is taken instead when it is a treble clef change (`isTrebleChange`).
 enum OMRClefReserve {
     /// The lowest score a clef cell is decoded at for the reserve.
     static let floor = 0.10
@@ -40,13 +42,42 @@ enum OMRClefReserve {
             let occupied = clefs.contains { (clef: CGPoint) in
                 abs(clef.x - origin.x) <= 2 * space && abs(clef.y - origin.y) <= 3 * space
             }
-            guard inColumn, !occupied, startsItsStaff(origin, kept: kept, space: space),
-                  staffLines(near: origin, paths: paths, space: space) >= 3
-            else { continue }
+            let starts = startsItsStaff(origin, kept: kept, space: space)
+            let admits = starts
+                ? inColumn
+                : isTrebleChange(candidate, kept: keptClefs, paths: paths, space: space)
+            guard admits, !occupied, staffLines(near: origin, paths: paths, space: space) >= 3 else { continue }
             admitted.append(candidate)
             clefs.append(origin)
         }
         return admitted
+    }
+
+    /// The lowest score a clef change is taken back at.
+    static let changeFloor = 0.15
+
+    /// Whether a sub-τ treble clef mid-staff is a clef change the detector scored low: a `clefG` or `clefG8vb` (the
+    /// pair `TrebleClefOctaveCheck` settles by ink afterwards) at `changeFloor` or more, unlike the clef before it on
+    /// its staff, and standing 1.5–3 sp left of a barline that spans the staff, where MuseScore sets a clef change.
+    ///
+    /// Two clef changes went unread this way, every note after them an octave off: a cue `clefG8vb` at 0.26 on
+    /// `Problem` and a cue `clefG` at 0.16 on `I LOVE YOU`, both 2.5–2.7 sp before their barline. The other mid-staff
+    /// candidates on those songs were octave-15 classes, or clefs whose staff already had the same one.
+    static func isTrebleChange(
+        _ candidate: OMRGlyphDetector.ScoredGlyph, kept clefs: [ClassifiedGlyph], paths: [PathSegment], space: CGFloat,
+    ) -> Bool {
+        let semantic = candidate.glyph.semantic
+        guard semantic == .clefG || semantic == .clefG8vb, candidate.score >= changeFloor else { return false }
+        let origin = candidate.glyph.geometry.origin
+        let before = clefs.filter { clef in
+            clef.geometry.origin.x < origin.x - space && abs(clef.geometry.origin.y - origin.y) <= 3 * space
+        }.max { $0.geometry.origin.x < $1.geometry.origin.x }
+        guard let before, before.semantic != semantic else { return false }
+        // The staff runs from 1 sp below the G line to 3 sp above it.
+        return paths.contains { path in
+            path.kind == .vertical && path.rect.minX >= origin.x + 1.5 * space && path.rect.minX <= origin.x + 3 * space
+                && path.rect.minY <= origin.y - 0.8 * space && path.rect.maxY >= origin.y + 2.8 * space
+        }
     }
 
     static func isClef(_ semantic: SMuFLSemantic) -> Bool {
