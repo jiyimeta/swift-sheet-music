@@ -1,0 +1,48 @@
+# Evaluation profile: a phone photo of a page lying flat -- slight skew,
+# off-white paper with faded ink, a soft shadow, lens vignetting, a little
+# hand shake, sensor noise and phone JPEG. No perspective (see
+# `eval_persp_*.toml`). Fixed severity, parameters chosen to differ from the
+# training profiles (see `eval_s0.toml`).
+
+[[stage]]
+name = "rotate"
+max_deg = 1.0
+
+[[stage]]
+name = "paper_tone"
+p = 1.0
+paper_lo = 0.70
+paper_hi = 0.85
+ink_lo = 0.08
+ink_hi = 0.20
+
+[[stage]]
+name = "shadow"
+p = 1.0
+depth_lo = 0.25
+depth_hi = 0.35
+softness_lo = 80.0
+softness_hi = 150.0
+p_blob = 0.5
+
+[[stage]]
+name = "vignette"
+p = 1.0
+k_max = 0.25
+center_jitter = 0.05
+
+[[stage]]
+name = "motion_blur"
+p = 1.0
+length_lo = 2.5
+length_hi = 4.0
+
+[[stage]]
+name = "noise"
+gauss_sigma = 8.0
+salt_pepper = 0.0
+
+[[stage]]
+name = "jpeg_roundtrip"
+quality_lo = 50
+quality_hi = 80

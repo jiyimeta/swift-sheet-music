@@ -1,0 +1,51 @@
+# Evaluation profile: a poor scan -- low resolution (about 150-180 dpi after
+# the resample), visible skew, ink spread or thinning, blur, speckle, uneven
+# lighting, show-through, sometimes re-binarized, and heavy JPEG. Fixed
+# severity, parameters chosen to differ from `scanner.toml` (see
+# `eval_s0.toml`).
+
+[[stage]]
+name = "resample"
+scale_lo = 0.5
+scale_hi = 0.6
+aniso_max = 0.01
+
+[[stage]]
+name = "rotate"
+max_deg = 2.0
+
+[[stage]]
+name = "erode_dilate"
+p_erode = 0.3
+p_dilate = 0.3
+elem_size = 2
+
+[[stage]]
+name = "gaussian_blur"
+sigma_lo = 0.8
+sigma_hi = 1.4
+
+[[stage]]
+name = "noise"
+gauss_sigma = 10.0
+salt_pepper = 0.004
+
+[[stage]]
+name = "illumination_gradient"
+max_drop = 0.25
+
+[[stage]]
+name = "bleed_through"
+alpha = 0.2
+p = 1.0
+
+[[stage]]
+name = "threshold"
+p = 0.3
+thresh_lo = 120
+thresh_hi = 200
+
+[[stage]]
+name = "jpeg_roundtrip"
+quality_lo = 35
+quality_hi = 60
