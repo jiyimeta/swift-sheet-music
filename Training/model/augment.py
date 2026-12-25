@@ -445,15 +445,21 @@ SCANPHOTO_NONE = ScanPhotoAugment(
 )
 
 
-def from_name(name: str) -> PhotometricAugment | ScanPhotoAugment | None:
+def from_name(name: str, scanphoto_legacy_p: float | None = None) -> PhotometricAugment | ScanPhotoAugment | None:
     """`--augment` values. `none` returns `None` rather than `NONE` so the
     dataset can skip the call entirely and a run with augmentation off
-    costs nothing at all."""
+    costs nothing at all. `scanphoto_legacy_p` overrides
+    `ScanPhotoAugment.legacy_p` (`--scanphoto-legacy-p`); `None` keeps the
+    default."""
     if name == "none":
         return None
     if name == "photometric":
         return PhotometricAugment()
     if name == "scanphoto":
-        return ScanPhotoAugment()
+        if scanphoto_legacy_p is None:
+            return ScanPhotoAugment()
+        if not 0.0 <= scanphoto_legacy_p <= 1.0:
+            raise ValueError(f"--scanphoto-legacy-p must be in [0, 1], got {scanphoto_legacy_p}")
+        return ScanPhotoAugment(legacy_p=scanphoto_legacy_p)
     raise ValueError(
         f"unknown --augment {name!r}; expected 'none', 'photometric' or 'scanphoto'")

@@ -123,6 +123,14 @@ def test_from_name_rejects_an_unknown_mode():
         augment.from_name("gemoetric")
 
 
+def test_from_name_sets_the_scanphoto_legacy_share():
+    assert augment.from_name("scanphoto").legacy_p == 0.3
+    assert augment.from_name("scanphoto", None).legacy_p == 0.3
+    assert augment.from_name("scanphoto", 0.6).legacy_p == 0.6
+    with pytest.raises(ValueError, match="scanphoto-legacy-p"):
+        augment.from_name("scanphoto", 1.5)
+
+
 def test_the_legacy_photometric_output_is_byte_identical_to_before_scanphoto():
     # Adding `ScanPhotoAugment` must not move a single bit of the default
     # augmentation that every recorded run used. The digest was taken from

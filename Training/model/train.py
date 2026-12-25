@@ -111,6 +111,12 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                               "nothing on clean. Pass 'none' only to "
                               "reproduce the pre-augmentation checkpoints "
                               "(run1/run2/run3).")
+    parser.add_argument("--scanphoto-legacy-p", type=float, default=None,
+                         help="With --augment scanphoto, the share of tiles "
+                              "that take the legacy photometric path "
+                              "instead (ScanPhotoAugment.legacy_p, default "
+                              "0.3). A fine-tune that should keep a clean "
+                              "checkpoint's reading raises it.")
     parser.add_argument("--workers", type=int, default=None,
                          help="DataLoader worker processes. Default: "
                               "cpu_count - 2, capped at 8. 0 loads in the "
@@ -383,6 +389,9 @@ def main(argv: list[str] | None = None) -> int:
         "init_from": str(args.init_from) if args.init_from else None,
         "split_map": str(args.split_map) if args.split_map else None,
     }
+    # Only when set, so every earlier run's hyperparams line reads exactly as before.
+    if args.scanphoto_legacy_p is not None:
+        hyperparams["scanphoto_legacy_p"] = args.scanphoto_legacy_p
     split_map = None
     if args.split_map is not None:
         split_map = json.loads(args.split_map.read_text(encoding="utf-8"))
@@ -400,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
 
     train_ds = dataset.SymbolTiles(index, "train", tile=args.tile,
                                     overlap=args.overlap, seed=args.seed,
-                                    augment=augment.from_name(args.augment),
+                                    augment=augment.from_name(args.augment, args.scanphoto_legacy_p),
                                     split_map=split_map)
     val_ds = dataset.SymbolTiles(index, "val", tile=args.tile,
                                   overlap=args.overlap, seed=args.seed,
