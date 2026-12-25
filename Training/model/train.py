@@ -92,9 +92,17 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                               "the optimizer steps, confounding the data "
                               "change with a schedule change.")
     parser.add_argument("--augment", type=str, default="photometric",
-                         choices=["none", "photometric"],
+                         choices=["none", "photometric", "scanphoto"],
                          help="Training-tile augmentation (train split "
-                              "only). Default 'photometric' "
+                              "only). 'scanphoto' "
+                              "(model.augment.ScanPhotoAugment) adds scan / "
+                              "phone-photo corruption — paper tone, uneven "
+                              "light and shadow, morphology, motion blur, "
+                              "low-res resampling, show-through, "
+                              "binarization, JPEG — on top of a 30%% share "
+                              "of the legacy photometric path; still "
+                              "intensity-only, so labels are untouched. "
+                              "Default 'photometric' "
                               "(model.augment.PhotometricAugment), decided "
                               "by the 2026-08-28 measurement: against an "
                               "otherwise-identical clean run it moved "

@@ -141,7 +141,7 @@ class SymbolTiles(Dataset):
 
     def __init__(self, index: prep.PrepIndex, split: str, tile: int = 384,
                  overlap: int = 64, stride: int = 4, seed: int = 0,
-                 augment: "augment_mod.PhotometricAugment | None" = None,
+                 augment: "augment_mod.PhotometricAugment | augment_mod.ScanPhotoAugment | None" = None,
                  split_map: dict[str, str] | None = None):
         """`split_map` (`source_id` -> split) overrides `prep.split_of` for the sources it names, every page of
         them: a real score's versions are grouped by song (`generate.score_groups`) and a whole group goes to
