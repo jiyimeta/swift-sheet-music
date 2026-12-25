@@ -27,8 +27,8 @@ from pathlib import Path
 import numpy as np
 
 from generate import gen_clefctx
-from generate.gen_texture import _DIATONIC_PITCHES
-from generate.mscx_builder import PartSpec, mscx_document, natural_chord, rest, time_sig
+from generate.gen_texture import _DIATONIC_PITCHES, _walk_measure
+from generate.mscx_builder import PartSpec, clef_change, mscx_document, natural_chord, rest, time_sig
 
 #: Sources per family. Each renders once per face (8 faces at `--per-face 1`).
 G8VA_SOURCES = 12
@@ -155,17 +155,85 @@ def color_sources(seed: int, count: int = COLOR_SOURCES) -> list[tuple[str, str]
     return sources
 
 
+#: Sources in the mid-system clef family (`--family midclef`, 2026-12-26).
+MIDCLEF_SOURCES = 16
+
+#: `sup_midclef` staff-default prior. `G8vb` leads: the measured failure is a small mid-system `G8vb` read as
+#: `clefG15mb`. The two-octave clefs stay out entirely, as in `sup_g8va`, so the family adds no weight to the sibling
+#: the small `G8vb` is confused with.
+_MIDCLEF_DEFAULTS = [("G8vb", 0.35), ("G", 0.25), ("F", 0.15), ("G8va", 0.1), ("F8vb", 0.05), ("F8va", 0.05),
+                     ("C3", 0.05)]
+#: The clef a staff changes to and back from. Each default's partners are the clefs real scores switch it with.
+_MIDCLEF_PARTNERS = {
+    "G8vb": ["G", "G", "G8va", "F"], "G": ["G8vb", "G8vb", "G8va", "F"], "F": ["G", "G8vb", "F8vb"],
+    "G8va": ["G", "G8vb"], "F8vb": ["F", "G8vb"], "F8va": ["F", "G"], "C3": ["G", "F"],
+}
+
+
+def _draw_weighted(rng, table: list[tuple[str, float]]) -> str:
+    tokens = [token for token, _ in table]
+    weights = np.array([weight for _, weight in table])
+    return str(rng.choice(tokens, p=weights / weights.sum()))
+
+
+def _changing_staff(rng, clef: str, n_measures: int) -> list[str]:
+    """A staff that leaves its default clef for a partner and comes back every two to four bars, so the clef in force
+    is restated small at a barline in mid-system -- the courtesy clef MuseScore draws before the bar a change starts.
+    Notes follow the clef in force, so the staff reads like a real part changing register."""
+    partner = str(rng.choice(_MIDCLEF_PARTNERS[clef]))
+    current = clef
+    next_change = int(rng.integers(2, 5))
+    measures = []
+    for m in range(n_measures):
+        prefix = ""
+        if m == next_change:
+            current = partner if current == clef else clef
+            prefix = clef_change(current) + "\n"
+            next_change = m + int(rng.integers(2, 5))
+        body = _walk_measure(rng, gen_clefctx.CLEF_BASES[current], False, m == 0)
+        measures.append(prefix + body)
+    return measures
+
+
+def midclef_sources(seed: int, count: int = MIDCLEF_SOURCES) -> list[tuple[str, str]]:
+    """Multi-part scores in which most staves change clef in mid-system and change back, `G8vb` the clef most often
+    restated. Unchanging staves stay the neighbours (one in three), as in `gen_clefctx`."""
+    child_seeds = np.random.default_rng(seed + 3).integers(0, 2**32, size=count)
+    sources = []
+    for i in range(count):
+        rng = np.random.default_rng(int(child_seeds[i]))
+        n_measures = int(rng.integers(12, 21))
+        n_parts = int(rng.integers(2, 7))
+        names = list(rng.permutation(gen_clefctx._PART_NAMES)[:n_parts])
+        parts = []
+        for name in names:
+            clef = _draw_weighted(rng, _MIDCLEF_DEFAULTS)
+            if rng.random() < 2 / 3:
+                measures = _changing_staff(rng, clef, n_measures)
+            else:
+                measures = gen_clefctx._staff_measures(rng, clef, n_measures)
+            parts.append(PartSpec(name=str(name), clef=clef, measures=measures))
+        sources.append((f"sup_midclef_{i:04d}", mscx_document(parts)))
+    return sources
+
+
 def supplement_sources(seed: int) -> list[tuple[str, str]]:
     return g8va_sources(seed) + small_flag_sources(seed) + color_sources(seed)
+
+
+#: `--family` choices. `all` is the 2026-12-24 supplement, unchanged; `midclef` writes only the 2026-12-26 family, as a
+#: root of its own so the earlier root is not re-rendered.
+FAMILIES = {"all": supplement_sources, "midclef": midclef_sources}
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--family", choices=sorted(FAMILIES), default="all")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
-    sources = supplement_sources(args.seed)
+    sources = FAMILIES[args.family](args.seed)
     for source_id, text in sources:
         (args.out / f"{source_id}.mscx").write_text(text, encoding="utf-8")
     print(f"wrote {len(sources)} sources to {args.out}")

@@ -63,3 +63,44 @@ def test_main_writes_one_file_per_source(tmp_path):
     assert gen_supplement.main(["--seed", "7", "--out", str(tmp_path)]) == 0
     written = sorted(p.stem for p in tmp_path.glob("*.mscx"))
     assert written == sorted(i for i, _ in gen_supplement.supplement_sources(7))
+
+
+def test_midclef_sources_are_valid_deterministic_and_separate_from_the_default_family():
+    a = gen_supplement.midclef_sources(7)
+    assert a == gen_supplement.midclef_sources(7)
+    assert a != gen_supplement.midclef_sources(8)
+    assert [i for i, _ in a] == [f"sup_midclef_{n:04d}" for n in range(gen_supplement.MIDCLEF_SOURCES)]
+    assert not any(i.startswith("sup_midclef_") for i, _ in gen_supplement.supplement_sources(7))
+    for source_id, text in a:
+        assert ET.fromstring(text).get("version") == "3.02"
+        assert list(validate_mscx.measure_problems(text)) == [], source_id
+
+
+def test_midclef_changes_restate_g8vb_most_and_never_use_two_octave_clefs():
+    changes = Counter()
+    for _, text in gen_supplement.midclef_sources(7, count=40):
+        for clef in ET.fromstring(text).iter("Clef"):
+            changes[clef.findtext("concertClefType")] += 1
+    assert sum(changes.values()) > 200, changes
+    assert changes["G8vb"] == max(changes.values()), changes
+    assert all(changes[t] == 0 for t in gen_clefctx._RARE), changes
+    for _, text in gen_supplement.midclef_sources(7, count=40):
+        assert all(f"<defaultClef>{t}</defaultClef>" not in text for t in gen_clefctx._RARE)
+
+
+def test_a_change_returns_to_the_staff_default_and_never_repeats_the_clef_in_force():
+    for _, text in gen_supplement.midclef_sources(7, count=20):
+        root = ET.fromstring(text)
+        defaults = [p.findtext("Staff/defaultClef") or "G" for p in root.findall("Score/Part")]
+        for staff, default in zip(root.findall("Score/Staff"), defaults):
+            current = default
+            for clef in staff.iter("Clef"):
+                token = clef.findtext("concertClefType")
+                assert token != current
+                current = token
+
+
+def test_main_writes_the_midclef_family_alone(tmp_path):
+    assert gen_supplement.main(["--seed", "7", "--family", "midclef", "--out", str(tmp_path)]) == 0
+    written = sorted(p.stem for p in tmp_path.glob("*.mscx"))
+    assert written == [i for i, _ in gen_supplement.midclef_sources(7)]
