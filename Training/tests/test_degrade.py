@@ -78,16 +78,26 @@ def test_geometric_stages_always_return_a_transform():
     some draw would corrupt that page's label_transform with no error."""
     img = np.full((80, 80), 255, dtype=np.uint8)
     cases = [
-        ("resample", {"scale_lo": 0.9, "scale_hi": 1.1, "aniso_max": 0.02}),
-        ("rotate", {"max_deg": 2.0}),
+        ("resample", {"scale_lo": 0.9, "scale_hi": 1.1, "aniso_max": 0.02}, True),
+        ("rotate", {"max_deg": 2.0}, True),
+        # Projective: the bottom row is NOT [0, 0, 1], only normalized.
+        ("perspective", {"max_frac": 0.05}, False),
     ]
-    for name, params in cases:
+    for name, params, affine in cases:
         for seed in range(5):
             rng = np.random.default_rng(seed)
             out, h = degrade.STAGES[name](img, rng, params)
             assert h is not None, (name, seed)
             assert h.shape == (3, 3), name
-            assert np.allclose(h[2], [0, 0, 1]), name
+            if affine:
+                assert np.allclose(h[2], [0, 0, 1]), name
+            else:
+                assert np.isclose(h[2, 2], 1.0), name
+                assert not np.allclose(h[2, :2], 0.0), name
+
+
+#: The photometric stages added for scans and phone photos.
+NEW_PHOTOMETRIC = ["shadow", "vignette", "paper_tone", "motion_blur"]
 
 
 def test_photometric_stages_return_no_transform():
@@ -95,10 +105,122 @@ def test_photometric_stages_return_no_transform():
     rng = np.random.default_rng(1)
     for name in ["gaussian_blur", "noise", "illumination_gradient",
                  "threshold", "jpeg_roundtrip", "erode_dilate",
-                 "bleed_through", "annotation_overlay"]:
+                 "bleed_through", "annotation_overlay", *NEW_PHOTOMETRIC]:
         out, h = degrade.STAGES[name](img, rng, {})
         assert h is None, name
         assert out.dtype == np.uint8 and out.ndim == 2, name
+        assert out.shape == img.shape, name
+
+
+def _texture(h: int = 90, w: int = 120) -> np.ndarray:
+    """White paper with dark strokes: edges for the blur, paper for the
+    lighting stages, ink for the tone stage."""
+    img = np.full((h, w), 255, dtype=np.uint8)
+    for row in range(15, h - 10, 12):
+        img[row, 10:w - 10] = 0
+    img[20:70, 50:53] = 0
+    return img
+
+
+#: (stage, params) for each new stage, forced to fire, with ranges wide
+#: enough that two seeds cannot draw the same output.
+NEW_STAGE_CASES = [
+    ("perspective", {"max_frac": 0.06}),
+    ("shadow", {}),
+    ("shadow", {"p_blob": 1.0}),
+    ("vignette", {"k_max": 0.35}),
+    ("paper_tone", {}),
+    ("motion_blur", {}),
+]
+
+
+def test_new_stages_are_deterministic_per_seed():
+    img = _texture()
+    for name, params in NEW_STAGE_CASES:
+        a, ha = degrade.STAGES[name](img, np.random.default_rng(11), params)
+        b, hb = degrade.STAGES[name](img, np.random.default_rng(11), params)
+        assert np.array_equal(a, b), name
+        assert (ha is None and hb is None) or np.array_equal(ha, hb), name
+        c, _ = degrade.STAGES[name](img, np.random.default_rng(12), params)
+        assert not np.array_equal(a, c), f"{name} ignored its rng"
+        assert not np.array_equal(a, img), f"{name} did not change the image"
+
+
+def test_paper_tone_maps_white_to_paper_and_black_to_ink():
+    img = np.array([[0, 255]], dtype=np.uint8)
+    out, _ = degrade.STAGES["paper_tone"](
+        img, np.random.default_rng(0),
+        {"paper_lo": 0.7, "paper_hi": 0.7, "ink_lo": 0.2, "ink_hi": 0.2})
+    assert out.tolist() == [[round(0.2 * 255), round(0.7 * 255)]]
+
+
+def test_motion_blur_kernel_is_centred_so_ink_does_not_move():
+    for length in (3.0, 5.5, 9.0):
+        for angle in np.linspace(0.0, np.pi, 9):
+            k = degrade.motion_kernel(length, float(angle))
+            assert k.shape[0] % 2 == 1 and np.isclose(k.sum(), 1.0, atol=1e-6)
+            ys, xs = np.mgrid[0:k.shape[0], 0:k.shape[1]]
+            c = (k.shape[0] - 1) / 2.0
+            assert abs((k * xs).sum() - c) < 1e-5 and abs((k * ys).sum() - c) < 1e-5
+
+
+def _dots(h: int, w: int, centres: list[tuple[float, float]], radius: float = 3.0) -> np.ndarray:
+    """Anti-aliased black discs on white at the given continuous `(x, y)`
+    centres (pixel `i` spans `[i, i + 1)`, the convention PIL warps in)."""
+    sub = 4
+    ys, xs = np.mgrid[0:h * sub, 0:w * sub]
+    px = (xs + 0.5) / sub
+    py = (ys + 0.5) / sub
+    ink = np.zeros((h * sub, w * sub), dtype=bool)
+    for cx, cy in centres:
+        ink |= (px - cx) ** 2 + (py - cy) ** 2 <= radius ** 2
+    cover = ink.reshape(h, sub, w, sub).mean(axis=(1, 3))
+    return np.round(255 * (1.0 - cover)).astype(np.uint8)
+
+
+def test_perspective_moves_each_dot_to_h_times_its_centre():
+    """The returned homography must be the map the PIXELS went through:
+    a 3x3 grid of dots, warped, lands each dot's ink centroid within 1 px
+    of `H @ p` after projective division. An inverted, transposed or
+    un-normalized matrix -- or `_warp` reading the coefficients in the
+    wrong order -- misses by the corner jitter, several px at this size."""
+    h_px, w_px = 160, 200
+    centres = [(x, y) for y in (40.5, 80.5, 120.5) for x in (50.5, 100.5, 150.5)]
+    img = _dots(h_px, w_px, centres)
+    far_enough = 0
+    for seed in range(4):
+        out, hom = degrade.STAGES["perspective"](
+            img, np.random.default_rng(seed), {"max_frac": 0.08})
+        weight = 255.0 - out.astype(np.float64)
+        ys, xs = np.mgrid[0:h_px, 0:w_px]
+        for cx, cy in centres:
+            q = hom @ np.array([cx, cy, 1.0])
+            ex, ey = q[0] / q[2], q[1] / q[2]
+            if np.hypot(ex - cx, ey - cy) > 3.0:
+                far_enough += 1
+            win = (np.abs(xs + 0.5 - ex) < 9) & (np.abs(ys + 0.5 - ey) < 9)
+            w = weight * win
+            assert w.sum() > 10, (seed, cx, cy, "dot not found near H @ p")
+            gx = (w * (xs + 0.5)).sum() / w.sum()
+            gy = (w * (ys + 0.5)).sum() / w.sum()
+            assert np.hypot(gx - ex, gy - ey) < 1.0, (seed, (cx, cy), (gx, gy), (ex, ey))
+    # Anti-vacuity: the warp really moved dots, so "within 1 px of H @ p"
+    # is not satisfied by "within 1 px of p".
+    assert far_enough >= 8, far_enough
+
+
+def test_affine_stages_still_take_the_affine_warp_path():
+    # `_warp` gained a PERSPECTIVE branch; the existing stages must not take
+    # it, or every frozen eval page regenerated from `scanner.toml` would
+    # change bytes. Their output must equal PIL's AFFINE transform exactly.
+    img = _texture()
+    out, h = degrade.STAGES["rotate"](img, np.random.default_rng(3), {"max_deg": 2.0})
+    inv = np.linalg.inv(h)
+    expected = Image.fromarray(img).transform(
+        (img.shape[1], img.shape[0]), Image.Transform.AFFINE,
+        (inv[0, 0], inv[0, 1], inv[0, 2], inv[1, 0], inv[1, 1], inv[1, 2]),
+        resample=Image.Resampling.BILINEAR, fillcolor=255)
+    assert np.array_equal(out, np.asarray(expected))
 
 
 def test_composition_is_the_product_of_stage_homographies_in_order():

@@ -45,6 +45,10 @@ from PIL import Image
 from scipy.ndimage import (correlate, gaussian_filter, grey_dilation, grey_erosion,
                            maximum_filter)
 
+# One home for the position-neutral line kernel: the page-level degradation
+# chain's `motion_blur` stage uses the same one.
+from generate.degrade import motion_kernel
+
 
 @dataclass(frozen=True)
 class PhotometricAugment:
@@ -387,30 +391,6 @@ def _morph2(image: np.ndarray, thicken: bool) -> np.ndarray:
     a = op(image, size=(2, 2), origin=(0, 0), mode="nearest")
     b = op(image, size=(2, 2), origin=(-1, -1), mode="nearest")
     return (0.5 * (a + b)).astype(np.float32)
-
-
-def motion_kernel(length: float, angle: float) -> np.ndarray:
-    """A normalized line kernel of `length` px at `angle` (radians), on an
-    odd-sized grid and point-symmetric about its centre pixel, so it blurs
-    without moving anything. Samples along the segment are splatted
-    bilinearly in symmetric pairs."""
-    radius = int(np.ceil(length / 2.0))
-    size = 2 * radius + 1
-    kernel = np.zeros((size, size), dtype=np.float64)
-    count = max(2, int(np.ceil(length)) * 2 + 1)
-    half = (length - 1.0) / 2.0
-    c, s = np.cos(angle), np.sin(angle)
-    for t in np.linspace(-half, half, count):
-        x = radius + t * c
-        y = radius + t * s
-        x0, y0 = int(np.floor(x)), int(np.floor(y))
-        fx, fy = x - x0, y - y0
-        for yy, xx, wgt in ((y0, x0, (1 - fx) * (1 - fy)), (y0, x0 + 1, fx * (1 - fy)),
-                            (y0 + 1, x0, (1 - fx) * fy), (y0 + 1, x0 + 1, fx * fy)):
-            if 0 <= yy < size and 0 <= xx < size:
-                kernel[yy, xx] += wgt
-    kernel /= kernel.sum()
-    return kernel.astype(np.float32)
 
 
 def _down_up(image: np.ndarray, scale: float) -> np.ndarray:
