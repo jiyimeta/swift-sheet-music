@@ -99,17 +99,27 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
         // The tap sees everything the decode produced, siblings included:
         // that is the measurement. What leaves is one clef per position.
         observer?(pageIndex, scored)
-        let kept = Self.onePerPosition(
-            scored, detections: detections,
-            family: detections.map { Self.positionFamily(manifest.classes[$0.classIndex]) },
-            radiusPx: manifest.nmsRadiusSp * manifest.staffSpacePx,
+        let radiusPx = manifest.nmsRadiusSp * manifest.staffSpacePx
+        let family = detections.map { Self.positionFamily(manifest.classes[$0.classIndex]) }
+        let keptIndices = Self.onePerPositionIndices(
+            scored, detections: detections, family: family, radiusPx: radiusPx,
         )
-        let reserve = try decoded.indices.filter { inReserve[$0] }.map {
+        let reserveIndices = decoded.indices.filter { inReserve[$0] }
+        let reserve = try reserveIndices.map {
             try ScoredGlyph(
                 glyph: classify(decoded[$0], pageIndex: pageIndex, analysis: analysis, scale: normalized.scale),
                 score: decoded[$0].score,
             )
         }
+        // Every clef the decode produced, at τ or in the reserve, may be the restatement a kept clef hides.
+        let clefIndices = detections.indices.filter { family[$0] == .clef }
+        let kept = OMRClefRestatement.restate(
+            keptIndices.map { scored[$0] }, keptCenters: keptIndices.map { detections[$0].centerPx },
+            candidates: clefIndices.map { scored[$0] } + reserve,
+            candidateCenters: clefIndices.map { detections[$0].centerPx } + reserveIndices.map { decoded[$0].centerPx },
+            radiusPx: radiusPx, staffSpacingPt: analysis.staffSpacingPt,
+        )
+        // A restatement taken from the reserve is not admitted again: its own origin now occupies its staff.
         return kept + OMRClefReserve.admit(
             reserve, kept: kept.map(\.glyph), paths: analysis.paths, staffSpacingPt: analysis.staffSpacingPt,
         )
@@ -136,6 +146,14 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
         _ scored: [ScoredGlyph], detections: [OMRDetectorDecode.Detection], family: [PositionFamily?],
         radiusPx: Double,
     ) -> [ScoredGlyph] {
+        onePerPositionIndices(scored, detections: detections, family: family, radiusPx: radiusPx).map { scored[$0] }
+    }
+
+    /// The indices `onePerPosition` keeps, in their original order.
+    static func onePerPositionIndices(
+        _ scored: [ScoredGlyph], detections: [OMRDetectorDecode.Detection], family: [PositionFamily?],
+        radiusPx: Double,
+    ) -> [Int] {
         precondition(scored.count == detections.count && family.count == detections.count)
         var kept: [Int] = [] // indices kept, highest score first
         var dropped = Set<Int>()
@@ -147,7 +165,7 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
             }
             if shadowed { dropped.insert(i) } else { kept.append(i) }
         }
-        return scored.indices.filter { !dropped.contains($0) }.map { scored[$0] }
+        return scored.indices.filter { !dropped.contains($0) }
     }
 
     /// The classes of which a position holds one (`onePerPosition`).
