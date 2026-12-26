@@ -126,17 +126,17 @@ extension LayoutElementShape {
         let sp = metrics.sp
         switch kind {
         case .lyrics:
-            return styleFont(.lyricsOdd, sp: sp)
+            return styleFont(.lyricsOdd, metrics: metrics)
         case .tempo:
-            return styleFont(.tempo, sp: sp)
+            return styleFont(.tempo, metrics: metrics)
         case .staffText, .systemText:
-            return styleFont(.staffText, sp: sp)
+            return styleFont(.staffText, metrics: metrics)
         case .rehearsalMark:
-            return styleFont(.rehearsalMark, sp: sp)
+            return styleFont(.rehearsalMark, metrics: metrics)
         case .harmony:
-            return styleFont(.chordSymbolA, sp: sp)
+            return styleFont(.chordSymbolA, metrics: metrics)
         case .dynamics:
-            return styleFont(.dynamics, sp: sp)
+            return styleFont(.dynamics, metrics: metrics)
         case .measureNumber:
             return LayoutFont(
                 face: "Edwin",
@@ -145,15 +145,18 @@ extension LayoutElementShape {
                 ),
             )
         default:
-            return styleFont(.staffText, sp: sp)
+            return styleFont(.staffText, metrics: metrics)
         }
     }
 
-    /// `overrides` is an element's authored font; an empty one resolves to exactly the style's font.
+    /// `overrides` is an element's authored font; an empty one resolves to exactly the style's font. A lyric style
+    /// resolves at `metrics.lyricsScale` (`TextInkGeometry.font`), so a syllable's shape is the size it is drawn at.
     private static func styleFont(
-        _ style: TextStyleType, overrides: TextProperties = TextProperties(), sp: CGFloat,
+        _ style: TextStyleType, overrides: TextProperties = TextProperties(), metrics: StaffMetrics,
     ) -> LayoutFont {
-        TextInkGeometry.font(for: style, overrides: overrides, metrics: StaffMetrics(staffSize: sp * 4))
+        var styleMetrics = StaffMetrics(staffSize: metrics.sp * 4)
+        styleMetrics.lyricsScale = metrics.lyricsScale
+        return TextInkGeometry.font(for: style, overrides: overrides, metrics: styleMetrics)
     }
 
     /// Rects for the elements the skyline pass is allowed to move.
@@ -247,7 +250,7 @@ extension LayoutElementShape {
             return textRect(
                 text: text,
                 font: properties.hasFontOverride
-                    ? styleFont(.lyricsOdd, overrides: properties, sp: metrics.sp)
+                    ? styleFont(.lyricsOdd, overrides: properties, metrics: metrics)
                     : font(for: kind, metrics: metrics),
                 origin: origin, anchor: .center,
             )
@@ -317,7 +320,7 @@ extension LayoutElementShape {
         text: String, origin: CGPoint,
         frame: TextFrameType, properties: TextProperties, metrics: StaffMetrics, rich: LayoutRichText?,
     ) -> CGRect {
-        let f = styleFont(.rehearsalMark, overrides: properties, sp: metrics.sp)
+        let f = styleFont(.rehearsalMark, overrides: properties, metrics: metrics)
         let pad = RehearsalMarkFrame.paddingSp(sp: metrics.sp)
         let innerOrigin = CGPoint(x: origin.x + pad, y: origin.y - pad)
         let inner = rich.map { textRect(rich: $0, origin: innerOrigin, kind: .rehearsalMark) }

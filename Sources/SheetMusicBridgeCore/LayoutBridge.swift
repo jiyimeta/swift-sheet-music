@@ -120,6 +120,7 @@ public enum LayoutBridge { // swiftlint:disable:this type_body_length
             defaultStemLength: Double(metrics.defaultStemLength),
             stemThickness: Double(metrics.stemThickness),
             lyricsLineThickness: Double(metrics.lyricsLineThickness),
+            lyricsScale: Double(metrics.lyricsScale),
         )
         let staffLineThickness = Double(metrics.staffLineThickness)
 
@@ -349,6 +350,8 @@ public enum LayoutBridge { // swiftlint:disable:this type_body_length
         let defaultStemLength: Double
         let stemThickness: Double
         let lyricsLineThickness: Double
+        /// `StaffMetrics.lyricsScale` of the document being encoded.
+        var lyricsScale: Double = 1
     }
 
     // MARK: - Per-element encoder
@@ -649,7 +652,7 @@ public enum LayoutBridge { // swiftlint:disable:this type_body_length
                     emitRoleText(
                         text: text, style: .lyricsOdd, properties: properties,
                         originX: mox + Double(origin.x), originY: moy + Double(origin.y),
-                        sp: sp, anchor: CGPoint(x: 0.5, y: 0.5), into: &out,
+                        sp: sp, lyricsScale: ctx.lyricsScale, anchor: CGPoint(x: 0.5, y: 0.5), into: &out,
                     )
                 }
                 if argb != nil { out.append(.setColor(argb: ambientArgb)) }

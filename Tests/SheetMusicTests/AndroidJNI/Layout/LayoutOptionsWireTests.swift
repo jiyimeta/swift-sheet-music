@@ -8,6 +8,9 @@
     import Wirelet
 
     struct LayoutOptionsWireTests {
+        /// `absentLyricsScaleDecodesAsOne` lays out through `LayoutBridge`, which needs a real `FontMetricsProvider`.
+        private let _installApple = TestSupport.installApple
+
         // swiftlint:disable:next function_body_length
         @Test func roundTripsAllFields() throws {
             let wire = LayoutOptionsWire(
@@ -41,6 +44,7 @@
                     systemVerticalPadding: 2.7,
                 ),
                 writtenPitch: 1,
+                lyricsScale: 1.5,
             )
             let decoded = try LayoutOptionsCodec.decode(wire.encodeToData())
             #expect(decoded.staffSize == 18.5)
@@ -64,6 +68,7 @@
             #expect(decoded.smallNoteMag == 0.65)
             #expect(decoded.writtenPitch == 1)
             #expect(decoded.drawsWrittenPitch)
+            #expect(decoded.lyricsScale == 1.5)
             let spacing = try #require(decoded.spacing)
             #expect(spacing.minNoteDistance == 0.3)
             #expect(spacing.spacePerQuarter == 2.1)
@@ -137,6 +142,21 @@
             let decoded = try LayoutOptionsCodec.decode(wire.encodeToData())
             #expect(decoded.spacing == nil)
             #expect(decoded.engravingSpacing == EngravingSpacing.standard)
+        }
+
+        /// `lyricsScale` (tag 21) is optional: a blob without it, as every host before it sends, decodes as `nil`,
+        /// which the engine's options read as `1`.
+        @Test func absentLyricsScaleDecodesAsOne() throws {
+            let wire = LayoutOptionsWire(
+                layoutMode: 0, staffSize: 28, collapseMultiMeasureRests: 0, showsInvisibleElements: 0,
+                hiddenStaves: [], clefOverrides: [], transposeSemitones: 0, lyricsScale: nil,
+            )
+            let decoded = try LayoutOptionsCodec.decode(wire.encodeToData())
+            #expect(decoded.lyricsScale == nil)
+            let layout = LayoutBridge.computeWithDocument(
+                score: Score(division: 480, parts: []), pageWidthMM: 210, pageHeightMM: 297, options: decoded,
+            )
+            #expect(layout.document.metrics.lyricsScale == 1)
         }
 
         /// `revealedStaff` (tag 20, appended in 4.35.0) round-trips, and reaches the engine's options.

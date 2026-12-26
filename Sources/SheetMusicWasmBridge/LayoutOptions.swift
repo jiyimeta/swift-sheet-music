@@ -108,6 +108,9 @@ extension EngravingSpacingOptions {
     public var collapseMultiMeasureRests: Bool
     public var showsInvisibleElements: Bool
     public var showsLyrics: Bool
+    /// `LayoutOptionsWire.lyricsScale`: the multiplier on every lyric size. `1` is the engine's own size and is sent as
+    /// absent.
+    public var lyricsScale: Double
     /// Clamped to -12...+12 by `LayoutOptionsWire.transposeDelta`.
     public var transposeSemitones: Int
     public var hiddenStaves: [HiddenStaff]
@@ -121,6 +124,7 @@ extension EngravingSpacingOptions {
         collapseMultiMeasureRests: Bool,
         showsInvisibleElements: Bool,
         showsLyrics: Bool,
+        lyricsScale: Double = 1,
         transposeSemitones: Int,
         hiddenStaves: [HiddenStaff],
         clefOverrides: [ClefOverride],
@@ -132,6 +136,7 @@ extension EngravingSpacingOptions {
         self.collapseMultiMeasureRests = collapseMultiMeasureRests
         self.showsInvisibleElements = showsInvisibleElements
         self.showsLyrics = showsLyrics
+        self.lyricsScale = lyricsScale
         self.transposeSemitones = transposeSemitones
         self.hiddenStaves = hiddenStaves
         self.clefOverrides = clefOverrides
@@ -177,6 +182,7 @@ extension LayoutOptions {
                 systemVerticalPadding: spacing.systemVerticalPadding < 0
                     ? nil : spacing.systemVerticalPadding,
             ),
+            lyricsScale: lyricsScale == 1 ? nil : lyricsScale,
         )
     }
 }

@@ -25,6 +25,16 @@ extension LayoutEngine {
     /// MuseScore's `Sid::lyricsDashMinLength`, in sp: the shortest dash drawn.
     static let lyricsDashMinLengthSp: CGFloat = 0.4
 
+    /// `lyricsDashPadSp` in points at the layout's lyric size: the pad sits beside a syllable, so it grows with it.
+    static func lyricsDashPad(metrics: StaffMetrics) -> CGFloat {
+        metrics.sp * lyricsDashPadSp * metrics.lyricsScale
+    }
+
+    /// `lyricsDashMinLengthSp` in points at the layout's lyric size.
+    static func lyricsDashMinLength(metrics: StaffMetrics) -> CGFloat {
+        metrics.sp * lyricsDashMinLengthSp * metrics.lyricsScale
+    }
+
     /// Drop one or more hyphen segments between `fromX` and `toX`
     /// at lyric-text Y. Implements the dash-count + dash-distance
     /// algorithm from MuseScore's
@@ -45,6 +55,9 @@ extension LayoutEngine {
     /// `lyricsDashMinLength` — the room spacing reserves for a dash is exactly that plus the two pads, so a pair the
     /// spacing floor holds apart lands here — the span is widened about its center to one dash's length, as
     /// `LyricsLayout::layoutDashes` widens it, rather than the dash dropped.
+    ///
+    /// A dash's length and its minimum are lyric sizes and grow with `metrics.lyricsScale`; the distance between
+    /// dashes (`lyricsDashMaxDistance`) is a spacing of the line, not of the syllable, and does not.
     static func emitLyricHyphens(
         fromX: CGFloat,
         toX: CGFloat,
@@ -55,13 +68,13 @@ extension LayoutEngine {
     ) {
         var fromX = fromX
         var curLength = toX - fromX
-        let minLength = metrics.sp * lyricsDashMinLengthSp
+        let minLength = lyricsDashMinLength(metrics: metrics)
         if curLength < minLength {
             fromX -= (minLength - curLength) / 2
             curLength = minLength
         }
         let maxDashDistance = metrics.sp * 16
-        let dashMaxLength = metrics.sp * 0.6
+        let dashMaxLength = metrics.sp * 0.6 * metrics.lyricsScale
         // First and last gaps are half-width (matches MuseScore's
         // default), so the floor/ceil split below mirrors theirs.
         var dashCount: Int
@@ -126,7 +139,7 @@ extension LayoutEngine {
         let lyricsY = lyricOrigin(
             lyric: continuation.lyric, verse: continuation.verseIndex, maxAboveVerse: maxAboveVerse,
             style: style, x: 0, lineGeometry: lineGeometry, metrics: metrics,
-        ).y + Self.melismaLineYOffset(sp: metrics.sp)
+        ).y + Self.melismaLineYOffset(metrics: metrics)
         // At a system's head the rule starts past the restated clef and key, which it must not run under. Anywhere
         // else it starts at x=0, the measure's left boundary, so it meets the previous measure's rule at the
         // barline — even when this measure opens with a clef, key, meter or start-repeat change. Those glyphs sit
@@ -363,10 +376,14 @@ extension LayoutEngine {
     /// Edwin, not in the stand-in, and may come out narrower than the un-overridden syllable did.
     ///
     /// Instrument names reuse the two-argument form (`LayoutEngine+Wrapping`) and are deliberately not routed here.
+    ///
+    /// Both measurements are at `metrics.lyricsScale`: the stand-in's is multiplied here (the two-argument form stays
+    /// unscaled, for the instrument names), and the override's font is already scaled where it resolves
+    /// (`TextInkGeometry.font`), so the two stay as continuous as they are at 100 %.
     static func lyricsTextWidth(
         _ text: String, properties: TextProperties, metrics: StaffMetrics,
     ) -> CGFloat {
-        guard properties.hasFontOverride else { return lyricsTextWidth(text, sp: metrics.sp) }
+        guard properties.hasFontOverride else { return lyricsTextWidth(text, sp: metrics.sp) * metrics.lyricsScale }
         guard !text.isEmpty else { return 0 }
         return FontMetrics.provider.typographicWidth(
             text: text, font: TextInkGeometry.font(for: .lyricsOdd, overrides: properties, metrics: metrics),
@@ -419,8 +436,10 @@ extension LayoutEngine {
     /// the underline at roughly `lyricsY + 0.9 sp`. We hard-code
     /// 0.9 so the line sits where MuseScore draws it without
     /// bringing CoreText metric calls into the layout loop.
-    static func melismaLineYOffset(sp: CGFloat) -> CGFloat {
-        sp * 0.9
+    ///
+    /// The underline level is a distance in the lyric font, so it grows with `metrics.lyricsScale`.
+    static func melismaLineYOffset(metrics: StaffMetrics) -> CGFloat {
+        metrics.sp * 0.9 * metrics.lyricsScale
     }
 
     /// Emit a horizontal melisma line under the given chord's lyric.
@@ -494,12 +513,13 @@ extension LayoutEngine {
         // overestimates Latin (creating a visible gap before the
         // rule) and underestimates CJK (running the rule under the
         // glyph). MuseScore matches the rule to the syllable's
-        // bbox right edge plus a quarter-staff-space.
-        let lineStartX = chordX + lyricWidth / 2 + metrics.sp * 0.25
+        // bbox right edge plus a quarter-staff-space. That gap and the
+        // shortest rule below are lyric sizes, at the lyric scale.
+        let lineStartX = chordX + lyricWidth / 2 + metrics.sp * 0.25 * metrics.lyricsScale
         // Only emit if there is actually a visible line to draw —
         // avoids a one-pixel stub when the estimate pushes
         // `lineStartX` past `endX`.
-        guard endX > lineStartX + metrics.sp * 0.5 else { return }
+        guard endX > lineStartX + metrics.sp * 0.5 * metrics.lyricsScale else { return }
         out.append(.lyricsMelisma(
             fromOrigin: CGPoint(x: lineStartX, y: lyricsY),
             toOrigin: CGPoint(x: endX, y: lyricsY),

@@ -7,6 +7,61 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- **Debug builds: `ScoreEditor`'s identity gates walk the score once a seam, not three or four times.** Each apply,
+  undo and redo in a debug build checked the whole score's structural identifiers — a set taken before the command,
+  then separate walks for uniqueness, allocator coverage and tuplet endpoints (undo and redo one more to compare
+  sets), each building intermediate arrays. One walk now answers both identifier gates and collects the set, and the
+  editor keeps that set as the next seam's "before" set, since only its own seams change the score. On a 6-staff,
+  127-bar score (9157 identifiers) the gate went from 17.9 ms to 5.9 ms, the "before" set an apply took (9.3 ms) is
+  free, and an undo or redo of an inserted measure from 54 ms to 25 ms. The gates check exactly what they did; release
+  builds have none of this code.
+
+## [4.55.0] - 2026-12-19
+
+### Fixed
+
+- **`SheetMusicRenderWindows`: PDF pages drawn off screen use WARP, Direct3D's software rasterizer, never the GPU.**
+  `ScorePDF.pixels` / `cd2d_pdf_render_pixels` and the PDF pages worker (`cd2d_pdf_renderer_*`) each made a hardware
+  D3D11 device on a thread other than the UI's, so two of the GPU driver's devices could work at once in one process,
+  beside the surface's. Intel's D3D11 driver on an Iris 540 (igd10um64gen11.DLL 31.0.101.2112) crashes the process
+  when they do: 0xc0000005 at offset 0x34434d. folino's tests drawing pages two at a time crashed 2 runs in 72; one at
+  a time, none in 72. Every call that reaches the GPU driver now comes from the UI thread, and the surface keeps its
+  hardware device. WARP draws the same pages: at most 2.2% of a page's pixels differ by more than 8 of 255
+  (antialiasing at edges), and its ink by under 0.4%, so no line is drawn thicker or thinner. The cost on that machine,
+  as medians:
+  - Creating a device, drawing on it and releasing it per call (`ScorePDF.pixels`) is faster on WARP: a 400 px
+    wordmark in 7.9 ms (hardware 30.8), a 1920 px page in 41.1 ms (57.0), a 3840 px page in 96.4 ms (126.8).
+  - On one device kept for many pages, as the worker draws, a 1920 px page takes about the same on either.
+  - A dense 3840 px page takes up to a fifth longer on WARP (157 ms against 150).
+  - WARP spends 1.5 to 3 times the process CPU.
+  A fast discrete GPU would draw these pages sooner, but the work stays off the UI thread.
+
+## [4.54.0] - 2026-12-14
+
+### Added
+
+- **`ScoreViewOptions.lyricsScale` / `LayoutOptionsWire.lyricsScale` / `ScorePageOptions.lyricsScale`: lyrics engraved
+  larger, with the score laid out again around them.** The engine accepts any finite, positive multiplier (1.0, the
+  default, is the engine's own size); a value that is not finite or not positive reads as 1, in the layout cache's keys
+  as everywhere else. folino's hosts clamp it to 1.0–2.0, the range the layout was checked at. The wasm bridge's
+  `LayoutOptions` init takes `lyricsScale` with a default of 1, so existing Swift callers compile unchanged. It scales
+  the lyric font, the syllable widths and spacing, the pitch between verses, the space the lyrics take below the staff,
+  and the hyphen and melisma geometry (dash length and padding, the melisma rule's start gap and minimum length). It does
+  not scale instrument names, the distance from the staff to the first lyric line, or `maxDashDistance`. The hyphen and melisma line thickness grows by
+  the square root of the scale (lines x sqrt(scale)). At 1.0 the output is byte-identical to before. Decisions: the
+  0.25 sp gap between lyric rows is not scaled; and at a scale other than 1 the melisma continuation rule (drawn from a
+  previous measure, minimum length 0.5 sp) and `emitMelismaLine` (minimum length 0.5 sp x scale) can disagree on a very
+  short melisma, one drawing a rule where the other does not.
+- **`WindowsPlaybackEngine.prepare(_:)` (`SheetMusicAudioWindows`): a prepare from a score derived elsewhere, with its
+  slow half off the control thread.** It takes a `PreparedPlayback`, starts the output and installs on the calling thread
+  (`nonisolated(nonsending)`), and builds the sequences and the synths — each SoundFont read whole, ~200 MB for a
+  General MIDI font on Windows — on a thread of its own rather than the cooperative pool. A later prepare, an in-place swap, a
+  SoundFont reload, a teardown or a cancel while it builds makes it install nothing and throw `CancellationError`. In
+  folino on Windows it took the main thread's hold when a score opens from 159–679 ms to 59–127 ms in a release build.
+  `prepare(score:)` and `replaceScore(with:)` behave as before.
+
 ## [4.53.0] - 2026-12-13
 
 ### Added

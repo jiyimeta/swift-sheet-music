@@ -379,6 +379,7 @@ extension LayoutEngine {
                     scoreWideLaneAnchors: laneAnchors,
                     showsInvisibleElements: context.options.showsInvisibleElements,
                     lyricsVisible: context.options.lyricsVisible,
+                    lyricsScale: metrics.lyricsScale,
                     measureDuration: measDuration,
                     textPlacementStyle: context.score.style.textPlacement,
                     chordSymbolCase: context.score.style.chordSymbolCase,
@@ -854,10 +855,10 @@ extension LayoutEngine {
                 }
             }
             let basePad: CGFloat = metrics.sp * 2.5
+            // The verse rows' reach at the lyric scale (`lyricRowOffset`); the 1.5 sp clearance is not a lyric size.
             let lyricsEstimate: CGFloat = maxLyricsVerses > 0
                 ? metrics.sp * 1.5
-                + CGFloat(maxLyricsVerses) * metrics.sp
-                * lyricVerseStrideInSpatiums
+                + lyricRowOffset(row: maxLyricsVerses, metrics: metrics)
                 : 0
             let southExtent: CGFloat = staffMaxY[idx].isFinite
                 ? max(0, staffMaxY[idx] - staffBottomLocals[idx])

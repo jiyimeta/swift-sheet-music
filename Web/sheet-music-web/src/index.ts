@@ -130,6 +130,8 @@ export interface LayoutOptions {
   readonly collapseMultiMeasureRests?: boolean;
   readonly showsInvisibleElements?: boolean;
   readonly showsLyrics?: boolean;
+  /** Multiplier on every lyric size, 1 to 2 in the host's own UI; `1` (the default) is the engine's own size. */
+  readonly lyricsScale?: number;
   readonly transposeSemitones?: number;
   readonly hiddenStaves?: readonly HiddenStaff[];
   readonly clefOverrides?: readonly ClefOverride[];
@@ -158,6 +160,7 @@ interface ResolvedLayoutOptions {
   readonly collapseMultiMeasureRests: boolean;
   readonly showsInvisibleElements: boolean;
   readonly showsLyrics: boolean;
+  readonly lyricsScale: number;
   readonly transposeSemitones: number;
   readonly hiddenStaves: readonly HiddenStaff[];
   readonly clefOverrides: readonly ClefOverride[];
@@ -646,6 +649,7 @@ function resolveOptions(options: LayoutOptions | undefined): ResolvedLayoutOptio
     collapseMultiMeasureRests: options?.collapseMultiMeasureRests ?? false,
     showsInvisibleElements: options?.showsInvisibleElements ?? false,
     showsLyrics: options?.showsLyrics ?? true,
+    lyricsScale: options?.lyricsScale ?? 1,
     transposeSemitones: options?.transposeSemitones ?? 0,
     hiddenStaves: options?.hiddenStaves ?? [],
     clefOverrides: options?.clefOverrides ?? [],

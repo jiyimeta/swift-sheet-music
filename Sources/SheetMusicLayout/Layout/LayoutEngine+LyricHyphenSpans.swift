@@ -168,8 +168,8 @@ extension LayoutEngine {
             && connectsWithHyphen(prev: prev.syllabic, curr: curr.syllabic)
         {
             emitSpan(
-                fromX: rightEdge(of: prev, sp: metrics.sp),
-                toX: leftEdge(of: curr, sp: metrics.sp),
+                fromX: rightEdge(of: prev, metrics: metrics),
+                toX: leftEdge(of: curr, metrics: metrics),
                 y: prev.y, placement: prev.placement, metrics: metrics, into: &dashes,
             )
         }
@@ -201,7 +201,7 @@ extension LayoutEngine {
            )
         {
             emitSpan(
-                fromX: leadingStartX, toX: leftEdge(of: first, sp: metrics.sp),
+                fromX: leadingStartX, toX: leftEdge(of: first, metrics: metrics),
                 y: first.y, placement: TextPlacementMetadata(
                     side: first.placement.side, autoplace: previous.elementProperties.autoplace ?? true,
                     verse: first.verse, staff: first.placement.staff,
@@ -214,7 +214,7 @@ extension LayoutEngine {
            ) != nil
         {
             emitSpan(
-                fromX: rightEdge(of: last, sp: metrics.sp), toX: trailingEndX,
+                fromX: rightEdge(of: last, metrics: metrics), toX: trailingEndX,
                 y: last.y, placement: last.placement, metrics: metrics, into: &dashes,
             )
         }
@@ -277,12 +277,12 @@ extension LayoutEngine {
 
     /// Where a dash trail leaving a syllable starts: its right ink edge plus the same 0.3 sp pad
     /// `placeMeasureElements` uses, so a cross-measure hyphen is spaced like a within-measure one.
-    private static func rightEdge(of syllable: HyphenSyllable, sp: CGFloat) -> CGFloat {
-        syllable.centerX + syllable.width / 2 + sp * lyricsDashPadSp
+    private static func rightEdge(of syllable: HyphenSyllable, metrics: StaffMetrics) -> CGFloat {
+        syllable.centerX + syllable.width / 2 + lyricsDashPad(metrics: metrics)
     }
 
-    private static func leftEdge(of syllable: HyphenSyllable, sp: CGFloat) -> CGFloat {
-        syllable.centerX - syllable.width / 2 - sp * lyricsDashPadSp
+    private static func leftEdge(of syllable: HyphenSyllable, metrics: StaffMetrics) -> CGFloat {
+        syllable.centerX - syllable.width / 2 - lyricsDashPad(metrics: metrics)
     }
 
     /// Where a dash arriving from the previous system starts, in system coordinates.
@@ -323,7 +323,7 @@ extension LayoutEngine {
         fromX: CGFloat, toX: CGFloat, y: CGFloat, placement: TextPlacementMetadata, metrics: StaffMetrics,
         into dashes: inout [LayoutElement],
     ) {
-        let minLength = metrics.sp * lyricsDashMinLengthSp
+        let minLength = lyricsDashMinLength(metrics: metrics)
         let start = min(fromX, toX - minLength)
         guard toX > start else { return }
         var emitted: [LayoutElement] = []
