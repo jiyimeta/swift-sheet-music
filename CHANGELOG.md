@@ -7,6 +7,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [4.56.0] - 2026-12-27
+
 ### Added
 
 - **OMR: the detector vocabulary grows from 62 to 82 classes, appended** (`docs/omr-classes-2026-12.md`): the notes
