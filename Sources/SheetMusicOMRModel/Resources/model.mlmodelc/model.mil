@@ -1,5 +1,5 @@
 program(1.0)
-[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3520.4.1"}, {"coremlc-version", "3520.5.1"}, {"coremltools-component-torch", "2.13.0"}, {"coremltools-source-dialect", "TorchScript"}, {"coremltools-version", "9.0"}})]
+[buildInfo = dict<tensor<string, []>, tensor<string, []>>({{"coremlc-component-MIL", "3605.1.1"}, {"coremlc-version", "3610.2.3"}, {"coremltools-component-torch", "2.7.0"}, {"coremltools-source-dialect", "TorchScript"}, {"coremltools-version", "9.0"}})]
 {
     func main<ios15>(tensor<fp32, [1, 1, 384, 384]> image) {
             tensor<string, []> input_1_pad_type_0 = const()[name = tensor<string, []>("input_1_pad_type_0"), val = tensor<string, []>("custom")];
@@ -143,16 +143,16 @@ program(1.0)
             tensor<int32, [4]> hm_logits_pad_0 = const()[name = tensor<string, []>("hm_logits_pad_0"), val = tensor<int32, [4]>([0, 0, 0, 0])];
             tensor<int32, [2]> hm_logits_dilations_0 = const()[name = tensor<string, []>("hm_logits_dilations_0"), val = tensor<int32, [2]>([1, 1])];
             tensor<int32, []> hm_logits_groups_0 = const()[name = tensor<string, []>("hm_logits_groups_0"), val = tensor<int32, []>(1)];
-            tensor<fp16, [62, 64, 1, 1]> model_heatmap_head_weight_to_fp16 = const()[name = tensor<string, []>("model_heatmap_head_weight_to_fp16"), val = tensor<fp16, [62, 64, 1, 1]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(1129088)))];
-            tensor<fp16, [62]> model_heatmap_head_bias_to_fp16 = const()[name = tensor<string, []>("model_heatmap_head_bias_to_fp16"), val = tensor<fp16, [62]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(1137088)))];
-            tensor<fp16, [1, 62, 96, 96]> hm_logits_cast_fp16 = conv(bias = model_heatmap_head_bias_to_fp16, dilations = hm_logits_dilations_0, groups = hm_logits_groups_0, pad = hm_logits_pad_0, pad_type = hm_logits_pad_type_0, strides = hm_logits_strides_0, weight = model_heatmap_head_weight_to_fp16, x = input_cast_fp16)[name = tensor<string, []>("hm_logits_cast_fp16")];
+            tensor<fp16, [82, 64, 1, 1]> model_heatmap_head_weight_to_fp16 = const()[name = tensor<string, []>("model_heatmap_head_weight_to_fp16"), val = tensor<fp16, [82, 64, 1, 1]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(1129088)))];
+            tensor<fp16, [82]> model_heatmap_head_bias_to_fp16 = const()[name = tensor<string, []>("model_heatmap_head_bias_to_fp16"), val = tensor<fp16, [82]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(1139648)))];
+            tensor<fp16, [1, 82, 96, 96]> hm_logits_cast_fp16 = conv(bias = model_heatmap_head_bias_to_fp16, dilations = hm_logits_dilations_0, groups = hm_logits_groups_0, pad = hm_logits_pad_0, pad_type = hm_logits_pad_type_0, strides = hm_logits_strides_0, weight = model_heatmap_head_weight_to_fp16, x = input_cast_fp16)[name = tensor<string, []>("hm_logits_cast_fp16")];
             tensor<string, []> var_226_pad_type_0 = const()[name = tensor<string, []>("op_226_pad_type_0"), val = tensor<string, []>("valid")];
             tensor<int32, [2]> var_226_strides_0 = const()[name = tensor<string, []>("op_226_strides_0"), val = tensor<int32, [2]>([1, 1])];
             tensor<int32, [4]> var_226_pad_0 = const()[name = tensor<string, []>("op_226_pad_0"), val = tensor<int32, [4]>([0, 0, 0, 0])];
             tensor<int32, [2]> var_226_dilations_0 = const()[name = tensor<string, []>("op_226_dilations_0"), val = tensor<int32, [2]>([1, 1])];
             tensor<int32, []> var_226_groups_0 = const()[name = tensor<string, []>("op_226_groups_0"), val = tensor<int32, []>(1)];
-            tensor<fp16, [2, 64, 1, 1]> model_offset_head_weight_to_fp16 = const()[name = tensor<string, []>("model_offset_head_weight_to_fp16"), val = tensor<fp16, [2, 64, 1, 1]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(1137280)))];
-            tensor<fp16, [2]> model_offset_head_bias_to_fp16 = const()[name = tensor<string, []>("model_offset_head_bias_to_fp16"), val = tensor<fp16, [2]>([0x1.cf4p-3, 0x1.bb4p-3])];
+            tensor<fp16, [2, 64, 1, 1]> model_offset_head_weight_to_fp16 = const()[name = tensor<string, []>("model_offset_head_weight_to_fp16"), val = tensor<fp16, [2, 64, 1, 1]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(1139904)))];
+            tensor<fp16, [2]> model_offset_head_bias_to_fp16 = const()[name = tensor<string, []>("model_offset_head_bias_to_fp16"), val = tensor<fp16, [2]>([0x1.e9cp-3, 0x1.14p-2])];
             tensor<fp16, [1, 2, 96, 96]> var_226_cast_fp16 = conv(bias = model_offset_head_bias_to_fp16, dilations = var_226_dilations_0, groups = var_226_groups_0, pad = var_226_pad_0, pad_type = var_226_pad_type_0, strides = var_226_strides_0, weight = model_offset_head_weight_to_fp16, x = input_cast_fp16)[name = tensor<string, []>("op_226_cast_fp16")];
             tensor<string, []> var_226_cast_fp16_to_fp32_dtype_0 = const()[name = tensor<string, []>("op_226_cast_fp16_to_fp32_dtype_0"), val = tensor<string, []>("fp32")];
             tensor<string, []> var_233_pad_type_0 = const()[name = tensor<string, []>("op_233_pad_type_0"), val = tensor<string, []>("valid")];
@@ -160,13 +160,13 @@ program(1.0)
             tensor<int32, [4]> var_233_pad_0 = const()[name = tensor<string, []>("op_233_pad_0"), val = tensor<int32, [4]>([0, 0, 0, 0])];
             tensor<int32, [2]> var_233_dilations_0 = const()[name = tensor<string, []>("op_233_dilations_0"), val = tensor<int32, [2]>([1, 1])];
             tensor<int32, []> var_233_groups_0 = const()[name = tensor<string, []>("op_233_groups_0"), val = tensor<int32, []>(1)];
-            tensor<fp16, [4, 64, 1, 1]> model_geom_head_weight_to_fp16 = const()[name = tensor<string, []>("model_geom_head_weight_to_fp16"), val = tensor<fp16, [4, 64, 1, 1]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(1137600)))];
-            tensor<fp16, [4]> model_geom_head_bias_to_fp16 = const()[name = tensor<string, []>("model_geom_head_bias_to_fp16"), val = tensor<fp16, [4]>([-0x1.81cp-2, -0x1.07p-6, 0x1.82cp-1, 0x1.48p-1])];
+            tensor<fp16, [4, 64, 1, 1]> model_geom_head_weight_to_fp16 = const()[name = tensor<string, []>("model_geom_head_weight_to_fp16"), val = tensor<fp16, [4, 64, 1, 1]>(BLOBFILE(path = tensor<string, []>("@model_path/weights/weight.bin"), offset = tensor<uint64, []>(1140224)))];
+            tensor<fp16, [4]> model_geom_head_bias_to_fp16 = const()[name = tensor<string, []>("model_geom_head_bias_to_fp16"), val = tensor<fp16, [4]>([-0x1.b08p-2, -0x1.87p-8, 0x1.af8p-1, 0x1.5fp-1])];
             tensor<fp16, [1, 4, 96, 96]> var_233_cast_fp16 = conv(bias = model_geom_head_bias_to_fp16, dilations = var_233_dilations_0, groups = var_233_groups_0, pad = var_233_pad_0, pad_type = var_233_pad_type_0, strides = var_233_strides_0, weight = model_geom_head_weight_to_fp16, x = input_cast_fp16)[name = tensor<string, []>("op_233_cast_fp16")];
             tensor<string, []> var_233_cast_fp16_to_fp32_dtype_0 = const()[name = tensor<string, []>("op_233_cast_fp16_to_fp32_dtype_0"), val = tensor<string, []>("fp32")];
-            tensor<fp16, [1, 62, 96, 96]> var_238_cast_fp16 = sigmoid(x = hm_logits_cast_fp16)[name = tensor<string, []>("op_238_cast_fp16")];
+            tensor<fp16, [1, 82, 96, 96]> var_238_cast_fp16 = sigmoid(x = hm_logits_cast_fp16)[name = tensor<string, []>("op_238_cast_fp16")];
             tensor<string, []> var_238_cast_fp16_to_fp32_dtype_0 = const()[name = tensor<string, []>("op_238_cast_fp16_to_fp32_dtype_0"), val = tensor<string, []>("fp32")];
-            tensor<fp32, [1, 62, 96, 96]> heatmap = cast(dtype = var_238_cast_fp16_to_fp32_dtype_0, x = var_238_cast_fp16)[name = tensor<string, []>("cast_0")];
+            tensor<fp32, [1, 82, 96, 96]> heatmap = cast(dtype = var_238_cast_fp16_to_fp32_dtype_0, x = var_238_cast_fp16)[name = tensor<string, []>("cast_0")];
             tensor<fp32, [1, 4, 96, 96]> geom = cast(dtype = var_233_cast_fp16_to_fp32_dtype_0, x = var_233_cast_fp16)[name = tensor<string, []>("cast_1")];
             tensor<fp32, [1, 2, 96, 96]> offset = cast(dtype = var_226_cast_fp16_to_fp32_dtype_0, x = var_226_cast_fp16)[name = tensor<string, []>("cast_2")];
         } -> (heatmap, offset, geom);

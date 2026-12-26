@@ -122,3 +122,25 @@ and both readings; nothing ships without the owner's go.
 6. Training; evaluation; decision; test groups once; report.
 
 ## Results
+
+**Shipped in 4.56.0: `cls82ypf-e3`** (owner's go, 2026-12-27). `Sources/SheetMusicOMRModel/Resources/` carries its
+`model.json` + `model.mlmodelc`. Lineage: `cls82` (this plan's run: run6 grown to 82 classes, 8 epochs) →
+`cls82y` (trained with the mid-system clef family of `gen_supplement` added to the data) → `cls82ypf`
+(`cls82y` fine-tuned 4 epochs, lr 1.5e-4, `--augment scanphoto --scanphoto-legacy-p 0.6`), epoch 3.
+
+All numbers are raster full-note F1 over the full real-score corpus, on one binary carrying the importer at
+`fe667e63` (the restated mid-staff clef, the clef-on-line rule and the rest-on-accidental rule included):
+
+| model | clean val | clean test | photo-like test (`eval_photo_flat`, 125 files) |
+|---|---|---|---|
+| `cls82-e7` | 0.9658 | 0.9579 | 0.600 |
+| `cls82y-e7` | 0.9653 | 0.9581 | 0.638 |
+| **`cls82ypf-e3`** | **0.9650** | **0.9575** | **0.713** |
+
+`eval_scan_light` reads about 0.947 with every model. `eval_scan_heavy` and strong perspective read about 0.04 with
+every model: the detector finds the glyphs, and the importer's measure and rhythm assembly is what fails there, so
+the next gain on heavy scans is in the importer, not in training.
+
+The trade taken: clean pages within 0.0008 (val) and 0.0004 (test) of the best clean model, for +0.11 on photo-like
+pages. Under the adoption rule above (+1.0 point on clean val over run6, measured on an earlier importer) `cls82-e7`
+qualified first; the photo-augmented fine-tune was chosen over it for the photo gain.

@@ -7,8 +7,38 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- **OMR: the detector vocabulary grows from 62 to 82 classes, appended** (`docs/omr-classes-2026-12.md`): the notes
+  and dot of a tempo mark (so the detector stops reading the mark's note as a note; read as `.unknown`, as before),
+  the tuplet numbers 3, 5 and 6 (handed to the importer as text, where the vector path already reads them), the
+  one-bar measure repeat (a bar holding only the sign becomes a one-bar `MeasureRepeat`), the diamond, triangle-down
+  and circle-X drum heads (read as the black or x head they stand for), and dynamics and articulations split out of
+  their buckets by codepoint (still read as the bucket). `OMRModelManifest.validate()` now accepts a class list that
+  is a prefix of the vocabulary, so a 62-class model trained before the append still loads.
+- **OMR: ties are read off raster pages.** A thin run of ink between two noteheads on one staff position, with the
+  staff and ledger lines through both heads left out first, is handed to the importer as a curve that `detectTies`
+  pairs like a vector tie, so a note tied over a barline keeps its accidental.
+- **PDF import: one-line percussion staves** are read, and a slashed drum head is read as its plain head.
+- **`Training/`**: `--init-from` grows the heatmap head for appended classes; `--stop-after N` / `--resume` split a
+  run across sessions; a real-score corpus is grouped by song and split by group; ignore regions for glyphs outside
+  the vocabulary; `--augment scanphoto` (scan and phone-photo tile corruption: perspective, shadow, vignette, paper
+  tone, motion blur) with `--scanphoto-legacy-p`; fixed-severity degradation profiles for evaluation
+  (`Training/generate/profiles/eval_*.toml`); and a training supplement with mid-system clefs, G8va clefs,
+  small-staff flags and colored notes.
+- `SWIFT_SHEET_MUSIC_FAST_TEST_MODULE=1` (opt-in, env-gated) compiles the test module unoptimized under `-c release`
+  for the OMR evaluation harnesses; a consumer resolving the package by version never sees it.
+
 ### Changed
 
+- **OMR: the bundled detector is the 82-class model `cls82ypf-e3`.** It is the 82-class fine-tune of the previous
+  model with mid-staff clefs added to its training data, then fine-tuned 4 more epochs with scan and phone-photo
+  augmentation. Measured on the full real-score corpus, raster full-note F1 with this release's importer:
+  - clean pages, val / test: 0.9650 / 0.9575 (the best clean 82-class candidate without photo augmentation:
+    0.9658 / 0.9579);
+  - photo-like pages (test, 125 files, profile `eval_photo_flat`): 0.713, against 0.600 for that candidate;
+  - light scans read the same with every candidate (about 0.947); heavy scans and strong perspective read about
+    0.04 with every candidate, which puts their limit in the importer's measure assembly, not the detector.
 - **Debug builds: `ScoreEditor`'s identity gates walk the score once a seam, not three or four times.** Each apply,
   undo and redo in a debug build checked the whole score's structural identifiers — a set taken before the command,
   then separate walks for uniqueness, allocator coverage and tuplet endpoints (undo and redo one more to compare
@@ -17,6 +47,47 @@ and this project adheres to
   127-bar score (9157 identifiers) the gate went from 17.9 ms to 5.9 ms, the "before" set an apply took (9.3 ms) is
   free, and an undo or redo of an inserted measure from 54 ms to 25 ms. The gates check exactly what they did; release
   builds have none of this code.
+
+### Fixed
+
+- **MSCX: a MuseScore 2 voice that starts mid-measure is placed at its `<tick>`.** MuseScore 2 writes a later voice
+  without the rests before its first note; the decoder dropped every `<tick>`, so such a voice read from its
+  measure's start. It now fills the gap with the same `.locationShift` a MuseScore 3/4 `<location>` gives (forward
+  only; a `<tick>` outside the measure keeps the old behavior).
+- **PDF import / OMR, clefs:** a mid-staff clef that restates the staff's clef is read back over its octave sibling
+  when the detector split its confidence between them; a clef that changes the clef in force mid-staff is read only
+  near its reference line (a C clef within 0.4 half-step, a G or F clef within 0.9; a staff's opening clef is never
+  refused); a treble clef's octave is settled by the ink of its 8, looked for at cue size for a mid-system change; a
+  sub-threshold clef is taken where a staff begins without one; a bass clef with an 8 beside a guitar clef reads as
+  plain F; notes after a clef change drawn mid-measure are read under it.
+- **PDF import / OMR, rests and accidentals:** a rest or notehead on an accidental of higher score is dropped, so it
+  no longer ends a key change's leading region; one rest is kept per detector position, as for clefs; the
+  augmentation dot after a rest is read; a measure rest the line cannot hold gets a voice of its own; a tempo mark's
+  digit no longer counts as a multi-measure rest count, which is read only just above the staff.
+- **PDF import / OMR, keys and time signatures:** a key block or key cancellation that lost one accidental to the
+  detector is read; key accidentals match the ladder within 0.75 of a step and stay off the first note; a small
+  staff's one-accidental key no longer pairs with a note; a tied chord's accidentals carry across the barline; a lone
+  time-signature digit is read as the system's signature, and a digit off the staff is not read.
+- **PDF import / OMR, raster staves, stems and beams:** staff lines are placed at their pixels' centres, weighted by
+  segment width, and kept when the renderer split them across two grey rows; three kinds of staff the line pass lost
+  are kept; six evenly spaced lines drop the shorter end; staff spacing is the most common gap; a missed grand-staff
+  brace no longer splits a system; stems are admitted down to 2.25 staff spaces and an accidental's stroke or stacked
+  chord heads no longer pass as one; a beam crossing a staff line is kept, a stem column no longer links a notehead
+  into a beam, beam levels stop counting past the one capping a stem, and a beamlet shorter than the beam minimum is
+  kept on a stem; a head stays on its own stem in a dense beamed run, and the black notehead missed at the foot of a
+  beamed stem is added.
+- **PDF import / OMR, tuplets:** raster tuplet numbers reach the tuplet reader, are sized from the staff space, are
+  read on sloped brackets, under the staff and over far beams, and anchor to a raster beam beyond the band; tuplet
+  members are taken by voice and side; a traced raster stem can prove an outer bracket.
+- **PDF import / OMR, voices and parts:** coincident rests and stemless notes move out of a stemmed note's voice; a
+  same-stem unison stays in its chord; a short second voice splits at the gap it never wrote; measure durations are
+  reconciled over the voices `assignVoices` builds; an under-full system (MuseScore's "hide empty staves") routes its
+  shown parts to the slots they belong to, using the clefs, staff size and margin names (digits drawn as their own
+  glyphs kept in the name), the full systems around it, and which parts were still playing into the line break, and
+  fills the hidden parts' measures with rests.
+- **PDF import / OMR, pages:** a continuous-view page is read through a normalization view instead of refused; an
+  image-sized page rasterizes at A4's pixel budget and a page's short edge caps its resolution; the skew search
+  visits the angle it refines; scan artifacts no longer add a measure at a system's start.
 
 ## [4.55.0] - 2026-12-19
 
