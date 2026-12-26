@@ -55,7 +55,7 @@ extension PDFImporter {
         let sorted = measure.glyphs.sorted { $0.geometry.origin.x < $1.geometry.origin.x }
         // A clef drawn between the measure's notes changes the staff from there on (`midMeasureClefs`): a notehead
         // or an accidental right of it reads under it, one left of it under the clef the measure opened with.
-        let changes = midMeasureClefs(from: sorted).compactMap { change in
+        let changes = midMeasureClefs(from: sorted, staffYLines: measure.staffYLines).compactMap { change in
             staffAnchor(clef: change.clef, yLines: measure.staffYLines).map { (x: change.x, anchor: $0) }
         }
         let anchorAt: (CGFloat) -> StaffAnchor = { x in changes.last { $0.x < x }?.anchor ?? anchor }
@@ -126,12 +126,18 @@ extension PDFImporter {
     /// clef it opened the system with until the next system re-showed one. A part that moves between treble and bass
     /// clef to stay on the staff does that mid-bar all the time: `愛なんだ` changes 23 times in its first staff, and 40
     /// of its 66 bars read in the wrong clef. A percussion clef is left out: no staff turns into a drum staff mid-bar,
-    /// and the detector proposes one on repeat barlines (`droppingMidSystemPercussionClefs`).
-    static func midMeasureClefs(from sorted: [ClassifiedGlyph]) -> [(x: CGFloat, clef: Clef)] {
+    /// and the detector proposes one on repeat barlines (`droppingMidSystemPercussionClefs`). A clef off its reference
+    /// line of `staffYLines` is no change either (`ClefPlacement`).
+    static func midMeasureClefs(
+        from sorted: [ClassifiedGlyph], staffYLines: [CGFloat],
+    ) -> [(x: CGFloat, clef: Clef)] {
         guard let firstNoteX = sorted.first(where: { isNotehead($0.semantic) })?.geometry.origin.x else { return [] }
         return sorted.compactMap { glyph in
             let x = glyph.geometry.origin.x
-            guard x > firstNoteX, let clef = clef(for: glyph.semantic), clef.concertClefType != "PERCUSSION"
+            guard x > firstNoteX, let clef = clef(for: glyph.semantic), clef.concertClefType != "PERCUSSION",
+                  ClefPlacement.sitsOnReferenceLine(
+                      glyph.semantic, y: glyph.geometry.origin.y, staffYLines: staffYLines,
+                  )
             else { return nil }
             return (x, clef)
         }

@@ -113,12 +113,14 @@ struct OMRGlyphDetector: OMRGlyphDetecting {
         }
         // Every clef the decode produced, at τ or in the reserve, may be the restatement a kept clef hides.
         let clefIndices = detections.indices.filter { family[$0] == .clef }
-        let kept = OMRClefRestatement.restate(
+        let restated = OMRClefRestatement.restate(
             keptIndices.map { scored[$0] }, keptCenters: keptIndices.map { detections[$0].centerPx },
             candidates: clefIndices.map { scored[$0] } + reserve,
             candidateCenters: clefIndices.map { detections[$0].centerPx } + reserveIndices.map { decoded[$0].centerPx },
             radiusPx: radiusPx, staffSpacingPt: analysis.staffSpacingPt,
         )
+        // A rest or notehead on a likelier accidental's origin is false (`OMRAccidentalPosition`).
+        let kept = OMRAccidentalPosition.keepingAccidentals(restated, staffSpacingPt: analysis.staffSpacingPt)
         // A restatement taken from the reserve is not admitted again: its own origin now occupies its staff.
         return kept + OMRClefReserve.admit(
             reserve, kept: kept.map(\.glyph), paths: analysis.paths, staffSpacingPt: analysis.staffSpacingPt,

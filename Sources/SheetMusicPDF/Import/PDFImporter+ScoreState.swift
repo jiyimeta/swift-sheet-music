@@ -36,7 +36,8 @@ extension PDFImporter {
         for (i, measure) in staff.measures.enumerated() {
             let sorted = measure.glyphs.sorted { $0.geometry.origin.x < $1.geometry.origin.x }
             sawContent = sawContent || sorted.contains { isLeadingRegionTerminator($0.semantic) }
-            if let clef = readClef(from: sorted) {
+            // Past the staff's first measure a leading clef is a change, and must sit on its line (`ClefPlacement`).
+            if let clef = readClef(from: sorted, placedOn: i > 0 ? measure.staffYLines : nil) {
                 sawClef = true
                 runningClef = clef
                 events.append(.clefChange(clef, atMeasureIndex: i))
@@ -78,7 +79,8 @@ extension PDFImporter {
             // `runningClef` so measure i+1's key ladder (A1) anchors to the clef now in force; a no-op for same-family
             // changes (カゲロウ G↔G8vb share a ladder shift) but correct should a bass↔treble change coincide with a key.
             if i + 1 < staff.measures.count,
-               let trailing = readTrailingClef(from: sorted) ?? midMeasureClefs(from: sorted).last?.clef
+               let trailing = readTrailingClef(from: sorted, staffYLines: measure.staffYLines)
+               ?? midMeasureClefs(from: sorted, staffYLines: measure.staffYLines).last?.clef
             {
                 events.append(.clefChange(trailing, atMeasureIndex: i + 1))
                 runningClef = trailing
@@ -324,9 +326,17 @@ extension PDFImporter {
     /// The LEADING clef of a measure — the first clef glyph, scanning
     /// left-to-right, before any notehead. Returns nil once a notehead is
     /// reached (anything past it belongs to the notes, not the opening clef).
-    private static func readClef(from glyphs: [ClassifiedGlyph]) -> Clef? {
+    ///
+    /// With `placedOn` staff lines, a clef off its reference line is passed over (`ClefPlacement`): the caller gives
+    /// them where the clef would be a change, and leaves them out for a staff's opening clef.
+    private static func readClef(from glyphs: [ClassifiedGlyph], placedOn staffYLines: [CGFloat]? = nil) -> Clef? {
         for glyph in glyphs {
-            if let clef = clef(for: glyph.semantic) { return clef }
+            if let clef = clef(for: glyph.semantic) {
+                if let staffYLines, !ClefPlacement.sitsOnReferenceLine(
+                    glyph.semantic, y: glyph.geometry.origin.y, staffYLines: staffYLines,
+                ) { continue }
+                return clef
+            }
             // NOTE: deliberately a NOTEHEAD boundary, not the
             // `isLeadingRegionTerminator` (notehead-or-rest) one the key /
             // time readers use. Clefs already have a dedicated courtesy path
@@ -340,37 +350,7 @@ extension PDFImporter {
         return nil
     }
 
-    /// A clef glyph engraved AFTER this measure's last notehead / rest — the
-    /// small courtesy clef MuseScore draws just before the barline when the
-    /// clef changes at the FOLLOWING measure boundary. Returns the clef the
-    /// change introduces (the caller applies it at measure `i + 1`), or nil
-    /// when the measure carries no post-content clef.
-    ///
-    /// A mid-system clef change is drawn ONCE, as this trailing glyph in
-    /// measure i's cell — it is NOT re-shown at the start of measure i+1
-    /// (only system-leading clefs are re-shown). Without reading it every
-    /// mid-system clef change was missed until the next system re-showed the
-    /// clef, shifting a run of measures an octave (カゲロウ p0 m68 read G8vb
-    /// where truth is G → the whole cell an octave low). Emitting the change
-    /// at i+1 is idempotent with the next system's leading re-read: both set
-    /// the same clef at the same measure index.
-    private static func readTrailingClef(from sorted: [ClassifiedGlyph]) -> Clef? {
-        // x of the last content glyph (notehead or rest). A clef strictly to
-        // its right is a trailing courtesy clef; a clef to its left is the
-        // measure's own leading clef (handled by `readClef`), not a change.
-        var lastContentX: CGFloat?
-        for g in sorted {
-            let isRest = if case .rest = g.semantic { true } else { false }
-            if isNotehead(g.semantic) || isRest {
-                lastContentX = g.geometry.origin.x
-            }
-        }
-        guard let lastContentX else { return nil }
-        for g in sorted where g.geometry.origin.x > lastContentX {
-            if let clef = clef(for: g.semantic) { return clef }
-        }
-        return nil
-    }
+    // `readTrailingClef` lives in PDFImporter+ClefPlacement (split for the SwiftLint length cap).
 
     /// Map a clef glyph's semantic to its `Clef`. Returns nil for any
     /// non-clef semantic. Shared by the leading (`readClef`) and trailing
