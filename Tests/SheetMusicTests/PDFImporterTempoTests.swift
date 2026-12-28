@@ -81,14 +81,16 @@
             #expect(abs(tempo.beatsPerSecond - 90.0 / 60.0) < 0.001)
         }
 
-        /// No "= NN" text → no tempo (empty system measures).
-        @Test func noTempoTextYieldsNone() {
-            let sys = system(measureXRanges: [50 ... 550])
+        /// No "= NN" text → no tempo, but still one system measure per
+        /// measure: a recording is aligned to the score through them.
+        @Test func noTempoTextKeepsOneEmptySystemMeasurePerMeasure() {
+            let sys = system(measureXRanges: [50 ... 300, 300 ... 550])
             let texts = [tg("L", x: 100, y: 525), tg("a", x: 106, y: 525)]
             let result = PDFImporter.tempoSystemMeasures(
-                systems: [sys], texts: texts, measureCount: 1,
+                systems: [sys], texts: texts, measureCount: 2,
             )
-            #expect(result.isEmpty)
+            #expect(result.count == 2)
+            #expect(result.flatMap(\.elements).isEmpty)
         }
     }
 #endif

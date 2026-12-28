@@ -26,6 +26,12 @@ and this project adheres to
   held start between a count-in and a lead-in, and `PlaybackAlignmentState.mixRecordingLeadIn` — is in
   `SheetMusicAudioSwiftySynthCore`.
 
+### Fixed
+
+- **PDF import: a PDF with no tempo marking gets its system measures.** The importer left `Score.systemMeasures` empty
+  unless it read a "♩ = NN", so a host that aligns a recording through them found no measures. There is now one per
+  measure either way, empty where the page has no marking.
+
 ## [4.56.0] - 2026-12-27
 
 ### Added

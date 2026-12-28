@@ -22,13 +22,13 @@ extension PDFImporter {
     /// Build `Score.systemMeasures` carrying the tempo markings recovered
     /// from the page text. Each `= NN` marking is mapped to the measure it
     /// sits above (same page, x over the measure, staff just below the text)
-    /// and emitted as a `.tempo` at that measure's downbeat. Returns `[]`
-    /// when no tempo marking is found.
+    /// and emitted as a `.tempo` at that measure's downbeat. There is one
+    /// system measure per measure whether or not a marking is found: a host
+    /// aligning a recording to the score reads its measures from this column.
     static func tempoSystemMeasures(
         systems: [ImportSystem], texts: [TextGlyph], measureCount: Int,
     ) -> [SystemMeasure] {
         let cells = tempoCells(systems: systems)
-        guard !cells.isEmpty else { return [] }
         var byMeasure: [Int: Tempo] = [:]
         // MuseScore emits one TextGlyph per character, so "= 80" arrives as
         // separate "=", "8", "0" glyphs — merge them into runs (per page)
@@ -49,7 +49,6 @@ extension PDFImporter {
                 }
             }
         }
-        guard !byMeasure.isEmpty else { return [] }
         let count = max(measureCount, (byMeasure.keys.max() ?? 0) + 1)
         var result = Array(repeating: SystemMeasure(), count: count)
         for (mi, tempo) in byMeasure where mi < count {
