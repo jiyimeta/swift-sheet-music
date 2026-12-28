@@ -632,4 +632,14 @@ public enum EditIntent: Sendable, Equatable {
     /// pair as (0, 0). `SetPartTransposition.apply` does not re-check, and undo restores through the command's inverse,
     /// which does not go through the planner. See `SetPartTransposition`.
     case setPartTransposition(at: Int, diatonic: Int, chromatic: Int)
+
+    /// Write one entry of the score's `<metaTag>` dictionary, or remove it with `nil`: a host's own whole-score
+    /// setting, drawn nowhere. Credits go through `.setScoreInfo`, which engraves them too. Resolves to nothing to
+    /// apply when the entry already reads this way or `name` is empty. See `SetMetaTag`.
+    case setMetaTag(name: String, value: String?)
+
+    /// Whether a voice singing one syllable closes the throat before its vowel. Resolves to nothing to apply when the
+    /// syllable already says so, and is refused as `.targetNotFound` when `text` names no syllable. See
+    /// `SetLyricGlottalStart`.
+    case setLyricGlottalStart(text: ScoreTextID, glottalStart: Bool)
 }

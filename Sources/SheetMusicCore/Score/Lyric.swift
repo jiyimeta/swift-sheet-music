@@ -59,6 +59,11 @@ public struct Lyric: Sendable, Equatable {
         set { elementProperties.visible = newValue }
     }
 
+    /// Whether a voice singing this syllable closes the throat before its vowel (a glottal stop) instead of joining it
+    /// to the note before. Nothing is engraved for it. Written as `<glottalStart>1</glottalStart>`, an element of this
+    /// library's own: MuseScore skips it, and a file without it reads `false`.
+    public var glottalStart = false
+
     /// Source XML children this model does not represent.
     public var preservedMarkup: [PreservedXML] = []
 

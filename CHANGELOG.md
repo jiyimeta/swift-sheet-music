@@ -25,6 +25,12 @@ and this project adheres to
   in Kotlin, and Windows' engine do not lead in yet; the render core they would share — `HeldStart`, which divides a
   held start between a count-in and a lead-in, and `PlaybackAlignmentState.mixRecordingLeadIn` — is in
   `SheetMusicAudioSwiftySynthCore`.
+- **A syllable can ask for a glottal start.** `Lyric.glottalStart` (default `false`) says a voice singing the syllable
+  closes the throat before its vowel. It is saved as `<glottalStart>1</glottalStart>` in `<Lyrics>`, which MuseScore
+  skips; nothing is engraved. `EditIntent.setLyricGlottalStart(text:glottalStart:)` (wire index 102) writes it.
+- **`EditIntent.setMetaTag(name:value:)`** (wire index 101) writes or removes one `<metaTag>` as an undoable, syncable
+  edit, for a host's own whole-score setting. A source-breaking addition for a host that switches over `EditIntent`
+  exhaustively, as every appended intent is.
 
 ### Fixed
 

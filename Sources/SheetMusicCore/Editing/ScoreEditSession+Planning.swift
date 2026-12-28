@@ -166,6 +166,12 @@ extension ScoreEditSession {
                 return nil
             }
             return SetLyricVerse(text, toVerse: destination)
+        case let .setMetaTag(name, value):
+            guard !name.isEmpty, score.metaTags[name] != value else { return nil }
+            return SetMetaTag(name, value: value)
+        case let .setLyricGlottalStart(text, glottalStart):
+            guard SetLyricGlottalStart.current(text, in: score) != glottalStart else { return nil }
+            return SetLyricGlottalStart(text, glottalStart)
         case .setSlur, .setHairpin, .setPedal, .setVolta, .setOttava, .setTextLine, .setTrill, .setVibrato,
              .setPalmMute, .setLetRing, .removeSpanner, .removeSlur, .setGradualTempoChange:
             return spannerCommand(for: intent, in: score)

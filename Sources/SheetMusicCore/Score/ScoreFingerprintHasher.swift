@@ -203,6 +203,7 @@ struct FNV1a {
         // replay golden and the layout golden unmoved. Font overrides also feed only occupied fields.
         combineOccupied(lyric.elementProperties, visibleTag: 61, colorTag: 62, placementTag: 80)
         combineOccupied(lyric.properties, firstTag: 85)
+        if lyric.glottalStart { combine(144) }
     }
 
     /// Recurses into the grace chord's own notes (via `combine(_ note:)`) rather than hashing a count, so a

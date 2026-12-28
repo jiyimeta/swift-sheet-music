@@ -28,6 +28,9 @@ extension Lyric {
         if options.targetVersion == .v3 {
             children.append(XMLTreeNode(name: "linkedMain"))
         }
+        if glottalStart {
+            children.append(XMLTreeNode(name: "glottalStart", text: "1"))
+        }
         children.append(contentsOf: elementProperties.mscxChildren())
         properties.appendXML(to: &children)
         children.append(encodeText(

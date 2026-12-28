@@ -251,6 +251,10 @@ more commands: `SetNoteSmall` (80), `SetNotePlay` (81), `SetTextOffset`
 
 `SetPartTransposition` (intent index 100) changes a part's `Instrument.transposeDiatonic` / `transposeChromatic` and nothing else: the score stores concert pitch, so the sound stays and only what the part's player reads moves. The planner refuses a part with no pitch to transpose (`Part.isTransposable`) and a pair outside ±48 semitones or ±29 steps, and plans nothing when the part already holds the pair; `Instrument.diatonicSteps(forChromatic:)` supplies the steps that pair with a semitone count. On the wire the part index, the diatonic steps and the semitones are three zig-zag `i32` fields in tags 1 to 3. Its chain is `ReplayChain.partTransposition`. Since 4.49.0 `Score.stableFingerprint` walks a part's transposition (tag 143, by occupants: a part at (0, 0) feeds nothing), so each write of a new pair moves a fingerprint; the chain still hides a chord after its first write, which proves later steps apply on top of a changed score.
 
+`SetMetaTag` (intent index 101) writes or removes one entry of `Score.metaTags`: a host's own whole-score setting, saved and synced with the music and drawn nowhere. It never touches the title frame; a credit goes through `SetScoreInfo`. `Score.stableFingerprint` does not walk `metaTags`, so a mirror that missed one of these writes still agrees.
+
+`SetLyricGlottalStart` (intent index 102) sets `Lyric.glottalStart` on one syllable, for a voice that sings the score. Nothing is engraved for it; the fingerprint walks it by occupants (tag 144). Retyping a syllable keeps the flag and removing the syllable drops it.
+
 ---
 
 ## C. Still out of reach
