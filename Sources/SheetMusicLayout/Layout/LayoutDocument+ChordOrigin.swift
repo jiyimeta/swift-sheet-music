@@ -86,7 +86,10 @@ extension LayoutDocument {
                 .min(by: { abs($0.verse - verse) < abs($1.verse - verse) }),
                 side == .below || verse <= maxAboveVerse
             {
-                return nearest.y + CGFloat(verse - nearest.verse) * system.sp * lyricVerseStrideInSpatiums + ownShift
+                // Rows step the stride at the lyric scale (`LayoutEngine.lyricRowOffset`'s step).
+                return nearest.y
+                    + CGFloat(verse - nearest.verse) * system.sp * lyricVerseStrideInSpatiums * metrics.lyricsScale
+                    + ownShift
             }
             let position = LayoutEngine.placedTextPosition(
                 role: .lyrics, properties: elementProperties, style: style, side: side,
@@ -94,16 +97,23 @@ extension LayoutDocument {
             let geometry = system.geometry(atFlatIndex: staffIndex)
             let edge = system.origin.y + system.staffOrigins[staffIndex].y
                 + (side == .above ? 0 : geometry.height(sp: system.sp))
-            let row = side == .above ? verse - max(verse, maxAboveVerse) : verse
+            // The row's offset as `LayoutEngine.lyricOrigin` places it, signed away from the staff.
+            let rowOffset = side == .above
+                ? -LayoutEngine.lyricRowOffset(
+                    row: max(verse, maxAboveVerse) - verse, sp: system.sp, scale: metrics.lyricsScale,
+                )
+                : LayoutEngine.lyricRowOffset(row: verse, sp: system.sp, scale: metrics.lyricsScale)
             let baseline = CGPoint(
                 x: 0,
                 y: edge + CGFloat(position.y) * system.sp
-                    + CGFloat(row) * system.sp * lyricVerseStrideInSpatiums,
+                    + rowOffset,
             )
-            return LayoutEngine.textPlacementOrigin(
+            let center = LayoutEngine.textPlacementOrigin(
                 text: "", font: TextInkGeometry.font(for: .lyricsOdd, overrides: textProperties, metrics: metrics),
                 baseline: baseline, center: true,
             ).y
+            guard metrics.lyricsScale != 1 else { return center }
+            return center + LayoutEngine.lyricScaleRecentering(metrics: metrics)
         }
         return nil
     }

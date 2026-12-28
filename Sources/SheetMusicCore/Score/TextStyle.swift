@@ -113,6 +113,12 @@ public struct TextStyleDefaults: Sendable, Equatable {
 }
 
 extension TextStyleType {
+    /// Whether this is a sung-text role (`.lyricsOdd`, `.lyricsEven`): the roles a host's lyric size multiplier
+    /// (`ScoreViewOptions.lyricsScale`) applies to.
+    package var isLyric: Bool {
+        self == .lyricsOdd || self == .lyricsEven
+    }
+
     /// MuseScore 4 default for this role. Source citations refer to
     /// `engraving/style/styledef.cpp` line numbers.
     public var museScoreDefault: TextStyleDefaults {

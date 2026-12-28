@@ -88,6 +88,27 @@
             #expect(aligned.partLossNotes == 0)
         }
 
+        /// A reading that puts a couple of spurious notes in an otherwise empty part ahead of the real one must not
+        /// pair that part with the truth's only noteful part (ガラクタDIAMOND_パーカス, 2026-12-19: two
+        /// phantom whole notes in a piano staff paired the piano with the truth's drums and scored all 423 drum notes
+        /// as wrong). The extra noteful parts left unpaired — moved to the tail, past the pairing — are the ones
+        /// holding the fewest notes; the rest keep their order.
+        @Test func alignNotefulPartsLeavesTheSparsestExtraPartUnpaired() {
+            let a = Self.makeScore([[60, 62, 64, 65]])
+            var b = Self.makeScore([[72, nil, nil, nil]])
+            var ids = EIDAllocator(actor: 42)
+            b.assignMissingIDs(using: &ids)
+            let real = Self.makeScore([[60, 62, 64, 65]]).parts[0].staves[0]
+            b.parts.insert(
+                Part(id: "2", instrument: Instrument(id: "y"), staves: [real]),
+                after: b.parts.eid(at: b.parts.count - 1), id: ids.next(),
+            )
+            let aligned = ScoreSemanticMetrics.alignNotefulParts(scoreA: a, scoreB: b)
+            #expect(aligned.scoreB.parts.map(\.id) == ["2", "1"])
+            #expect(aligned.partGainNotes == 1)
+            #expect(aligned.partLossNotes == 0)
+        }
+
         @Test func pctStrFormatsAndHandlesZeroDenominator() {
             #expect(ScoreSemanticMetrics.pctStr(3, 4) == "75%")
             #expect(ScoreSemanticMetrics.pctStr(0, 0) == "n/a")

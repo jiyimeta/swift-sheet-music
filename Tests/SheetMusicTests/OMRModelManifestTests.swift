@@ -36,7 +36,7 @@
                 decodeDefaultsMeasured: false, checkpoint: "x",
             )
             // Assert the MESSAGE, not merely that something threw. Both lists are
-            // 62 long, so a count-only check would pass this manifest — and the
+            // the same length, so a count-only check would pass this manifest — and the
             // test name would be a lie. The message must name the first differing
             // index and both class names there, which is the only form that is
             // actionable when 62 near-identical strings disagree at one spot.
@@ -79,9 +79,42 @@
             #expect(throws: (any Error).self) { try manifest.validate() }
         }
 
-        @Test func aShortClassListIsRejected() {
+        /// A model trained before the 2026-12 append carries the first 62 classes. Decode reads the model's own
+        /// `classes`, so the shipped run6 model keeps loading.
+        @Test func aModelTrainedBeforeTheLastAppendIsAccepted() throws {
             let manifest = OMRModelManifest(
-                classes: Array(OMRGlyphVocabulary.trainable.dropLast()),
+                classes: Array(OMRGlyphVocabulary.trainable.prefix(62)),
+                staffSpacePx: 12, tile: 384, overlap: 64, stride: 4,
+                mean: 0, std: 1, threshold: 0.3, topK: 300, nmsRadiusSp: 0.5,
+                decodeDefaultsMeasured: false, checkpoint: "x",
+            )
+            try manifest.validate()
+        }
+
+        /// A short list that is NOT a prefix — one class dropped from the middle — is refused at the first row that
+        /// differs, like a reordered one.
+        @Test func aShortListThatIsNotAPrefixIsRejected() {
+            var classes = Array(OMRGlyphVocabulary.trainable.prefix(62))
+            classes.remove(at: 10)
+            let manifest = OMRModelManifest(
+                classes: classes,
+                staffSpacePx: 12, tile: 384, overlap: 64, stride: 4,
+                mean: 0, std: 1, threshold: 0.3, topK: 300, nmsRadiusSp: 0.5,
+                decodeDefaultsMeasured: false, checkpoint: "x",
+            )
+            var message = ""
+            #expect(throws: (any Error).self) {
+                do { try manifest.validate() } catch {
+                    message = "\(error)"
+                    throw error
+                }
+            }
+            #expect(message.contains("index 10"), "message did not name the differing index: \(message)")
+        }
+
+        @Test func anEmptyClassListIsRejected() {
+            let manifest = OMRModelManifest(
+                classes: [],
                 staffSpacePx: 12, tile: 384, overlap: 64, stride: 4,
                 mean: 0, std: 1, threshold: 0.3, topK: 300, nmsRadiusSp: 0.5,
                 decodeDefaultsMeasured: false, checkpoint: "x",

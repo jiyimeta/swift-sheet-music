@@ -84,6 +84,12 @@
                 var fn = 0
                 var originErrSumSp = 0.0
                 var originErrCount = 0
+                /// Per class within the split: an adoption check reads the val pages' recall over a subset of
+                /// classes (docs/omr-classes-2026-12.md), which neither the all-split class rows nor this split's
+                /// totals give.
+                var tpByClass: [String: Int] = [:]
+                var fpByClass: [String: Int] = [:]
+                var fnByClass: [String: Int] = [:]
 
                 mutating func merge(_ other: SplitCounts) {
                     pages += other.pages
@@ -92,6 +98,9 @@
                     fn += other.fn
                     originErrSumSp += other.originErrSumSp
                     originErrCount += other.originErrCount
+                    tpByClass.merge(other.tpByClass, uniquingKeysWith: +)
+                    fpByClass.merge(other.fpByClass, uniquingKeysWith: +)
+                    fnByClass.merge(other.fnByClass, uniquingKeysWith: +)
                 }
             }
 
@@ -223,7 +232,10 @@
                 let split: String
                 if let sourceId, let seed {
                     split = OMRDatasetSplit
-                        .of(sourceId: sourceId, pageIndex: page.page.index, seed: seed)
+                        .of(
+                            sourceId: sourceId, pageIndex: page.page.index, seed: seed,
+                            overrides: OMRDatasetSplit.environmentOverrides,
+                        )
                         .rawValue
                 } else {
                     split = "unattributed"
@@ -271,12 +283,7 @@
             return out
         }
 
-        /// One page's seam-level match: the detector's own output
-        /// against the label glyphs, reframed into the front-end's frame
-        /// and restricted to the detector vocabulary — exactly the
-        /// `vocabulary` `OMRHybridFrontEnd.compose` builds internally
-        /// for `.detectorGlyphs` before reframing, recomputed here since
-        /// `compose` does not expose it to a caller.
+        /// One page's seam-level match: the detector's own output against `seamTruth`.
         private static func evaluateSeam(
             page: OMRPageLabels, analysis: RasterPageAnalysis,
             detector: any OMRGlyphDetecting, matchSp: Double, split: String,
@@ -285,13 +292,7 @@
             totals.pages += 1
             totals.bySplit[split, default: Totals.SplitCounts()].pages += 1
             if analysis.staffSpacingPt <= 0 { totals.noStaffPages += 1 }
-            let oracle = try OMRDetectTiming.shared.measure("oracleReplay") {
-                try OMROracleFrontEnd.replay(pages: [page])
-            }
-            let vocabulary = OMRHybridFrontEnd.detectorVocabularyGlyphs(
-                oracle.walked.glyphs.filter { $0.geometry.pageIndex == page.page.index },
-            )
-            let truth = OMRHybridFrontEnd.reframe(vocabulary, page: page, transform: analysis.transform)
+            let truth = try seamTruth(page: page, transform: analysis.transform)
             let predicted = try OMRDetectTiming.shared.measure("detect") {
                 try detector.glyphs(pageIndex: page.page.index, analysis: analysis, diagnostics: nil)
             }
@@ -308,6 +309,9 @@
                 totals.bySplit[split, default: Totals.SplitCounts()].tp += counts.tp
                 totals.bySplit[split, default: Totals.SplitCounts()].fp += counts.fp
                 totals.bySplit[split, default: Totals.SplitCounts()].fn += counts.fn
+                totals.bySplit[split, default: Totals.SplitCounts()].tpByClass[cls, default: 0] += counts.tp
+                totals.bySplit[split, default: Totals.SplitCounts()].fpByClass[cls, default: 0] += counts.fp
+                totals.bySplit[split, default: Totals.SplitCounts()].fnByClass[cls, default: 0] += counts.fn
                 for err in counts.originErrSp {
                     totals.originErrBuckets[Int((err * 4).rounded(.down)), default: 0] += 1
                     totals.originErrSumSp += err
@@ -317,6 +321,21 @@
                 }
             }
             return predicted
+        }
+
+        /// One page's truth for the seam match: the label glyphs, reframed into the front-end's frame and restricted
+        /// to the detector vocabulary — the `vocabulary` `OMRHybridFrontEnd.compose` builds internally for
+        /// `.detectorGlyphs` before reframing, recomputed here since `compose` does not expose it to a caller — plus
+        /// the tuplet-number labels the oracle replay leaves out. Without them every `tuplet3` / `5` / `6` detection
+        /// counted as a false positive and no tuplet number could ever be missed.
+        static func seamTruth(page: OMRPageLabels, transform: PageTransform) throws -> [ClassifiedGlyph] {
+            let oracle = try OMRDetectTiming.shared.measure("oracleReplay") {
+                try OMROracleFrontEnd.replay(pages: [page])
+            }
+            let labelled = try oracle.walked.glyphs.filter { $0.geometry.pageIndex == page.page.index }
+                + OMROracleFrontEnd.tupletDigitGlyphs(page)
+            let vocabulary = OMRHybridFrontEnd.detectorVocabularyGlyphs(labelled)
+            return OMRHybridFrontEnd.reframe(vocabulary, page: page, transform: transform)
         }
 
         /// The render's score-level number: `.detectorGlyphs` composed

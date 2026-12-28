@@ -1,0 +1,11 @@
+# Evaluation profile: the control. No stages -- the page is only rendered at
+# 300 dpi and written back as an image-only PDF (JPEG q92), so a model's
+# number here should match its clean `mscz-val` raster number. A gap means the
+# render / re-encode path itself costs accuracy, and every other eval profile
+# inherits that gap.
+#
+# Eval profiles (`eval_*.toml`) are fixed-severity and deliberately use
+# parameters that differ from the training profiles (`scanner.toml`), so an
+# eval number measures robustness rather than memorized augmentation.
+
+stage = []

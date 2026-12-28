@@ -47,12 +47,16 @@ extension LayoutRichText {
     /// `TextInkGeometry.font(for:overrides:metrics:)` resolves, which plain text of the same element is measured and
     /// drawn in. `symbolsScaled` sets its `<sym>`s at the music font's SMuFL size — `DEFAULT_SMUFL_POINT_SIZE`, four
     /// reference spaces — for the elements MuseScore's `hasSymbolScale` names, rather than the style's symbol size.
+    ///
+    /// A lyric role is typeset at `metrics.lyricsScale`: its base font already is (`TextInkGeometry.font`), and its
+    /// `<font size="…"/>` runs and `<sym>`s take the scale through `pointScale`.
     init(
         _ richText: RichText, style: TextStyleType, overrides: TextProperties = TextProperties(), metrics: StaffMetrics,
         symbolsScaled: Bool = false, symbolSize symbolSizeOverride: CGFloat? = nil,
     ) {
         let resolved = overrides.resolved(against: style)
-        let pointScale = resolved.spatiumDependent ? metrics.sp / TextRoleStyle.referenceSpatiumInPoints : 1
+        var pointScale = resolved.spatiumDependent ? metrics.sp / TextRoleStyle.referenceSpatiumInPoints : 1
+        if style.isLyric { pointScale *= metrics.lyricsScale }
         let symbolSize = symbolSizeOverride
             ?? (symbolsScaled ? 4 * TextRoleStyle.referenceSpatiumInPoints : Self.musicalSymbolSize(for: style))
         self.init(

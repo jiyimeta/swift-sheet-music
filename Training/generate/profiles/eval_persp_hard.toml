@@ -1,0 +1,11 @@
+# Evaluation profile: a page photographed clearly off-axis -- each corner
+# moves by up to 3 % of the page side -- and skewed by up to 2 degrees.
+# Geometry only; no photometric stages. Fixed severity (see `eval_s0.toml`).
+
+[[stage]]
+name = "perspective"
+max_frac = 0.03
+
+[[stage]]
+name = "rotate"
+max_deg = 2.0

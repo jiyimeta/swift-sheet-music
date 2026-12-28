@@ -84,6 +84,7 @@ class StaffSpec:
     clef: str = "G"
     measures: list[str] = field(default_factory=list)
     measure_siblings: list[str] = field(default_factory=list)
+    small: bool = False
 
 
 @dataclass
@@ -94,6 +95,10 @@ class PartSpec:
     `braced=True` draws the curly brace spanning the part's staves. It is
     a property of the part rather than of a staff because the brace's
     span is the part's staff count.
+
+    `small=True` draws staff 1 as a small staff (MuseScore's "Small
+    staff", 70% of the score's spatium), the size a vocal or cue staff
+    takes beside full-size ones.
     """
     name: str
     clef: str = "G"
@@ -101,11 +106,13 @@ class PartSpec:
     measure_siblings: list[str] = field(default_factory=list)
     extra_staves: list[StaffSpec] = field(default_factory=list)
     braced: bool = False
+    small: bool = False
 
     @property
     def staves(self) -> list[StaffSpec]:
         first = StaffSpec(clef=self.clef, measures=self.measures,
-                          measure_siblings=self.measure_siblings)
+                          measure_siblings=self.measure_siblings,
+                          small=self.small)
         return [first, *self.extra_staves]
 
 
@@ -116,8 +123,10 @@ def _part_staff_block(staff: StaffSpec, staff_id: int, *,
     measures."""
     lines = [f'      <Staff id="{staff_id}">',
              '        <StaffType group="pitched">',
-             "          <name>stdNormal</name>",
-             "        </StaffType>"]
+             "          <name>stdNormal</name>"]
+    if staff.small:
+        lines.append("          <small>1</small>")
+    lines.append("        </StaffType>")
     if brace_span:
         lines.append(
             f'        <bracket type="1" span="{brace_span}" col="0" visible="1"/>')
@@ -207,7 +216,8 @@ def chord(pitch: int, tpc: int, duration: str = "quarter", dots: int = 0,
           accidental: str | None = None, tie: str | None = None,
           tie_fraction: str = "1/4", tie_measures: int | None = None,
           head: str | None = None, stem: str | None = None,
-          no_beam: bool = False, articulations: tuple[str, ...] = ()) -> str:
+          no_beam: bool = False, articulations: tuple[str, ...] = (),
+          color: tuple[int, int, int] | None = None) -> str:
     """One `<Chord>` holding one `<Note>`.
 
     Element order mirrors MuseScore Studio's own writer: `<BeamMode>` and
@@ -220,7 +230,8 @@ def chord(pitch: int, tpc: int, duration: str = "quarter", dots: int = 0,
     joining a beam group. `articulations` are SymId tokens
     (`"articStaccatoAbove"`, `"ornamentTrill"`, ...) -- MuseScore 3 files
     carry ornaments as `<Articulation>` too, which is why one argument
-    covers both.
+    covers both. `color` is the note's `(r, g, b)`: MuseScore paints the
+    notehead (and only the notehead) in it.
     """
     beam_el = "            <BeamMode>no</BeamMode>\n" if no_beam else ""
     dots_el = f"            <dots>{dots}</dots>\n" if dots else ""
@@ -231,6 +242,10 @@ def chord(pitch: int, tpc: int, duration: str = "quarter", dots: int = 0,
         "            </Articulation>\n"
         for name in articulations)
     head_el = f"\n              <head>{head}</head>" if head else ""
+    color_el = (
+        f'\n              <color r="{color[0]}" g="{color[1]}" b="{color[2]}" a="255"/>'
+        if color else ""
+    )
     acc_el = (
         f"\n              <Accidental>\n                <subtype>{accidental}"
         "</subtype>\n              </Accidental>"
@@ -277,7 +292,7 @@ def chord(pitch: int, tpc: int, duration: str = "quarter", dots: int = 0,
         f"{stem_el}{artic_el}"
         "            <Note>\n"
         f"              <pitch>{pitch}</pitch>\n"
-        f"              <tpc>{tpc}</tpc>{head_el}{acc_el}{tie_el}\n"
+        f"              <tpc>{tpc}</tpc>{color_el}{head_el}{acc_el}{tie_el}\n"
         "            </Note>\n"
         "          </Chord>"
     )
@@ -443,6 +458,59 @@ def dynamic(subtype: str) -> str:
         "          <Dynamic>\n"
         f"            <subtype>{subtype}</subtype>\n"
         "          </Dynamic>"
+    )
+
+
+def tempo(text: str, beats_per_second: float, follow_text: bool = True) -> str:
+    """`<Tempo>`, a voice-level sibling of the chord it sits before, like
+    `<Dynamic>` (Tests/SheetMusicTests/Resources/own/tempo-texts.mscx).
+    `text` is inserted verbatim: a `<sym>metNoteQuarterUp</sym>` in it is
+    drawn as that SMuFL glyph, which is what lands in the glyph stream;
+    the digits and "=" are ordinary text. `beats_per_second` is quarter
+    notes per second (MuseScore's `<tempo>`), and is what plays: with
+    `follow_text` off, text that names no number (a metric modulation
+    such as "quarter = eighth") does not have to parse."""
+    follow = "            <followText>1</followText>\n" if follow_text else ""
+    return (
+        "          <Tempo>\n"
+        f"            <tempo>{beats_per_second:g}</tempo>\n"
+        f"{follow}"
+        f"            <text>{text}</text>\n"
+        "          </Tempo>"
+    )
+
+
+def tuplet_start(normal: int, actual: int, base_note: str) -> str:
+    """Opens a tuplet: the chords and rests up to `tuplet_end()` play
+    `normal / actual` of their written length. `<baseNote>` is required
+    -- without it MuseScore 3 divides by zero on file open -- and no
+    `<Number>` is written: MuseScore makes the number on layout. Both as
+    in this package's own encoder (`MSCXEncoder+Tuplet.swift`). The number
+    is drawn as TEXT, not as a SMuFL tuplet glyph."""
+    return (
+        "          <Tuplet>\n"
+        f"            <normalNotes>{normal}</normalNotes>\n"
+        f"            <actualNotes>{actual}</actualNotes>\n"
+        f"            <baseNote>{base_note}</baseNote>\n"
+        "          </Tuplet>"
+    )
+
+
+def tuplet_end() -> str:
+    return "          <endTuplet/>"
+
+
+def measure_repeat(n: int, d: int) -> str:
+    """A one-bar repeat filling an `n/d` bar, in the MuseScore 3 spelling
+    (`<RepeatMeasure><linkedMain/>`): a 3.x reader drops MuseScore 4's
+    `<MeasureRepeat>` as unknown (`MSCXEncoder+MeasureRepeat.swift`).
+    Drawn as `repeat1Bar` (U+E500) in the middle of the bar."""
+    return (
+        "          <RepeatMeasure>\n"
+        "            <linkedMain/>\n"
+        "            <durationType>measure</durationType>\n"
+        f"            <duration>{n}/{d}</duration>\n"
+        "          </RepeatMeasure>"
     )
 
 

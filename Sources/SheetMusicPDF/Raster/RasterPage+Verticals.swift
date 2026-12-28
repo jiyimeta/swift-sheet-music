@@ -65,11 +65,48 @@ extension RasterPage {
     /// Identical to the decimal below 3.0, and 3.0 is WORSE — raising it
     /// to cut false positives (which it does: seam fp 3739 -> 852) costs
     /// real beamed stems for nothing, because the gate has already
-    /// rejected the junk the floor was aimed at. 2.5 stays.
+    /// rejected the junk the floor was aimed at. 2.5 stayed.
+    ///
+    /// **Moved to 2.25 on the MuseScore corpus**, where it is not flat.
+    /// v2-eval had no stems in the band; the mscz scans do: probed on the
+    /// eighths that read as quarters, ~4,900 had no stem at all, and on
+    /// four of the worst songs 790 of 853 had their stem in the pixels as a
+    /// run of 2.375–2.625 sp — a beamed stem that the beam meets early —
+    /// just under the floor. Each one costs its note and, because the beam
+    /// then spans one stem, leaves it a stub that gives the neighbour no
+    /// level either. Swept with both floors moved together (82-class
+    /// epoch 7, clean raster full-note F1, change against 2.5):
+    ///
+    ///     floor   val       test      songs down >= 5pt
+    ///     2.5     0         0         -
+    ///     2.375   +1.40     +2.31     none
+    ///     2.25    +1.57     +2.37     none
+    ///     2.125   +1.90     +2.60     1 (test)
+    ///     2.0     -0.40     +2.55     2 (val)
+    ///     1.75    -0.40     +2.54     2 (val)
+    ///
+    /// It shipped at 2.25, the lowest value then clear of two kinds of
+    /// ink in the [2.0, 2.25) band that are no stems:
+    ///
+    /// - the treble clef's spine, which became a barline candidate in
+    ///   every treble staff and gave the first system an empty measure
+    ///   (the two val songs: every later measure paired one index late,
+    ///   0.76 -> 0.16 on one) — a raster barline now has to reach within
+    ///   half a space of the outer lines (`barlineCandidates`);
+    /// - the column through the centres of chord heads a third apart,
+    ///   which `isStem` gave to the lower head (−6 pt on one test song) —
+    ///   now rejected by `liesWithinStackedNoteheads`.
+    ///
+    /// **Moved to 2.0** with both in place (same model and metric, change
+    /// against 2.25): val +0.42, test +0.42, 35 songs up by 0.5 pt or
+    /// more, none down by 0.5 pt, and the vector rows identical (204 of
+    /// 204) — the floor is raster-only. 2.125 is the same to 0.03 pt; at
+    /// 2.0 the drum stems that run 2.15–2.2 sp from an x-head to its beam
+    /// are kept as well. Below 2.0 the 2.5-based sweep above was flat.
     ///
     /// `OMR_VERTICAL_MIN_SP` overrides it for a sweep — see
     /// `sweepOverride` below.
-    static let verticalMinLengthInSpaces = sweepOverride("OMR_VERTICAL_MIN_SP") ?? 2.5
+    static let verticalMinLengthInSpaces = sweepOverride("OMR_VERTICAL_MIN_SP") ?? 2.0
 
     /// Shortest column run kept when it TOUCHES A DETECTED BEAM, in staff
     /// spaces.
@@ -119,12 +156,15 @@ extension RasterPage {
     /// reaches every stem. Left in place rather than deleted: it is the
     /// only discriminator here that survives on a page whose noteheads
     /// were missed, and this value is still live as the column-run filter
-    /// (`minLengthPx`) even while the branch is not.
+    /// (`minLengthPx`) even while the branch is not. It moves with the
+    /// plain floor (2.25, then 2.0), and has to: as the column-run filter
+    /// it would otherwise still cut the short stems the plain floor now
+    /// admits.
     ///
     /// `OMR_VERTICAL_BEAMED_MIN_SP` overrides it for a sweep — see
     /// `sweepOverride` below.
     static let verticalBeamedMinLengthInSpaces =
-        sweepOverride("OMR_VERTICAL_BEAMED_MIN_SP") ?? 2.5
+        sweepOverride("OMR_VERTICAL_BEAMED_MIN_SP") ?? 2.0
 
     /// A threshold's sweep value, read once from the environment.
     ///

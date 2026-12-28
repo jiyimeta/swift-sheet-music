@@ -44,7 +44,12 @@ extension PDFImporter {
             noteheads: noteheads,
             into: &staves,
         )
-        return staves.sorted { midline($0.yLines) < midline($1.yLines) }
+        appendOneLineStaves(
+            clusters: clusters, paths: paths, classified: classified, pageIndex: pageIndex, noteheads: noteheads,
+            into: &staves,
+        )
+        return droppingTimeSignatureStrokes(staves, classified: classified, pageIndex: pageIndex)
+            .sorted { midline($0.yLines) < midline($1.yLines) }
     }
 
     // `midline(_:)` is shared from PDFImporter+Layout (internal static).
@@ -131,18 +136,14 @@ extension PDFImporter {
         }
         let spacing = medianLineSpacing(pageHoriz)
         var staves: [Staff] = []
-        let lineYs: [CGFloat] = clusters.map { c in
-            c.map(\.rect.midY).reduce(0, +) / CGFloat(c.count)
-        }
+        let lineYs = clusters.map(lineY)
         var i = 0
         while i + 4 < lineYs.count {
-            let ys = Array(lineYs[i ... (i + 4)])
-            if gapCV(ys) < 0.1 {
-                let segs = (i ... (i + 4)).flatMap { clusters[$0] }
-                let xMin = segs.map(\.rect.minX).min() ?? 0
-                let xMax = segs.map(\.rect.maxX).max() ?? 0
+            if isStaffWindow(clusters, lineYs, at: i) {
+                i = staffWindowDroppingTheShorterEnd(clusters, lineYs, from: i)
+                let ys = Array(lineYs[i ... (i + 4)])
                 let xRange = extendXRangeWithNarrowSegments(
-                    xMin ... xMax, lineYs: ys, spacing: spacing,
+                    staffXRange(clusters[i ... (i + 4)]), lineYs: ys, spacing: spacing,
                     pageHoriz: pageHoriz, contentGlyphs: contentGlyphs,
                 )
                 staves.append(makeStaff(
@@ -160,8 +161,55 @@ extension PDFImporter {
         return staves
     }
 
+    /// Where a staff starts and ends: the middle of its five lines' starts, and of their ends.
+    ///
+    /// A staff's lines start and end together, so the outermost of them is not the staff's edge when ink beside one
+    /// line carried it further. Measured on the clean raster of `365日` (page 0): the first system's middle line ran
+    /// 11pt left of the other four, the staff started there, the system's opening barline then fell inside it, and the
+    /// 11pt before it became a measure of its own that put that staff a measure behind every other for the whole score.
+    /// A vector staff's lines share their ends, so the middle is the outermost.
+    private static func staffXRange(_ window: ArraySlice<[PathSegment]>) -> ClosedRange<CGFloat> {
+        let starts = window.map { $0.map(\.rect.minX).min() ?? 0 }.sorted()
+        let ends = window.map { $0.map(\.rect.maxX).max() ?? 0 }.sorted()
+        return starts[starts.count / 2] ... ends[ends.count / 2]
+    }
+
+    /// Least horizontal extent, as a fraction of the widest of the five, that every line of a staff must reach.
+    static let staffLineMinExtentFractionOfStaff: CGFloat = 0.5
+
+    /// True when no line of a five-line window is much shorter than the others: a staff's lines all span its system.
+    ///
+    /// Evenly spaced is not enough. A row of ledger lines one space below a staff, bridged by the raster front-end
+    /// into one run, is evenly spaced with the staff's own lines, and the window that takes it — the first one, since
+    /// the walk runs up the page from its lowest y — moves every pitch on the staff two steps and leaves the staff's
+    /// real top line over. Measured on the clean raster once split staff lines were recovered
+    /// (`RasterPage.binarizeWithStaffLineInk`): such rows came out 92–106pt wide against staff lines of 477–510pt
+    /// (`Just The Way You Are_ⅲ`, `然らば`), over the page-relative floor
+    /// `RasterPage.staffLineMinWidthFractionOfWidest` and under half their staff. The vector walk never sees one — its
+    /// ledger lines are short segments `lineClusterWidthGate` drops.
+    static func linesSpanOneSystem(_ window: ArraySlice<[PathSegment]>) -> Bool {
+        let extents = window.map { cluster -> CGFloat in
+            (cluster.map(\.rect.maxX).max() ?? 0) - (cluster.map(\.rect.minX).min() ?? 0)
+        }
+        guard let widest = extents.max(), widest > 0 else { return false }
+        return extents.allSatisfy { $0 >= widest * staffLineMinExtentFractionOfStaff }
+    }
+
+    /// Where one line of a cluster is: its segments' midY, weighted by their width.
+    ///
+    /// Not their plain mean. A cluster takes every wide segment within `lineMergeTolerance`, and on the raster that
+    /// includes ink that only lies along a line: measured on the clean raster of `Love Again(download)` (page index 2),
+    /// the flat top of a 109pt slur a third of a space above a staff's fourth line came out as its own segment, the
+    /// mean put the line 0.7pt off against a 4.7pt spacing, and the evenness gate dropped the staff. Weighted, a 527pt
+    /// line outvotes it. A vector line's dashes share one y, so their weights do not move it.
+    static func lineY(_ cluster: [PathSegment]) -> CGFloat {
+        let width = cluster.map(\.rect.width).reduce(0, +)
+        guard width > 0 else { return cluster.map(\.rect.midY).reduce(0, +) / CGFloat(max(1, cluster.count)) }
+        return cluster.map { $0.rect.midY * $0.rect.width }.reduce(0, +) / width
+    }
+
     /// Coefficient of variation of pairwise gaps in a y-sequence.
-    private static func gapCV(_ ys: [CGFloat]) -> CGFloat {
+    static func gapCV(_ ys: [CGFloat]) -> CGFloat {
         let gaps = zip(ys.dropFirst(), ys).map { $0 - $1 }
         guard !gaps.isEmpty else { return .infinity }
         let mean = gaps.reduce(0, +) / CGFloat(gaps.count)
@@ -216,7 +264,7 @@ extension PDFImporter {
         }
     }
 
-    private static func makeStaff(
+    static func makeStaff(
         yLines: [CGFloat],
         xRange: ClosedRange<CGFloat>,
         paths: [PathSegment],
@@ -318,8 +366,23 @@ extension PDFImporter {
             guard coverage >= staffHeight * 0.85 else { return false }
             // Endpoints must straddle the staff: top reaches near the upper
             // line, bottom reaches near the lower line.
-            let reachesTop = p.rect.maxY >= yRange.upperBound - tol
-            let reachesBottom = p.rect.minY <= yRange.lowerBound + tol
+            //
+            // A RASTER vertical must reach closer: half a staff space. The
+            // raster front-end assembles a vertical from the column runs of
+            // adjacent columns, so a slanted stroke made of short runs comes
+            // out as one blob as tall as their union — the treble clef's
+            // spine, once the length floor admits 2.0 sp runs, stands 4.1 sp
+            // tall in every treble staff of a system, ~6pt right of its
+            // opening barline, 0.88 sp above the bottom line and 1.06 sp over
+            // the top one. Inside the one-space reach it became a candidate
+            // in enough staves to clear `systemBarlineUnion`'s quorum, and the
+            // system gained an empty measure that set every later one an
+            // index late (Now_is_the_time 0.76 -> 0.16). Raster barlines on
+            // the same pages end within 0.17 sp of both lines. Vector paths
+            // keep the old reach, so the vector path is unchanged.
+            let reach = p.detectedFromRaster ? spatium * 0.5 : tol
+            let reachesTop = p.rect.maxY >= yRange.upperBound - reach
+            let reachesBottom = p.rect.minY <= yRange.lowerBound + reach
             guard reachesTop, reachesBottom else { return false }
             // Reject if a notehead abuts this vertical (⇒ it is a note stem).
             let x = p.rect.midX

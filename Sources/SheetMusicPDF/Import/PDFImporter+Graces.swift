@@ -17,6 +17,21 @@ import SheetMusicCore
 // main-note count and the x-onsets of the notes after them stay aligned.
 
 extension PDFImporter {
+    /// The grace threshold for one staff of a system: the page's, lowered for a staff drawn small.
+    ///
+    /// MuseScore draws every glyph of a small staff at its reduced size (`Problem`'s one-line clap staff: 13.2
+    /// against the page's 19), so against the page's threshold all its noteheads read as grace notes and the staff
+    /// loses every note. A grace note leans on a full note of its own staff, so the staff's largest notehead is its
+    /// full size, and the threshold is that share of it. On a staff of full size the page's threshold stands.
+    static func staffGraceSizeThreshold(_ pageThreshold: CGFloat, for staff: ImportStaff) -> CGFloat {
+        let largest = staff.measures.flatMap(\.glyphs)
+            .filter { isNotehead($0.semantic) }
+            .map(\.geometry.renderedSize)
+            .max() ?? 0
+        guard largest > 0 else { return pageThreshold }
+        return min(pageThreshold, largest * graceSizeRatio)
+    }
+
     /// Indices into `glyphs` whose notehead renders below `threshold` (a
     /// grace / cue notehead). Empty when `threshold <= 0` (pass disabled).
     static func graceNoteheadIndices(

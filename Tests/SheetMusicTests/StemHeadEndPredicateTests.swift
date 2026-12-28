@@ -153,6 +153,27 @@
             #expect(none.isEmpty)
         }
 
+        /// The ink of chord heads a third apart, as the raster front-end returns it once the length floor admits
+        /// 2.0 sp: a column through the heads' centres from the lower head's bottom to the upper head's top. The
+        /// head displaced right of a second (the F over E♭) sits on that column's top end and passes the end test,
+        /// so only the stacked-heads test keeps it from becoming the lower head's stem. The chord's real stem and
+        /// the same column from a vector path are still stems.
+        @Test func theInkOfStackedChordHeadsIsNotAStem() {
+            let sp = Self.spatium
+            let lower = Self.notehead(x: 50, y: 110)
+            let middle = Self.notehead(x: 50, y: 110 + sp)
+            let displaced = Self.notehead(x: 50 + sp * 1.2, y: 110 + sp * 1.5)
+            let chord = Self.measure(glyphs: [lower, middle, displaced])
+            let column = Self.vertical(x: 50 + sp * 0.63, y0: 110 - sp * 0.55, y1: 110 + sp * 1.55)
+            #expect(Self.stems(in: chord, paths: [column]).isEmpty)
+            let asVector = Self.vertical(
+                x: 50 + sp * 0.63, y0: 110 - sp * 0.55, y1: 110 + sp * 1.55, fromRaster: false,
+            )
+            #expect(Self.stems(in: chord, paths: [asVector]) == [asVector])
+            let stem = Self.vertical(x: 50 + sp * 1.2, y0: 110, y1: 110 + sp * 5)
+            #expect(Self.stems(in: chord, paths: [stem]) == [stem])
+        }
+
         /// A chord only needs ONE head to certify its stem — the one at
         /// the attaching end. An interior head sits mid-stroke and would
         /// fail the end test on its own.

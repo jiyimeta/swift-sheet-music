@@ -307,9 +307,12 @@ extension PDFImporter {
         let xPad: CGFloat = 6
         let xLo = xRange.map { $0.lowerBound - xPad } ?? -.infinity
         let xHi = xRange.map { $0.upperBound + xPad } ?? .infinity
+        // A tuplet number the raster detector found and the tuplet reader did not anchor is still a tuplet number:
+        // a raster page has no OCR, so nothing on it is a syllable.
         return texts.filter { t in
             let cx = centerX(t)
             return t.pageIndex == pageIndex
+                && !t.detectedFromRaster
                 && lyricWindowLo <= t.origin.y
                 && t.origin.y <= lyricWindowHi
                 && cx >= xLo

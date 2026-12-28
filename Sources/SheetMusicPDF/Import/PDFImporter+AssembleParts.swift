@@ -72,36 +72,41 @@ extension PDFImporter {
         )
     }
 
-    // MARK: - Part → global-slot mapping
+    // MARK: - Missed-brace regrouping
 
-    /// For each `system.parts` index, the reference part index whose global
-    /// slots it should fill.
-    ///
-    /// - **Full system** (part count == reference part count): the identity
-    ///   map (`i → i`) — the overwhelmingly common case (the curated corpus
-    ///   only produces full systems, so this branch is a pure no-op there).
-    /// - **Under-full system** (fewer parts than the reference — MuseScore's
-    ///   hide-empty-staves omitted a resting part's staff for this system):
-    ///   the identity PREFIX (`i → i`). Hide-empty-staves never reorders the
-    ///   surviving staves, so a system's parts are an order-preserving SUBSET
-    ///   of the global part list; but WHICH parts are hidden is not
-    ///   recoverable from geometry, because the survivors are re-justified
-    ///   over the page — their normalized vertical positions carry no slot
-    ///   information. (A previous nearest-normalized-y matching here actively
-    ///   misrouted bottom parts whenever the reference carried an extra
-    ///   bottom staff — e.g. a percussion staff detected on a single page —
-    ///   because re-justification always pins the system's bottom part to the
-    ///   reference's bottom slot.) In this corpus the hidden staves are
-    ///   overwhelmingly the BOTTOM slots (percussion / aux parts under the
-    ///   vocals), so the top-aligned prefix is the best order-preserving
-    ///   assignment; refining the subset choice by per-slot clef/key
-    ///   continuity is the planned next step for the remaining cases.
-    static func partSlotMapping(
-        system: ImportSystem, shape: PartShape,
-    ) -> [Int] {
-        _ = shape // subset choice by clef/key continuity: planned follow-up
-        return Array(0 ..< system.parts.count)
+    /// `system` with its staves regrouped into the reference's parts when it is the same ensemble split finer: as
+    /// many staves as the reference, and every boundary between the reference's parts is also one between its own.
+    /// That is a grand staff whose brace the reader missed — the raster detector scored Memory_改訂版's piano brace
+    /// 0.29 and 0.28 on two pages against τ 0.3 — and left as it is, `partSlotMapping` would hand the piano's lower
+    /// staff the slot of the part below it and shift every staff under it. A system that groups its staves coarser
+    /// than the reference, or differs from it in any other way, is left alone.
+    static func regroupedToReference(_ system: ImportSystem, reference: ImportSystem) -> ImportSystem {
+        let sizes = reference.parts.map(\.staves.count)
+        guard system.parts.count > sizes.count, totalStaves(system) == sizes.reduce(0, +),
+              Set(boundaries(sizes)).isSubset(of: boundaries(system.parts.map(\.staves.count)))
+        else { return system }
+        let staves = system.parts.flatMap(\.staves)
+        var parts: [ImportPart] = []
+        var start = 0
+        for size in sizes {
+            parts.append(ImportPart(staves: Array(staves[start ..< start + size])))
+            start += size
+        }
+        return ImportSystem(pageIndex: system.pageIndex, yRange: system.yRange, parts: parts)
     }
+
+    /// The staff index each part ends at, counting from the top.
+    private static func boundaries(_ sizes: [Int]) -> [Int] {
+        sizes.reduce(into: [Int]()) { $0.append(($0.last ?? 0) + $1) }
+    }
+
+    // MARK: - Part → global-slot mapping
+    //
+    // Which reference part each system's parts fill is decided once per score by `systemPartMappings`
+    // (PDFImporter+HiddenStaves.swift), and every pass below reads that same map. Vertical position cannot decide it:
+    // the parts an under-full system shows are re-justified over the page, so their normalized heights carry no slot
+    // information — a nearest-normalized-y matching tried before pinned the system's bottom part to the reference's
+    // bottom slot and misrouted it whenever the reference carried an extra bottom staff.
 
     // MARK: - F8va clef resolution (pre-pass)
 
@@ -110,7 +115,7 @@ extension PDFImporter {
     /// note population (aggregated across every system the slot appears in),
     /// and return only the slots that should be DOWNGRADED to plain F.
     ///
-    /// Mirrors `appendSystem`'s slot routing (`partSlotMapping` +
+    /// Mirrors `appendSystem`'s slot routing (`mappings` +
     /// `shape.slotsByPartIndex`) so the aggregation lands in the same slots
     /// the measures will. Returns an empty map when no slot uses F8va — the
     /// common case, leaving the assembly path untouched.
@@ -118,13 +123,14 @@ extension PDFImporter {
     /// Alongside each F8va slot's own candidate pitches, the whole-part
     /// register profile of the nearest PITCHED slot above is aggregated and
     /// fed to `disambiguateF8vaClef` as the ensemble-voicing reference (see
-    /// its doc comment for the invariant).
+    /// its doc comment for the invariant). A score that writes another staff
+    /// with the octave-down treble clef downgrades every F8va slot before any
+    /// of that (`showsOctaveDownTreble`).
     static func resolveF8vaSlots(
-        systems: [ImportSystem], shape: PartShape,
+        systems: [ImportSystem], shape: PartShape, mappings: [[Int]],
     ) -> [Int: Clef] {
         var pitchesBySlot: [Int: [Int]] = [:]
-        for system in systems {
-            let refForSystemPart = partSlotMapping(system: system, shape: shape)
+        for (system, refForSystemPart) in zip(systems, mappings) {
             for (partIdx, importPart) in system.parts.enumerated() {
                 let refIdx = refForSystemPart[partIdx]
                 guard let slots = shape.slotsByPartIndex[refIdx] else { continue }
@@ -136,8 +142,12 @@ extension PDFImporter {
             }
         }
         guard !pitchesBySlot.isEmpty else { return [:] }
+        let f8vaSlots = Set(pitchesBySlot.keys)
+        if showsOctaveDownTreble(systems: systems, shape: shape, mappings: mappings, f8vaSlots: f8vaSlots) {
+            return pitchesBySlot.mapValues { _ in Clef(concertClefType: "F") }
+        }
         let reference = collectRegisterProfiles(
-            systems: systems, shape: shape, f8vaSlots: Set(pitchesBySlot.keys),
+            systems: systems, shape: shape, mappings: mappings, f8vaSlots: f8vaSlots,
         )
         var overrides: [Int: Clef] = [:]
         for (slot, pitches) in pitchesBySlot {
@@ -156,18 +166,54 @@ extension PDFImporter {
         return overrides
     }
 
+    /// True when a staff slot other than the F8va ones opens with the octave-down treble clef (`G8vb`) in at least half
+    /// of the systems that read a clef for it.
+    ///
+    /// That clef is how MuseScore writes a guitar, and it comes with the band setup whose electric bass transposes an
+    /// octave down: an arranger who sets that bass's transposing clef to "bass clef 8va alta" gets the decorated glyph
+    /// on a staff that sounds at the plain bass clef's reading. A score written at sounding pitch, guitars in plain G,
+    /// is where an octave-up bass clef that means what it says turns up. Measured over every MSCZ in the corpus whose
+    /// page shows the decorated bass clef: all 50 octave-transposing basses sit beside at least one `G8vb` staff, all 4
+    /// genuine octave-up parts beside none — and the register tests in `disambiguateF8vaClef` keep 6 of those 50 at
+    /// F8va, a whole staff an octave high.
+    ///
+    /// It says where the score came from, not how the bass sounds, and it is used in one direction only: a score
+    /// without such a staff is not evidence of an octave-up bass and goes through the register tests as before. The
+    /// known hole is the choral tenor clef, which is the same `G8vb`: a vocal score with a tenor staff and a genuine
+    /// octave-up bass clef would be read an octave low (none in the corpus).
+    ///
+    /// Half the slot's readings, so that a clef the detector misreads as `G8vb` in one system of a plain-G staff does
+    /// not count.
+    static func showsOctaveDownTreble(
+        systems: [ImportSystem], shape: PartShape, mappings: [[Int]], f8vaSlots: Set<Int>,
+    ) -> Bool {
+        var readings: [Int: (read: Int, octaveDown: Int)] = [:]
+        for (system, refForSystemPart) in zip(systems, mappings) {
+            for (partIdx, importPart) in system.parts.enumerated() {
+                guard let slots = shape.slotsByPartIndex[refForSystemPart[partIdx]] else { continue }
+                for (slot, importStaff) in zip(slots, importPart.staves) where !f8vaSlots.contains(slot) {
+                    guard let clef = staffInitialClef(importStaff) else { continue }
+                    readings[slot, default: (0, 0)].read += 1
+                    if clef.concertClefType == "G8vb" {
+                        readings[slot, default: (0, 0)].octaveDown += 1
+                    }
+                }
+            }
+        }
+        return readings.values.contains { $0.octaveDown > 0 && $0.octaveDown * 2 >= $0.read }
+    }
+
     /// Whole-part own-clef register profiles for every staff slot that can
     /// serve as an ensemble-voicing reference. F8va slots themselves are
     /// excluded up front (an unresolved slot cannot anchor another slot's
     /// resolution), and a slot that reads as percussion in ANY system is
     /// excluded from then on (drum-slot positions are not a register).
     private static func collectRegisterProfiles(
-        systems: [ImportSystem], shape: PartShape, f8vaSlots: Set<Int>,
+        systems: [ImportSystem], shape: PartShape, mappings: [[Int]], f8vaSlots: Set<Int>,
     ) -> (profiles: [Int: [Int]], excluded: Set<Int>) {
         var profiles: [Int: [Int]] = [:]
         var excluded = f8vaSlots
-        for system in systems {
-            let refForSystemPart = partSlotMapping(system: system, shape: shape)
+        for (system, refForSystemPart) in zip(systems, mappings) {
             for (partIdx, importPart) in system.parts.enumerated() {
                 let refIdx = refForSystemPart[partIdx]
                 guard let slots = shape.slotsByPartIndex[refIdx] else { continue }

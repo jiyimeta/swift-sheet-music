@@ -621,9 +621,9 @@ extension LayoutEngine {
                     {
                         let prevRight = prev.centerX
                             + prev.textWidth / 2
-                            + metrics.sp * lyricsDashPadSp
+                            + lyricsDashPad(metrics: metrics)
                         let currLeft = origin.x - textWidth / 2
-                            - metrics.sp * lyricsDashPadSp
+                            - lyricsDashPad(metrics: metrics)
                         emitLyricHyphens(
                             fromX: prevRight,
                             toX: currLeft,
@@ -665,7 +665,7 @@ extension LayoutEngine {
                         // offset" placement, see
                         // `melismaLineYOffset` below.
                         let melismaLineY = lyricsY
-                            + Self.melismaLineYOffset(sp: metrics.sp)
+                            + Self.melismaLineYOffset(metrics: metrics)
                         emitMelismaLine(
                             chordX: origin.x,
                             lyricWidth: textWidth,

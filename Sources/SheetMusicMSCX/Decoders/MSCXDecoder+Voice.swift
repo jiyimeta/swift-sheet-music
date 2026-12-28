@@ -48,6 +48,10 @@ extension Voice {
         try decodeWithSystemElements(node).voice
     }
 
+    /// The element `Measure.decodeMS2FlatVoices` puts in a voice for a MuseScore 2 `<tick>`: the measure-relative
+    /// position of the chord or rest after it, as `<fractions>N/D</fractions>`. Never in a file.
+    static let ms2PositionTag = "ms2Position"
+
     private struct OpenTuplet {
         /// Kept apart rather than as one `Fraction`, which reduces: a 6:4 sextuplet has to stay "6", not become "3".
         let normalNotes: Int
@@ -463,6 +467,21 @@ extension Voice {
                 {
                     cursor += frac
                     pendingShift += frac
+                }
+            case Self.ms2PositionTag:
+                // Where MuseScore 2's `<tick>` puts the next chord or rest, measure-relative
+                // (`Measure.decodeMS2FlatVoices`). A voice past the first leaves the time before its first note
+                // unwritten, and MuseScore 2 writes the tick it starts at instead of a rest, so the gap becomes
+                // the jog MuseScore 3 and 4 write as `<location>`. Only forward: the voice's own notes come in
+                // time order, so a target behind the cursor is a misread start tick, not a jog back.
+                if let fracText = child.first("fractions")?.text,
+                   let target = Fraction(mscxString: fracText)
+                {
+                    let gap = target - cursor
+                    if gap.numerator > 0 {
+                        cursor += gap
+                        pendingShift += gap
+                    }
                 }
             default:
                 guard !PreservedMarkupPolicy.neverPreserved.contains(child.name)

@@ -78,6 +78,7 @@ struct EditMeasureHitEntryTests {
         LayoutOptions(
             layoutMode: 0, staffSize: 28, breakPolicyRaw: 0,
             collapseMultiMeasureRests: false, showsInvisibleElements: false, showsLyrics: true,
+            lyricsScale: 1,
             transposeSemitones: 0, hiddenStaves: hiddenStaves, clefOverrides: [],
             spacing: EngravingSpacingOptions(
                 minNoteDistance: -1, spacePerQuarter: -1, systemStretch: -1,

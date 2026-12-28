@@ -172,6 +172,8 @@
             case .dynamic: "dynamic"
             case .articulation: "articulation"
             case .ornament: "ornament"
+            case .measureRepeat: "measureRepeat"
+            case .tupletDigit: "tupletDigit"
             case .unknown: "unknown"
             }
         }

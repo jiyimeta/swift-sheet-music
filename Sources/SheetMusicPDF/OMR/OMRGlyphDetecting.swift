@@ -12,4 +12,21 @@ protocol OMRGlyphDetecting: Sendable {
         pageIndex: Int, analysis: RasterPageAnalysis,
         diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
     ) throws -> [ClassifiedGlyph]
+
+    /// The same glyphs with the score each was accepted at, or `nil` for a detector that has no scores. Only the
+    /// import report reads them.
+    func scoredGlyphs(
+        pageIndex: Int, analysis: RasterPageAnalysis,
+        diagnostics: (@Sendable (PDFImportDiagnostic) -> Void)?,
+    ) throws -> [OMRGlyphDetector.ScoredGlyph]?
+}
+
+extension OMRGlyphDetecting {
+    /// A detector with no scores of its own reports none, rather than inventing a value.
+    func scoredGlyphs(
+        pageIndex _: Int, analysis _: RasterPageAnalysis,
+        diagnostics _: (@Sendable (PDFImportDiagnostic) -> Void)?,
+    ) throws -> [OMRGlyphDetector.ScoredGlyph]? {
+        nil
+    }
 }

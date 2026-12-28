@@ -54,15 +54,19 @@ extension LayoutBridge {
     /// size and its bold/italic through `setTextStyle`, both from the font it resolves to; its face reaches the wire
     /// only as far as `TextFontMapping` can say it (a named face is `.textRoman`), as a chord symbol's does
     /// (`encodeHarmony`).
+    ///
+    /// `lyricsScale` is the document's (`MetricsContext.lyricsScale`): a lyric role is drawn at the size layout
+    /// measured it at, and any other role ignores it.
     static func emitRoleText(
         text: String, style: TextStyleType, properties: TextProperties = TextProperties(),
-        originX: Double, originY: Double, sp: Double, anchor: TextInkPoint, into out: inout [DrawCommand],
+        originX: Double, originY: Double, sp: Double, lyricsScale: Double = 1, anchor: TextInkPoint,
+        into out: inout [DrawCommand],
     ) {
+        var metrics = StaffMetrics(staffSize: CGFloat(sp) * 4)
+        metrics.lyricsScale = CGFloat(lyricsScale)
         emitAnchoredText(
             text: text,
-            font: TextInkGeometry.font(
-                for: style, overrides: properties, metrics: StaffMetrics(staffSize: CGFloat(sp) * 4),
-            ),
+            font: TextInkGeometry.font(for: style, overrides: properties, metrics: metrics),
             origin: TextInkPoint(x: originX, y: originY),
             anchor: anchor,
             into: &out,

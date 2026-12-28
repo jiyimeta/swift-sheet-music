@@ -253,7 +253,7 @@
         /// swept into the widened window, the 4-element sum (3 straight
         /// eighths + one dotted eighth = 9/16) would ITSELF scale to a
         /// clean value (9/16 × 2/3 = 3/8, a dotted quarter) and pass the
-        /// clean-sum gate on the first try — meaning `applyBracket` would
+        /// clean-sum gate on the first try — meaning `applyMark` would
         /// never reach its strict-window retry, which (independent of the
         /// `.down` branch) would have excluded the distractor anyway since
         /// its retry slack is always 0. A plain-sixteenth distractor does
@@ -291,6 +291,25 @@
             #expect(out[2].chord.duration == twelfth)
             #expect(out[3].chord.duration == twelfth)
             #expect(out[1 ... 3].allSatisfy { $0.inTuplet == true })
+        }
+
+        /// `Problem`'s drum staff: a kick eighth, then a sixteenth triplet of hi-hat, snare and pedal hi-hat, all stem
+        /// down, under a sloped bracket whose left hook stands at the hi-hat's stem. The X head's stem meets it at a
+        /// corner 0.24 pt right of its origin, so the origin falls just short of the span.
+        @Test func aStemDownXHeadJustLeftOfItsBracketIsAMember() {
+            let kick = Self.note(.eighth, x: 112.69, stemDirection: .down)
+            let triplet = [127.71, 135.61, 143.51].map {
+                Self.note(.sixteenth, x: CGFloat($0), stemDirection: .down)
+            }
+            let out = PDFImporter.applyTupletMarks(
+                elements: [kick] + triplet,
+                marks: [Self.mark(127.95 ... 149.48)],
+                spatium: 4.717,
+            )
+            #expect(out[0].chord.duration == .eighth)
+            #expect(out[0].inTuplet == false)
+            let twentyFourth = NoteDuration.fraction(Fraction(numerator: 1, denominator: 24))
+            #expect(out[1 ... 3].allSatisfy { $0.chord.duration == twentyFourth && $0.inTuplet })
         }
 
         /// 君とParadiso p0 m0's real overflow (half + straight quarter +

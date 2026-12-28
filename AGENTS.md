@@ -35,6 +35,8 @@ Muse Group, or Apple's `MusicKit` framework.
 - `docs/development/mscx-preserved-markup.md` — how unmodeled MSCX survives a
   read/write round trip, the consumed-set rule every decoder follows, and the
   preservation gate's allowlist.
+- `docs/development/releasing.md` — cutting a version: the number, the release
+  commit, the CI runs a tag waits for, and the tag.
 - `docs/musescore-engraving-reference.md` — recurring findings from the
   upstream MuseScore implementation.
 
@@ -62,6 +64,16 @@ Scripts/wasm-size.sh               # WebAssembly portable-graph size (CI: nightl
   are in `docs/development/webassembly.md`.
 - New tests use Swift Testing (`@Test`, `#expect`), not XCTest, except UI tests
   that require `XCUIApplication`.
+- A test never assigns `FontMetrics.provider`, not even to put the old value
+  back in a `defer`. It is one process-wide value, and `swift test` runs every
+  test target's suites in one process, in parallel: a test that saves the stub,
+  installs its own and restores the stub can undo another suite's one-time
+  install, and the next layout halts the whole run on `LayoutEngine`'s
+  stub-provider check (CI on 2026-10-07). Lay out under a provider with the
+  task-local `FontMetrics.$scopedProvider.withValue(…)`, and test a factory
+  such as `fontMetricsTableProvider(_:)` rather than its installation. A
+  filtered run cannot lose this race, so the full suite is the gate for any
+  test that touches the provider.
 - Tests importing Apple frameworks or Apple-only products must be excluded from
   Android and other manifest shapes without Apple-platform test support. Run
   `Scripts/gate-test-support-guards.sh` after adding such test files and review
@@ -112,10 +124,31 @@ correction policy and document the silent fallback when adding one.
 - `docs/superpowers/specs/` and `docs/superpowers/plans/` are point-in-time
   records; do not rewrite historical documents to match later naming changes.
 
+## Releases and pushes
+
+- An agent may merge to `main` and push it with a plain push — never a force
+  push — once the change's gates are green.
+- A version — the CHANGELOG release heading, the `SheetMusicEngine.version`
+  bump, the tag — is cut only when the owner asks for a release. Finished work
+  is not such a request; it waits under `## [Unreleased]`.
+- Cut a release by `docs/development/releasing.md`.
+
 ## Worktrees
 
 Local worktrees live under `.claude/worktrees/` regardless of whether Claude or
 Codex is operating in them.
+
+Cut a worktree from `origin/main` after `git fetch`: the primary checkout's
+local `main` is not kept current. Put it at
+`.claude/worktrees/<topic>/swift-sheet-music` rather than directly at
+`.claude/worktrees/<topic>`. SwiftPM names a path dependency after the last
+component of its path, so a host that pins the worktree by path resolves
+`.product(…, package: "swift-sheet-music")` only under that name:
+
+```bash
+git fetch origin
+git worktree add -b <topic> .claude/worktrees/<topic>/swift-sheet-music origin/main
+```
 
 A fresh worktree has no `Web/sheet-music-web/node_modules`. Install them before
 running a wasm preflight there:

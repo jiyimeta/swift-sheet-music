@@ -73,6 +73,13 @@
             var durPcts: [Double] = []
             var notesTruth = 0
             var notesRead = 0
+            /// `ScoreSemanticMetrics.FullNoteCounts` summed over every file whose truth loaded, a reading that
+            /// threw included as its truth notes with nothing read.
+            var fullNotes = ScoreSemanticMetrics.FullNoteCounts()
+            /// Per-file strict F1 over the same files: 0 for a failed or empty reading of a score with notes.
+            var fullNoteF1s: [Double] = []
+            /// The same files scored against `pageTruth` (MSCZGroundTruthSweep+PageTruth.swift).
+            var page = MSCZPageTotals()
         }
 
         /// Pair every `*.mscz` under `msczRoot` with the PDF the prep script
@@ -87,8 +94,12 @@
         /// reading one file's rows is otherwise an hour's wait — which is
         /// enough friction to make "look at the actual divergence" the step
         /// that gets skipped in favor of guessing from the summary row.
+        /// `listed`: corpus-relative names to keep — a song group's split (`Training/generate/score_groups.py`), named
+        /// from Python, whose Unicode normalization need not be the enumerator's. No conversion is needed for that:
+        /// `String` equality and hashing are canonical equivalence, so a decomposed name on disk is its composed
+        /// spelling in the list (`MSCZCaseListTests`).
         static func cases(
-            msczRoot: URL, pdfRoot: URL, limit: Int, matching: String? = nil,
+            msczRoot: URL, pdfRoot: URL, limit: Int, matching: String? = nil, listed: Set<String>? = nil,
         ) -> [Case] {
             let root = msczRoot.standardizedFileURL.path
             let walker = FileManager.default.enumerator(atPath: root)
@@ -97,6 +108,7 @@
                 if entry.hasSuffix(".mscz") { relatives.append(entry) }
             }
             if let matching { relatives = relatives.filter { $0.contains(matching) } }
+            if let listed { relatives = relatives.filter { listed.contains($0) } }
             var out: [Case] = []
             for relative in relatives.sorted() {
                 let pdf = pdfRoot.appendingPathComponent(
@@ -124,15 +136,28 @@
             for item in cases {
                 totals.files += 1
                 guard let truth = loadTruth(item, totals: &totals) else { continue }
+                var parseOptions = options
+                let collector = PDFImportReportCollector()
+                parseOptions.report = collector
+                let tag = "[mscz-report][\(mode.tag)][\(item.name)]"
                 do {
                     let read = try autoreleasepool {
-                        try readPDF(item, mode: mode, scanDPI: scanDPI, options: options)
+                        try readPDF(item, mode: mode, scanDPI: scanDPI, options: parseOptions)
                     }
-                    score(item, truth: truth, read: read, mode: mode, totals: &totals)
+                    let percents = score(item, truth: truth, read: read, mode: mode, totals: &totals)
+                    printReport(tag, collector, percents.pitch, percents.duration)
+                    let evaluation = ScoreSemanticMetrics.fullNoteEvaluation(truth: truth, read: read)
+                    recordFullNotes(
+                        evaluation.counts, tag: "[mscz-full][\(mode.tag)][\(item.name)]", failed: false,
+                        detail: evaluation.detail, page: pageScore(truth, read: read, sounding: evaluation.counts),
+                        totals: &totals,
+                    )
                     if dumpDivergence { dump(item, truth: truth, read: read, mode: mode) }
                 } catch {
                     totals.failed += 1
                     print("[mscz-fail] mode=\(mode.tag) file=\(item.name) error=\(error)")
+                    printReport(tag, collector, 0, 0) // a thrown parse is a real failure, not "nothing to compare"
+                    recordFailedFullNotes(truth, tag: "[mscz-full][\(mode.tag)][\(item.name)]", totals: &totals)
                 }
             }
             return totals
@@ -140,7 +165,7 @@
 
         private static func loadTruth(_ item: Case, totals: inout Totals) -> Score? {
             do {
-                return try ScoreLoader.loadScore(contentsOf: item.mscz)
+                return try visibleTruth(ScoreLoader.loadScore(contentsOf: item.mscz))
             } catch {
                 totals.truthFailed += 1
                 print("[mscz-truth-fail] file=\(item.name) error=\(error)")
@@ -168,9 +193,10 @@
         /// One file's row plus its contribution to the totals. The row is
         /// `ScoreSemanticMetrics.summaryRow`, unchanged, so these numbers sit
         /// in the same TSV shape as the synthetic and real-corpus sweeps.
+        @discardableResult
         private static func score(
             _ item: Case, truth: Score, read: Score, mode: Mode, totals: inout Totals,
-        ) {
+        ) -> (pitch: Double?, duration: Double?) {
             let aligned = ScoreSemanticMetrics.alignNotefulParts(scoreA: truth, scoreB: read)
             print(ScoreSemanticMetrics.summaryRow(
                 tag: "[mscz-\(mode.tag)][\(item.name)]", scoreA: truth, scoreB: read,
@@ -191,6 +217,10 @@
             if dur.match.c > 0 {
                 totals.durPcts.append(Double(dur.match.m) / Double(dur.match.c))
             }
+            return (
+                ScoreSemanticMetrics.percent(pitch.pos.m, pitch.pos.c),
+                ScoreSemanticMetrics.percent(dur.match.m, dur.match.c),
+            )
         }
 
         /// What the summary row cannot say: WHERE the two scores stop
@@ -204,14 +234,16 @@
         /// them apart, and the measure dump can.
         ///
         /// Prints the staff layout of both sides too, since a part/staff
-        /// regrouping is the alignment hypothesis's own signature.
+        /// regrouping is the alignment hypothesis's own signature. Each staff carries its note count (`65m:201n`), so
+        /// which read part the pairing set against which truth part can be followed by eye.
         private static func dump(_ item: Case, truth: Score, read: Score, mode: Mode) {
             let tag = "[mscz-diverge][\(mode.tag)][\(item.name)]"
             for (label, score) in [("A(truth)", truth), ("B(read)", read)] {
                 let shape = score.parts.map { part in
                     part.staves.map { staff in
-                        "\(ScoreSemanticMetrics.staffIsPercussion(staff) ? "perc" : "pitched")"
-                            + ":\(staff.measures.count)m"
+                        let notes = staff.measures.reduce(0) { $0 + ScoreSemanticMetrics.fullNotes($1).count }
+                        return "\(ScoreSemanticMetrics.staffIsPercussion(staff) ? "perc" : "pitched")"
+                            + ":\(staff.measures.count)m:\(notes)n"
                     }.joined(separator: "+")
                 }.joined(separator: " | ")
                 print("\(tag) \(label) parts=[\(shape)]")
@@ -435,10 +467,16 @@
             var inForce: [String: Int] = [:]
             var accidentalsPerStaff: [Int] = []
             for page in 0 ..< pageCount {
-                for system in PDFImporter.layoutSystems(
+                let systems = PDFImporter.layoutSystems(
                     staves: stavesByPage[page], paths: walked.paths,
                     classified: walked.glyphs, pageIndex: page, ensembleSize: ensembleSize,
-                ) {
+                )
+                // One line per page: each system's staves per part (`1+2+1`), so a dropped or regrouped staff can be
+                // found by page without a measure dump.
+                let layout = systems.map { $0.parts.map { "\($0.staves.count)" }.joined(separator: "+") }
+                print("[mscz-layout][\(mode)][\(item.name)] page=\(page) detected=\(stavesByPage[page].count) "
+                    + "systems=[\(layout.joined(separator: " | "))]")
+                for system in systems {
                     for part in system.parts {
                         for staff in part.staves {
                             staves += 1
@@ -576,7 +614,9 @@
                 print("\(tag) class=\(name) vector=\(v[name] ?? 0) raster=\(r[name] ?? 0)")
             }
         }
+    }
 
+    extension MSCZGroundTruthSweep {
         /// `n/a` rather than `0.0000` over an empty population, for the
         /// reason `OMRDetectorEvalHarness.printScoreSummary` gives: a zero
         /// that means "nothing was scored" reads as a real, terrible score.
@@ -594,7 +634,126 @@
                 + "pitchMean=\(fmt(totals.pitchPcts, mean)) "
                 + "durP50=\(fmt(totals.durPcts) { OMRDetectorMetrics.percentile($0, 0.5) }) "
                 + "durMean=\(fmt(totals.durPcts, mean)) "
-                + "notesTruth=\(totals.notesTruth) notesRead=\(totals.notesRead)"
+                + "notesTruth=\(totals.notesTruth) notesRead=\(totals.notesRead) "
+                + fullNoteSummary(totals)
+        }
+
+        /// The full-note fields of the summary line. Micro ratios pool every note of every file; `fullMacroF1`
+        /// averages the per-file F1, so one long score cannot carry the corpus.
+        static func fullNoteSummary(_ totals: Totals) -> String {
+            func ratio(_ matched: Int, _ compared: Int) -> String {
+                compared > 0 ? String(format: "%.4f", Double(matched) / Double(compared)) : "n/a"
+            }
+            let full = totals.fullNotes
+            let macro = totals.fullNoteF1s.isEmpty
+                ? "n/a"
+                : String(format: "%.4f", totals.fullNoteF1s.reduce(0, +) / Double(totals.fullNoteF1s.count))
+            return "fullTruth=\(full.truth) fullRead=\(full.read) fullStrict=\(full.strict) "
+                + "fullOnset=\(full.onset) fullBag=\(full.bag) "
+                + "fullRecall=\(ratio(full.strict, full.truth)) fullPrecision=\(ratio(full.strict, full.read)) "
+                + "fullF1=\(ratio(2 * full.strict, full.truth + full.read)) fullMacroF1=\(macro) "
+                + pageSummary(totals.page)
+        }
+
+        /// A reading that threw: the truth's notes, sounding and page-faithful, with nothing read.
+        static func recordFailedFullNotes(_ truth: Score, tag: String, totals: inout Totals) {
+            recordFullNotes(
+                .init(truth: ScoreSemanticMetrics.fullNoteTotal(truth)), tag: tag, failed: true,
+                page: pageScore(truth, read: nil, sounding: .init()), totals: &totals,
+            )
+        }
+
+        /// `page` is the file scored against `pageTruth`; without it the page-faithful score is the sounding one.
+        static func recordFullNotes(
+            _ counts: ScoreSemanticMetrics.FullNoteCounts, tag: String, failed: Bool, detail: String = "",
+            page: (counts: ScoreSemanticMetrics.FullNoteCounts, truth: MSCZPageTruth)? = nil,
+            totals: inout Totals,
+        ) {
+            let pageCounts = page?.counts ?? counts
+            let pageText = page.map { pageDetail($0.counts, truth: $0.truth) } ?? ""
+            let fullDetail = [detail, pageText].filter { !$0.isEmpty }.joined(separator: " ")
+            print(ScoreSemanticMetrics.fullNoteRow(tag: tag, counts: counts, failed: failed, detail: fullDetail))
+            totals.fullNotes += counts
+            totals.page.notes += pageCounts
+            if let truth = page?.truth {
+                totals.page.transposed += truth.transposed
+                totals.page.drums += truth.drums
+            }
+            if let f1 = counts.strictF1 {
+                totals.fullNoteF1s.append(f1)
+            }
+        }
+    }
+
+    extension MSCZGroundTruthSweep {
+        /// The truth as the PDF prints it. A part or staff MuseScore does not show (Instruments ▸ Visible off) is not
+        /// in the PDF the reading comes from, so no reading can score its notes: counting them capped those songs'
+        /// recall by the same amount whatever the importer did (`おっくせんまん` lost 768 of 2828 notes to one such part).
+        /// The same holds for a single note made invisible (`<visible>0</visible>`): `脱法ロック` hides 1901 notes
+        /// on two of its staves.
+        static func visibleTruth(_ score: Score) -> Score {
+            var score = score
+            score.parts.removeAll { !$0.isVisibleInScore }
+            score.parts.mapValues { part in
+                var part = part
+                part.staves.removeAll { !$0.isVisibleInScore }
+                part.staves.mapValues { staff in
+                    var staff = staff
+                    staff.measures = staff.measures.map(withoutInvisibleNotes)
+                    return staff
+                }
+                return part
+            }
+            score.parts.removeAll { $0.staves.isEmpty }
+            return score
+        }
+
+        /// The measure without the notes MuseScore does not draw. A chord left with none is the rest the PDF shows in
+        /// its place (a rest is a chord without notes), so the voice keeps its timing.
+        private static func withoutInvisibleNotes(_ measure: Measure) -> Measure {
+            var measure = measure
+            for voice in measure.voices.indices {
+                measure.voices[voice].elements.mapValues { element in
+                    guard case var .chord(chord) = element, !chord.notes.isEmpty else { return element }
+                    let shown = chord.visible ? chord.notes.filter(\.visible) : []
+                    guard shown.count < chord.notes.count else { return element }
+                    chord.notes = ChordNotes(shown)
+                    return .chord(chord)
+                }
+            }
+            return measure
+        }
+    }
+
+    extension MSCZGroundTruthSweep {
+        static func printReport(_ tag: String, _ report: PDFImportReportCollector, _ pitch: Double?, _ dur: Double?) {
+            print(reportLine(tag: tag, report: report.snapshot(), pitchPercent: pitch, durationPercent: dur))
+        }
+
+        /// One `key=value` calibration line per file and mode, for reading the importer's own report
+        /// against real accuracy. Values are numbers a regex `key=([-0-9.]+)` reads; the file name lives
+        /// only in the bracketed `tag`.
+        static func reportLine(
+            tag: String, report: PDFImportReport, pitchPercent: Double?, durationPercent: Double?,
+        ) -> String {
+            func count(_ kinds: PDFPageReading...) -> Int {
+                report.pages.filter { kinds.contains($0) }.count
+            }
+            let tiers = report.glyphTiers
+            let pitch = pitchPercent.map { String(format: "%.2f", $0) } ?? "na"
+            let dur = durationPercent.map { String(format: "%.2f", $0) } ?? "na"
+            return "\(tag) pitch=\(pitch) dur=\(dur) "
+                + "pages=\(report.pageCount) vector=\(count(.vectorMusic)) raster=\(count(.rasterMusic)) "
+                + "unread=\(count(.rasterNothing, .rasterFailed, .notRasterized)) "
+                + "staffMeasures=\(report.staffMeasures) repaired=\(report.repairedStaffMeasures) "
+                + "unreconciled=\(report.unreconciledStaffMeasures) staves=\(report.staves) "
+                + "clefless=\(report.stavesWithoutClef) musicGlyphs=\(tiers.total) "
+                + "unknown=\(report.unknownMusicGlyphs) dropped=\(report.droppedTextGlyphs) "
+                + "collapsed=\(report.collapsedVoices) ignoredTS=\(report.ignoredTimeSignatures) "
+                + "detections=\(report.rasterDetections) "
+                + "scoreSum=\(String(format: "%.2f", report.rasterDetectionScoreSum)) "
+                + "smufl=\(tiers.smuflCodepoint) named=\(tiers.glyphName) shape=\(tiers.outlineShape) "
+                + "unclassified=\(tiers.unclassified)"
         }
     }
 #endif

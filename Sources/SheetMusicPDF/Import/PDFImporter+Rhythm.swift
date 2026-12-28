@@ -22,9 +22,7 @@ extension PDFImporter {
         for dp in decoded {
             pitchByGlyph[dp.glyph] = dp
         }
-        let glyphs = measure.glyphs.sorted {
-            $0.geometry.origin.x < $1.geometry.origin.x
-        }
+        let glyphs = measure.glyphs.sorted { $0.geometry.origin.x < $1.geometry.origin.x }
         // Staff space (sp), derived from this staff's five line
         // y-coordinates. Sizes the geometry side-car (noteRects /
         // onsetRect) AND the stem-attachment x-window, which is a fraction
@@ -39,10 +37,6 @@ extension PDFImporter {
         // stem ends and the beam above/below them without touching the
         // neighbouring staff (~3 staff-heights away centre-to-centre).
         let yBand = staffBeamBand(measure.staffYLines)
-        let stems = paths.filter {
-            isStem(in: measure, $0, noteheads: glyphs, spatium: spatium)
-                && segmentOverlapsBand($0, yBand)
-        }
         // Beam segments overlapping this measure cell (page-filtered
         // upstream). Gate on x so a beam belonging to a neighbouring
         // measure cannot bleed in, and on the staff band so a beam over a
@@ -50,6 +44,10 @@ extension PDFImporter {
         let beams = paths.filter {
             $0.kind == .beam
                 && measure.xRange.contains($0.rect.midX)
+                && segmentOverlapsBand($0, yBand)
+        }
+        let stems = paths.filter {
+            isStem(in: measure, $0, noteheads: glyphs, spatium: spatium, beams: beams)
                 && segmentOverlapsBand($0, yBand)
         }
         // Grace noteheads render through a down-scaled matrix (~70% in
@@ -74,14 +72,15 @@ extension PDFImporter {
             stems: stems, beams: beams, noteheadOrigins: noteheadOrigins,
             spatium: spatium,
         )
+        let beamedEnds = beamTouchedEnds(stems: stems, beams: beams, spatium: spatium)
 
         var elements: [RhythmElement] = []
         var consumed = graceIndices
 
-        for (i, g) in glyphs.enumerated() where !consumed.contains(i) {
+        for (i, g) in stemlessHeadsLast(glyphs, stems, spatium, beamedEnds) where !consumed.contains(i) {
             switch g.semantic {
             case let .rest(dur):
-                elements.append(makeRest(glyph: g, duration: dur, spatium: spatium))
+                elements.append(makeRest(glyph: g, duration: dur, glyphs: glyphs, spatium: spatium))
                 consumed.insert(i)
             case .noteheadBlack, .noteheadHalf,
                  .noteheadWhole, .noteheadDoubleWhole,
@@ -90,6 +89,7 @@ extension PDFImporter {
                     leadIndex: i,
                     glyphs: glyphs,
                     stems: stems,
+                    beamedEnds: beamedEnds,
                     levelByStem: levelByStem,
                     flagBand: yBand,
                     pitchByGlyph: pitchByGlyph,
@@ -115,11 +115,12 @@ extension PDFImporter {
 // MARK: - Cluster assembly
 
 extension PDFImporter {
+    /// A rest element, dotted by the augmentation dots drawn after it (`restDuration`).
     private static func makeRest(
-        glyph: ClassifiedGlyph, duration: NoteDuration, spatium: CGFloat,
+        glyph: ClassifiedGlyph, duration: NoteDuration, glyphs: [ClassifiedGlyph], spatium: CGFloat,
     ) -> RhythmElement {
         RhythmElement(
-            chord: Chord(duration: duration, notes: []),
+            chord: Chord(duration: restDuration(duration, rest: glyph, glyphs: glyphs, spatium: spatium), notes: []),
             x: glyph.geometry.origin.x,
             y: glyph.geometry.origin.y,
             stemDirection: nil,
@@ -137,6 +138,7 @@ extension PDFImporter {
         leadIndex: Int,
         glyphs: [ClassifiedGlyph],
         stems: [PathSegment],
+        beamedEnds: [Int: CGFloat],
         levelByStem: [Int: Int],
         flagBand: ClosedRange<CGFloat>?,
         pitchByGlyph: [ClassifiedGlyph: DecodedPitch],
@@ -146,7 +148,8 @@ extension PDFImporter {
     ) -> RhythmElement {
         let lead = glyphs[leadIndex]
         let cluster = stemCluster(
-            startingAt: leadIndex, in: glyphs, stems: stems, spatium: spatium,
+            startingAt: leadIndex, in: glyphs, stems: stems, beamedEnds: beamedEnds, pitchByGlyph: pitchByGlyph,
+            spatium: spatium,
         )
         consumed.formUnion(cluster.indices)
         let (notes, noteRects) = buildChordNotes(
@@ -175,7 +178,8 @@ extension PDFImporter {
             flagShortened = false
         } else {
             withBeamsOrFlags = applyFlags(
-                base: base, glyphs: glyphs, stem: cluster.stem, lead: lead,
+                base: base, glyphs: glyphs, stem: cluster.stem,
+                noteheadYs: cluster.indices.map { glyphs[$0].geometry.origin.y },
                 flagBand: flagBand, spatium: spatium,
             )
             // A flag actually fired only when the result is shorter than the
@@ -186,7 +190,8 @@ extension PDFImporter {
             flagShortened = withBeamsOrFlags != base
         }
         let withDots = applyDots(
-            duration: withBeamsOrFlags, glyphs: glyphs, lead: lead,
+            duration: withBeamsOrFlags, glyphs: glyphs,
+            heads: dotOwningHeads(lead: lead, chord: cluster.indices.map { glyphs[$0] }, spatium: spatium),
         )
         let dir = cluster.stem.map { stem in
             stemDirection(
@@ -331,12 +336,13 @@ extension PDFImporter {
         _ path: PathSegment,
         noteheads: [ClassifiedGlyph],
         spatium: CGFloat,
+        beams: [PathSegment] = [],
     ) -> Bool {
         guard path.kind == .vertical,
               measure.xRange.contains(path.rect.midX)
         else { return false }
         let x = path.rect.midX
-        let edgeSlop: CGFloat = 4
+        let edgeSlop = barlineEdgeSlopInSpaces * spatium
         let nearEdge = abs(x - measure.xRange.lowerBound) < edgeSlop
             || abs(x - measure.xRange.upperBound) < edgeSlop
         // A cell-edge vertical that spans the FULL staff line span is a
@@ -350,7 +356,7 @@ extension PDFImporter {
         // A stem abuts a notehead's right edge (stem-up) or left edge
         // (stem-down), offset by roughly the notehead width — which is a
         // fraction of the STAFF SPACE, not a fixed number of points.
-        let window = stemAttachWindow(spatium: spatium)
+        let window = stemAttachWindow(spatium: spatium, for: path)
         // A RASTER-detected vertical must also abut the notehead in Y.
         //
         // The x-only test above is a VECTOR-path assumption: MuseScore
@@ -419,18 +425,31 @@ extension PDFImporter {
         // measurement. Tuplet-bracket hooks, phantom verticals from thin
         // filled quads and stem fragments would all change verdict under
         // it, and each deserves its own corpus run before the gate goes.
+        if path.detectedFromRaster, liesWithinStackedNoteheads(path, noteheads: noteheads, spatium: spatium) {
+            return false
+        }
+        if path.detectedFromRaster, liesWithinAccidental(path, glyphs: noteheads, spatium: spatium) {
+            return false
+        }
         return noteheads.contains { g in
             guard isNoteheadSemantic(g.semantic),
                   abs(g.geometry.origin.x - x) <= window
             else { return false }
             guard path.detectedFromRaster else { return true }
-            let toEnd = min(
-                abs(g.geometry.origin.y - path.rect.minY),
-                abs(g.geometry.origin.y - path.rect.maxY),
-            )
-            return toEnd <= stemHeadEndToleranceInSpaces * spatium
+            return rasterHeadSitsAtStemEnd(g.geometry.origin.y, stem: path, beams: beams, spatium: spatium)
         }
     }
+
+    /// How close to a measure's edge, in staff spaces, a full-staff-height vertical must sit for `isStem` to take it
+    /// for that edge's barline.
+    ///
+    /// This was a fixed 4 pt — 0.8 sp at the 5 pt staff space it was set at, which this keeps. On a small staff the
+    /// points made it wider than the staff: at 3.3 pt it was 1.21 sp, and the last note before a barline has its
+    /// up-stem about a notehead's width inside it. On `Treasure_既存譜2`'s 3.3 pt staves that stem sat 3.7 pt
+    /// (1.12 sp) inside a barline the raster had found as its own vertical; running from the bottom line to the top
+    /// one it looked full-height, so it was refused as the barline and its beamed eighth read as a quarter
+    /// (2026-12-21).
+    static let barlineEdgeSlopInSpaces: CGFloat = 0.8
 
     /// How close a notehead must sit to one END of a RASTER-detected
     /// vertical for that vertical to be that note's stem, in staff
@@ -518,22 +537,35 @@ extension PDFImporter {
     /// dedups by pitch, so folding a same-position head into the lead's
     /// chord DELETES a note. Measured on `Alive`, admitting them cost
     /// exactly the 10 notes the 10 same-position mates carried.
+    ///
+    /// A same-position head that decodes to a pitch the cluster does not hold yet is the exception: nothing is
+    /// deleted, so it joins (`isDistinctUnisonMate`). On a drum staff that is two drums sharing a line — a side
+    /// stick's cross beside a snare's round head on the snare line, a ride's cross beside a tom — which the kit
+    /// strikes together. Split off, the mirrored head became a chord of its own after the lead, and every later
+    /// note of the voice moved back by its length: 236 such notes on `La La Latch` shifted 562 more.
+    ///
+    /// A same-pitch head on the lead's OWN stem joins too, and is deleted: one note lost against a voice shifted.
+    /// `Problem`'s drum staff writes two drums on one line with one head shape, which decode alike, and its triplets
+    /// of such pairs split into twice as many notes. `Alive`, where admitting every same-position mate cost the 10
+    /// notes above, reads the same under this narrower rule.
     static let chordMirrorMinDYInSpaces: CGFloat = 0.25
 
     fileprivate static func stemCluster(
         startingAt i: Int,
         in glyphs: [ClassifiedGlyph],
         stems: [PathSegment],
+        beamedEnds: [Int: CGFloat],
+        pitchByGlyph: [ClassifiedGlyph: DecodedPitch],
         spatium: CGFloat,
     ) -> Cluster {
         let lead = glyphs[i]
-        guard let chosen = nearestStem(
+        // A lead with no vertical in its stem window — a whole note, or a head whose stem went unread — still has
+        // chord mates: the other stemless heads of its column (see the same-stem test below).
+        let heads = glyphs.filter { isNoteheadSemantic($0.semantic) }.map(\.geometry.origin)
+        let chosen = nearestStem(
             toX: lead.geometry.origin.x, noteY: lead.geometry.origin.y,
-            stems: stems, spatium: spatium,
+            stems: stems, spatium: spatium, beamedEnds: beamedEnds, heads: heads,
         )
-        else {
-            return Cluster(indices: [i], stem: nil, stemIndex: nil)
-        }
         var indices = [i]
         let mateWindow = chordMateWindowInSpaces * spatium
         for (j, g) in glyphs.enumerated() where j != i {
@@ -544,15 +576,26 @@ extension PDFImporter {
             // the stem midX) so a stem-down note's left-side stem doesn't
             // slide the window into the neighbour to its right.
             let dx = abs(g.geometry.origin.x - lead.geometry.origin.x)
-            guard dx <= mateWindow else { continue }
+            guard dx <= mateWindow
+                || chosen.map({ isRasterMirrorMate(g, of: lead, dx: dx, stem: $0, stems: stems, spatium: spatium) })
+                ?? false
+            else { continue }
             // A head OFF the lead's column is there because the engraver
             // mirrored it across the stem, which it only does to resolve a
             // vertical collision — so it must be at a different staff
             // position. A same-position (unison) head would be deleted by
-            // `ChordNotes`' pitch dedup if it were folded in here.
+            // `ChordNotes`' pitch dedup if it were folded in here — unless it
+            // decodes to a pitch the cluster lacks, or hangs on the lead's own
+            // stem (see `chordMirrorMinDYInSpaces`).
+            let gStem = nearestStem(
+                toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
+                stems: stems, spatium: spatium, beamedEnds: beamedEnds, heads: heads,
+            )
             if dx > chordColumnToleranceInSpaces * spatium,
                abs(g.geometry.origin.y - lead.geometry.origin.y)
-               < chordMirrorMinDYInSpaces * spatium { continue }
+               < chordMirrorMinDYInSpaces * spatium,
+               !isDistinctUnisonMate(g, joining: indices, of: glyphs, pitchByGlyph: pitchByGlyph),
+               !(chosen != nil && gStem?.index == chosen?.index) { continue }
             // …but a shared x is NOT sufficient: a drum downbeat stacks two
             // VOICES at one x — a crash (stem-up) over a kick (stem-down), each
             // on its OWN stem — and the old x-only rule fused them into one
@@ -560,17 +603,85 @@ extension PDFImporter {
             // 君と drum loss). Admit a same-x notehead only when it attaches to
             // the SAME stem as the lead; the other splits off in assignVoices.
             // Single-voice chords share one stem (mates still cluster); a
-            // notehead with no detected stem still joins.
-            let gStem = nearestStem(
-                toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
-                stems: stems, spatium: spatium,
-            )
-            if let gStem, gStem.index != chosen.index { continue }
+            // notehead with no detected stem still joins. A stemless lead takes
+            // only stemless mates: a head on a stem of its own at that x is
+            // another voice's.
+            if let gStem, gStem.index != chosen?.index { continue }
             indices.append(j)
         }
         return Cluster(
-            indices: indices.sorted(), stem: chosen.stem, stemIndex: chosen.index,
+            indices: indices.sorted(), stem: chosen?.stem, stemIndex: chosen?.index,
         )
+    }
+
+    /// `glyphs` with their indices in the order `decodeRhythm` takes them as leads: in x, except that a black head no
+    /// stem reaches (`isStemlessBlackHead`) comes after every other glyph, so a stemmed chord takes it first.
+    static func stemlessHeadsLast(
+        _ glyphs: [ClassifiedGlyph], _ stems: [PathSegment], _ spatium: CGFloat, _ beamedEnds: [Int: CGFloat],
+    ) -> [(offset: Int, element: ClassifiedGlyph)] {
+        let ordered = Array(glyphs.enumerated())
+        let stemless = ordered.map {
+            isStemlessBlackHead($0.element, stems: stems, spatium: spatium, beamedEnds: beamedEnds)
+        }
+        return ordered.filter { !stemless[$0.offset] } + ordered.filter { stemless[$0.offset] }
+    }
+
+    /// Whether `g` is a black notehead that no stem reaches (`nearestStem`). A black head always has a stem, so one
+    /// that finds none is most often a chord's head standing just past `stemAttachWindowInSpaces` of the chord's stem:
+    /// on `Problem`'s drum staff a triplet chord's upper head, standing a point left of the lower one, misses the
+    /// up-stem by a fraction of a point. Taken as a lead before the chord's other heads, it became a stemless quarter
+    /// beside the chord — which took it too, since a head without a stem joins any chord at its column — and the
+    /// extra onset split the measure into two voices. Led after them (`decodeRhythm`), it is already the chord's;
+    /// with no chord to join, it leads as before.
+    static func isStemlessBlackHead(
+        _ g: ClassifiedGlyph, stems: [PathSegment], spatium: CGFloat, beamedEnds: [Int: CGFloat],
+    ) -> Bool {
+        switch g.semantic {
+        case .noteheadBlack, .noteheadXBlack:
+            nearestStem(
+                toX: g.geometry.origin.x, noteY: g.geometry.origin.y,
+                stems: stems, spatium: spatium, beamedEnds: beamedEnds,
+            ) == nil
+        default:
+            false
+        }
+    }
+
+    /// Whether a mirrored head at the lead's staff position carries a pitch none of the cluster's heads decode to,
+    /// so folding it in loses no note to `ChordNotes`' pitch dedup.
+    static func isDistinctUnisonMate(
+        _ g: ClassifiedGlyph, joining indices: [Int], of glyphs: [ClassifiedGlyph],
+        pitchByGlyph: [ClassifiedGlyph: DecodedPitch],
+    ) -> Bool {
+        guard let pitch = pitchByGlyph[g]?.midi else { return false }
+        return indices.allSatisfy { pitchByGlyph[glyphs[$0]].map { $0.midi != pitch } ?? true }
+    }
+
+    /// How far off the lead's x a RASTER head may sit and still be the lead's mirrored chord-mate, in staff spaces,
+    /// when nothing but the lead's stem can claim it (see `isRasterMirrorMate`).
+    static let rasterChordMirrorWindowInSpaces: CGFloat = 1.5
+
+    /// Whether `g`, past `chordMateWindowInSpaces` but within `rasterChordMirrorWindowInSpaces` of the lead, is
+    /// still the lead's head mirrored across a RASTER-detected stem.
+    ///
+    /// The 1.35 sp window sits between a mirror's 1.2–1.26 sp and the densest next note's 1.5 sp, and the raster
+    /// front-end blurs both: on `私らしく生きてみたい` a half-note chord's lead is placed 0.3pt left of its column
+    /// and the mirrored second 0.3pt right of the stem, 1.38 sp apart. The mirror then leads a chord of its own on
+    /// the same stem, and the two chords share the column's heads. What a mirror has and a next note lacks is no
+    /// stem of its own: the only stem either head can reach is the one they share. A next note that close carries
+    /// its own stem, so it fails the test when it is the candidate, and — because it can reach the lead's stem as
+    /// well — when it leads a cluster of its own and the earlier note is the candidate.
+    private static func isRasterMirrorMate(
+        _ g: ClassifiedGlyph, of lead: ClassifiedGlyph, dx: CGFloat, stem chosen: (stem: PathSegment, index: Int),
+        stems: [PathSegment], spatium: CGFloat,
+    ) -> Bool {
+        guard chosen.stem.detectedFromRaster, dx <= rasterChordMirrorWindowInSpaces * spatium else { return false }
+        func reachable(_ x: CGFloat) -> [Int] {
+            stems.indices.filter {
+                abs(stems[$0].rect.midX - x) <= stemAttachWindow(spatium: spatium, for: stems[$0])
+            }
+        }
+        return reachable(g.geometry.origin.x) == [chosen.index] && reachable(lead.geometry.origin.x) == [chosen.index]
     }
 
     private static func isNoteheadSemantic(_ s: SMuFLSemantic) -> Bool {
@@ -678,21 +789,27 @@ extension PDFImporter {
         base: NoteDuration,
         glyphs: [ClassifiedGlyph],
         stem: PathSegment?,
-        lead: ClassifiedGlyph,
+        noteheadYs: [CGFloat],
         flagBand: ClosedRange<CGFloat>?,
         spatium: CGFloat,
     ) -> NoteDuration {
-        guard let stem else { return base }
+        guard let stem, let top = noteheadYs.max(), let bottom = noteheadYs.min() else { return base }
         let stemX = stem.rect.midX
-        let noteY = lead.geometry.origin.y
         // The stem's bare (flag-attaching) end is the one FARTHER from the
-        // notehead: a stem whose bare end sits above the notehead points up
-        // (takes an up-flag), one whose bare end sits below points down. A
-        // flag must agree with this orientation; a neighbour's flag that lands
-        // in the correct dy window but belongs to an oppositely-stemmed note
-        // is rejected (the 君と kick 8→16 flag theft).
-        let stemPointsUp =
-            abs(stem.rect.maxY - noteY) >= abs(stem.rect.minY - noteY)
+        // chord: a stem that overshoots the top head further than the bottom
+        // one points up (takes an up-flag), otherwise down. A flag must agree
+        // with this orientation; a neighbour's flag that lands in the correct
+        // dy window but belongs to an oppositely-stemmed note is rejected (the
+        // 君と kick 8→16 flag theft).
+        //
+        // Read from the WHOLE chord, as `stemDirection` does, never from the
+        // lead head alone: a chord's stem rises past its top head by less than
+        // the chord is tall, so judged from the top head of an octave the stem
+        // reached farther down than up and the up-flag was refused. The raster
+        // found its flag on 40 such octaves in one song and lost every eighth
+        // (2026-12-21). For a single head this is the old rule exactly; the
+        // tie still goes up.
+        let stemPointsUp = stem.rect.maxY - top >= bottom - stem.rect.minY
         // A flag attaches AT the stem's bare end, so that end — not the lead
         // notehead — is what a flag is matched against.
         let bareEnd = stemPointsUp ? stem.rect.maxY : stem.rect.minY
@@ -802,15 +919,42 @@ extension PDFImporter {
     /// corpus font), which is why the floor was already expressed in it.
     static let dotOwnerMaxAdvances: CGFloat = 1.35
 
+    /// The noteheads whose dot windows `applyDots` searches: the lead, and each head a chord with a second set across
+    /// the stem — one column (0.8–1.6 staff spaces) right of another of the chord's heads and a second (0.25–0.75
+    /// spaces) above it, the upper note of the second. MuseScore sets the chord's dot column right of that head,
+    /// 1.4–1.5 advances from the lead's (`mimicopy`'s and `私らしく`'s dotted four-note chords read a dot short).
+    ///
+    /// Not every head of the cluster: a drum kit's other voice can share the column — on `Problem` the stem-down
+    /// voice's dotted eighth sits one column right of a stem-up sixteenth but a step BELOW it, and its dot made the
+    /// sixteenth dotted too; a two-note chord a fourth apart on `花降らし` caught another dot the same way.
+    static func dotOwningHeads(
+        lead: ClassifiedGlyph, chord: [ClassifiedGlyph], spatium: CGFloat,
+    ) -> [ClassifiedGlyph] {
+        guard spatium > 0 else { return [lead] }
+        let across = chord.filter { head in
+            chord.contains { other in
+                let dx = (head.geometry.origin.x - other.geometry.origin.x) / spatium
+                let rise = (head.geometry.origin.y - other.geometry.origin.y) / spatium
+                return (0.8 ... 1.6).contains(dx) && (0.25 ... 0.75).contains(rise)
+            }
+        }
+        return [lead] + across.filter { $0 != lead }
+    }
+
+    /// The chord's duration with the augmentation dots drawn after `heads` (`dotOwningHeads`).
+    ///
+    /// A dot belongs to the chord when it sits in any of those heads' windows, and the dots count by column: every
+    /// note of a dotted chord carries its own dot in one column, so a column is one dot and a second column, half a
+    /// staff space on, a double dot.
     private static func applyDots(
         duration: NoteDuration,
         glyphs: [ClassifiedGlyph],
-        lead: ClassifiedGlyph,
+        heads: [ClassifiedGlyph],
     ) -> NoteDuration {
-        var dotCount = 0
-        let leadX = lead.geometry.origin.x
-        let leadY = lead.geometry.origin.y
-        // Staff-size-relative floor on dx, expressed in the lead notehead's
+        let advance = heads.map(\.geometry.advance).max() ?? 0
+        let sameColumn = advance > 0 ? advance * 0.125 : 1.5
+        var columns: [CGFloat] = []
+        // The window is `dotWindowCovers`'s. Staff-size-relative floor on dx, expressed in the lead notehead's
         // own advance width — the one length in scope that tracks the staff
         // size (a medley's reduced staves engrave the same proportions at
         // ~60% of the pt distances). Measured over the curated corpus, a
@@ -828,26 +972,22 @@ extension PDFImporter {
         // sit between 3pt and 4pt off on small staves. The dx floor alone
         // rejects every staccato this note owns, so the dy bound buys
         // nothing here.
-        let advance = lead.geometry.advance
-        let minDX = advance > 0 ? advance * 0.5 : 0
-        let maxDX = advance > 0 ? advance * dotOwnerMaxAdvances : 12
         for g in glyphs {
             guard case .augmentationDot = g.semantic else { continue }
-            let dx = g.geometry.origin.x - leadX
-            let dy = abs(g.geometry.origin.y - leadY)
             // The ceiling is in the SAME units as the floor — see
             // `dotOwnerMaxAdvances`. It used to be a fixed 12pt, which is
             // 1.2 advances at the corpus's most common staff space but only
             // 1.0 at its largest (clipping real dots) and 2.5 at its
             // smallest (admitting a neighbour's).
-            guard dx > minDX, dx < maxDX, dy < 4 else { continue }
+            guard heads.contains(where: { dotWindowCovers(g, head: $0) }) else { continue }
             // A LATER note's staccato can still fall in this note's window
             // (12 of the corpus's 131, all in 君とParadiso). It belongs to
             // whichever notehead it is centred over, so hand it back.
             if isStaccatoOfSomeNotehead(g, in: glyphs) { continue }
-            dotCount += 1
+            let x = g.geometry.origin.x
+            if !columns.contains(where: { abs($0 - x) < sameColumn }) { columns.append(x) }
         }
-        return dotCount > 0 ? duration.dotted(dotCount) : duration
+        return columns.isEmpty ? duration : duration.dotted(columns.count)
     }
 
     /// Is this dot glyph really some notehead's STACCATO — i.e. centred

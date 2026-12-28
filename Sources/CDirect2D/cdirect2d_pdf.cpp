@@ -44,7 +44,24 @@ template <typename Operation> HRESULT wait(Operation *operation) {
     return S_OK;
 }
 
-/// A device of its own for drawing a page off screen: hardware, or WARP where there is none.
+/// A device of its own for drawing a page off screen — always WARP, Direct3D's software rasterizer, never the GPU.
+///
+/// Off-screen pages are drawn on threads other than the UI's: PDFPageWorker's "PDF pages" thread, and whatever
+/// thread calls `cd2d_pdf_render_pixels` (a video export, a test). On hardware, that put two of the GPU driver's
+/// devices to work at once in one process, beside the surface's on the UI thread, and Intel's D3D11 user-mode driver
+/// does not survive it: igd10um64gen11.DLL 31.0.101.2112 (Iris 540) faults with 0xc0000005 at offset 0x34434d. Folino
+/// measured it on 2026-12-19: tests drawing pages two at a time crashed 2 runs in 72, one at a time none in 72, with
+/// nothing else running. On WARP every call that reaches the GPU driver comes from the UI thread, so nothing races
+/// there. The surface's own device (cdirect2d_surface.cpp) stays on hardware. The two draw the same page: at most
+/// 2.2% of its pixels differ by more than 8 of 255 (antialiasing at edges), and its ink by under 0.4%.
+///
+/// The cost on that machine, as medians. A device created, drawn on and released per call, as
+/// `cd2d_pdf_render_pixels` does, is faster on WARP: a 400 px wordmark took 7.9 ms against hardware's 30.8, a
+/// 1920 px page 41.1 against 57.0, and a 3840 px page 96.4 against 126.8. On one device kept for many pages, as the
+/// PDF pages worker draws, a 1920 px page takes about the same on either (37–64 ms); a dense 3840 px page takes up
+/// to a fifth longer on WARP (157 ms against 150). WARP also spends 1.5 to 3 times the process CPU, because the CPU
+/// does the rasterizing. A fast discrete GPU would draw a page sooner than WARP does, but this is the work kept off
+/// the UI thread.
 struct OffscreenDevice {
     ComPtr<ID3D11Device> d3d;
     ComPtr<IDXGIDevice> dxgi;
@@ -56,13 +73,8 @@ struct OffscreenDevice {
     HRESULT create() {
         const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1};
         HRESULT hr = D3D11CreateDevice(
-            nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3,
-            D3D11_SDK_VERSION, &d3d, nullptr, nullptr);
-        if (FAILED(hr)) {
-            hr = D3D11CreateDevice(
-                nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3,
-                D3D11_SDK_VERSION, &d3d, nullptr, nullptr);
-        }
+            nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3, D3D11_SDK_VERSION,
+            &d3d, nullptr, nullptr);
         if (SUCCEEDED(hr)) hr = d3d.As(&dxgi);
         if (SUCCEEDED(hr)) hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory.GetAddressOf());
         if (SUCCEEDED(hr)) hr = factory->CreateDevice(dxgi.Get(), &device);

@@ -60,17 +60,27 @@
             var problems = walkProblems(paired)
             let codepoints = codepointIndex(paired)
             let outlines = OutlineResolver(document: document)
+            let textOutlines = TextOutlineResolver(document: document)
             var pages: [OMRPageLabels] = []
             for pageIndex in 0 ..< document.pageCount {
                 guard let size = truth.pageSizes[pageIndex] else {
                     problems.append("page \(pageIndex): no mediaBox size")
                     continue
                 }
+                // Tuplet numbers are text in the PDF; they join the glyph stream here, as `.tupletDigit` glyphs
+                // with a box from the text font (OMRLabelExport+Tuplets).
+                var content = truth.content
+                var digitBoxes: [ClassifiedGlyph: CGRect] = [:]
+                for digit in tupletDigitGlyphs(content: truth.content, pageIndex: pageIndex) {
+                    content.glyphs.append(digit.glyph)
+                    digitBoxes[digit.glyph] = textOutlines.inkBox(digit.text)
+                }
                 pages.append(OMRLabelSchema.pageLabels(
-                    walked: truth.content, pageIndex: pageIndex,
+                    walked: content, pageIndex: pageIndex,
                     pageSize: size, dpi: dpi,
                     imageFile: "page_\(pageIndex).png",
                     inkBBox: { glyph in
+                        if case .tupletDigit = glyph.semantic { return digitBoxes[glyph] }
                         guard let codepoint = codepoints[glyph]?.first,
                               let em = outlines.emBox(
                                   pageIndex: pageIndex, codepoint: codepoint,
@@ -81,6 +91,9 @@
                             origin: glyph.geometry.origin,
                             renderedSize: glyph.geometry.renderedSize,
                         )
+                    },
+                    className: { glyph in
+                        OMRLabelClassNames.className(for: glyph.semantic, codepoint: codepoints[glyph]?.first)
                     },
                 ))
             }

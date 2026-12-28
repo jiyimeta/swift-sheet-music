@@ -52,6 +52,24 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                               "held out of one root is held out of all of "
                               "them.")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--init-from", type=Path, default=None,
+                         help="A checkpoint.pt whose weights start the run "
+                              "(fine-tuning) instead of a fresh "
+                              "initialization. Its vocabulary must be this "
+                              "one or a prefix of it: the vocabulary is "
+                              "append-only, so a narrower head is an older "
+                              "vocabulary, whose rows are copied while the "
+                              "appended classes start from a fresh "
+                              "initialization. A wider head, or one whose "
+                              "stored class list is not a prefix, is "
+                              "refused. The optimizer and schedule start "
+                              "fresh.")
+    parser.add_argument("--split-map", type=Path, default=None,
+                         help="JSON object source_id -> train|val|test. "
+                              "Overrides the page hash for the sources it "
+                              "names (real scores split by song group, "
+                              "generate.score_groups); a test source is "
+                              "then never trained or validated on.")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -74,9 +92,17 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                               "the optimizer steps, confounding the data "
                               "change with a schedule change.")
     parser.add_argument("--augment", type=str, default="photometric",
-                         choices=["none", "photometric"],
+                         choices=["none", "photometric", "scanphoto"],
                          help="Training-tile augmentation (train split "
-                              "only). Default 'photometric' "
+                              "only). 'scanphoto' "
+                              "(model.augment.ScanPhotoAugment) adds scan / "
+                              "phone-photo corruption — paper tone, uneven "
+                              "light and shadow, morphology, motion blur, "
+                              "low-res resampling, show-through, "
+                              "binarization, JPEG — on top of a 30%% share "
+                              "of the legacy photometric path; still "
+                              "intensity-only, so labels are untouched. "
+                              "Default 'photometric' "
                               "(model.augment.PhotometricAugment), decided "
                               "by the 2026-08-28 measurement: against an "
                               "otherwise-identical clean run it moved "
@@ -85,6 +111,12 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                               "nothing on clean. Pass 'none' only to "
                               "reproduce the pre-augmentation checkpoints "
                               "(run1/run2/run3).")
+    parser.add_argument("--scanphoto-legacy-p", type=float, default=None,
+                         help="With --augment scanphoto, the share of tiles "
+                              "that take the legacy photometric path "
+                              "instead (ScanPhotoAugment.legacy_p, default "
+                              "0.3). A fine-tune that should keep a clean "
+                              "checkpoint's reading raises it.")
     parser.add_argument("--workers", type=int, default=None,
                          help="DataLoader worker processes. Default: "
                               "cpu_count - 2, capped at 8. 0 loads in the "
@@ -98,6 +130,22 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                               "whatever the worker count "
                               "(test_loader_batches_are_worker_count_"
                               "invariant pins that).")
+    parser.add_argument("--stop-after", type=int, default=None,
+                         help="Exit cleanly after this many epochs of THIS "
+                              "invocation, leaving a checkpoint_last.pt that "
+                              "--resume continues. For a multi-hour run on a "
+                              "machine that is also needed for other work: "
+                              "train while it is free, continue later.")
+    parser.add_argument("--resume", action="store_true",
+                         help="Continue the run in --out from its "
+                              "checkpoint_last.pt: weights, optimizer, "
+                              "schedule, sampler and random state. Every "
+                              "other flag must repeat the run's own, except "
+                              "--workers, which may change (it changes how "
+                              "fast tiles arrive, not which). With --workers "
+                              "0 the resumed run is the uninterrupted one bit "
+                              "for bit; with workers, the restarted workers "
+                              "draw their augmentation from fresh seeds.")
     return parser.parse_args(argv)
 
 
@@ -197,13 +245,132 @@ def _run_epoch(model: net.SymbolNet, loader: DataLoader,
 
 
 def _save_checkpoint(path: Path, model: net.SymbolNet, epoch: int,
-                      val_loss: float | None, hyperparams: dict) -> None:
-    torch.save({
+                      val_loss: float | None, hyperparams: dict,
+                      resume: dict | None = None) -> None:
+    state = {
         "model_state_dict": model.state_dict(),
         "epoch": epoch,
         "val_loss": val_loss,
         "hyperparams": hyperparams,
-    }, path)
+        # The class each heatmap row stands for, so a later run started from this one can check its rows.
+        "classes": list(prep.VOCABULARY),
+    }
+    if resume is not None:
+        state["resume"] = resume
+    torch.save(state, path)
+
+
+_HEATMAP_KEYS = ("heatmap_head.weight", "heatmap_head.bias")
+
+
+def _load_initial_weights(model: net.SymbolNet, checkpoint: dict) -> int:
+    """Loads `--init-from` weights into `model`, growing the heatmap head when the checkpoint predates classes
+    appended to the vocabulary since. Returns how many rows were appended (0 for the same vocabulary).
+
+    The vocabulary is append-only (`generate.vocabulary`), so a checkpoint with fewer heatmap rows was trained on
+    the first rows of this one: those rows are copied, and the appended rows keep the model's own initialization
+    (the empty prior every fresh class starts from). Every other tensor must match exactly. A checkpoint that
+    stores its class list must be a prefix of this vocabulary; an older one (run6) stores none and is taken on the
+    append-only rule.
+    """
+    state = dict(checkpoint["model_state_dict"])
+    current = model.heatmap_head.weight.shape[0]
+    rows = state[_HEATMAP_KEYS[0]].shape[0]
+    stored = checkpoint.get("classes")
+    if stored is not None and list(stored) != list(prep.VOCABULARY)[:len(stored)]:
+        raise RuntimeError("--init-from: the checkpoint's class list is not a prefix of this vocabulary")
+    if stored is not None and len(stored) != rows:
+        raise RuntimeError(f"--init-from: the checkpoint lists {len(stored)} classes for {rows} heatmap rows")
+    if rows > current:
+        raise RuntimeError(f"--init-from: the checkpoint's head has {rows} classes, more than this vocabulary's "
+                           f"{current}; the vocabulary only grows")
+    if rows < current:
+        grown = model.state_dict()
+        for key in _HEATMAP_KEYS:
+            tensor = grown[key].clone()
+            tensor[:rows] = state[key]
+            state[key] = tensor
+    # `strict=True` refuses a missing or extra key, and any other shape difference is a size mismatch it raises on.
+    model.load_state_dict(state, strict=True)
+    return current - rows
+
+
+#: Hyperparameters a resume may change: see `--resume`.
+_RESUMABLE_CHANGES = frozenset({"workers"})
+
+
+def _resume_mismatch(saved: dict, current: dict) -> list[str]:
+    """The hyperparameters a resume would change, other than the ones it
+    may (`_RESUMABLE_CHANGES`)."""
+    keys = (set(saved) | set(current)) - _RESUMABLE_CHANGES
+    return sorted(k for k in keys if saved.get(k) != current.get(k))
+
+
+def _resume_state(optimizer: torch.optim.Optimizer, scheduler,
+                   sampler_generator: torch.Generator,
+                   train_ds: dataset.SymbolTiles, best_val: float,
+                   saved: bool, log_lines: list[str]) -> dict:
+    """Everything an epoch boundary carries besides the weights, in types
+    `torch.load(weights_only=True)` reads back (numpy's and Python's
+    generator states as plain lists)."""
+    name, keys, pos, has_gauss, cached = np.random.get_state()
+    augment_rng = train_ds._rng.getstate() if train_ds._rng is not None else None
+    return {
+        "optimizer": optimizer.state_dict(),
+        "scheduler": scheduler.state_dict(),
+        "sampler_generator": sampler_generator.get_state(),
+        "torch_rng": torch.get_rng_state(),
+        "numpy_rng": [name, keys.tolist(), pos, has_gauss, cached],
+        "python_rng": _plain_random_state(random.getstate()),
+        "augment_rng": None if augment_rng is None else _plain_random_state(augment_rng),
+        "best_val": best_val, "saved": saved, "log_lines": list(log_lines),
+    }
+
+
+def _plain_random_state(state: tuple) -> list:
+    version, internal, gauss = state
+    return [version, list(internal), gauss]
+
+
+def _random_state(plain: list) -> tuple:
+    version, internal, gauss = plain
+    return (version, tuple(internal), gauss)
+
+
+def _restore(path: Path, hyperparams: dict, model: net.SymbolNet,
+             optimizer: torch.optim.Optimizer, scheduler,
+             sampler_generator: torch.Generator,
+             train_ds: dataset.SymbolTiles) -> tuple[int, float, bool, list[str]]:
+    """Loads `path` into the run's live objects; returns the epoch to start
+    at, the best val loss and whether a best checkpoint was saved so far,
+    and the log lines written so far."""
+    if not path.exists():
+        raise ValueError(f"--resume: {path} does not exist — there is no "
+                          "run in --out to continue")
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    state = checkpoint.get("resume")
+    if state is None:
+        raise ValueError(f"--resume: {path} carries no resume state (written "
+                          "before --resume existed): its optimizer and "
+                          "schedule are lost, so it can start a new run "
+                          "through --init-from but not continue this one")
+    mismatch = _resume_mismatch(checkpoint["hyperparams"], hyperparams)
+    if mismatch:
+        raise ValueError(f"--resume: this invocation's {mismatch} differ "
+                          f"from the run's own; a resume with other flags "
+                          "would be another run")
+    model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+    optimizer.load_state_dict(state["optimizer"])
+    scheduler.load_state_dict(state["scheduler"])
+    sampler_generator.set_state(state["sampler_generator"])
+    torch.set_rng_state(state["torch_rng"])
+    name, keys, pos, has_gauss, cached = state["numpy_rng"]
+    np.random.set_state((name, np.array(keys, dtype=np.uint32), pos, has_gauss, cached))
+    random.setstate(_random_state(state["python_rng"]))
+    if state["augment_rng"] is not None:
+        train_ds._rng = random.Random()
+        train_ds._rng.setstate(_random_state(state["augment_rng"]))
+    return checkpoint["epoch"] + 1, state["best_val"], state["saved"], list(state["log_lines"])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -219,7 +386,18 @@ def main(argv: list[str] | None = None) -> int:
         "weight_decay": _WEIGHT_DECAY, "tile": args.tile,
         "overlap": args.overlap, "seed": args.seed, "device": str(device),
         "limit": args.limit, "workers": workers, "augment": args.augment,
+        "init_from": str(args.init_from) if args.init_from else None,
+        "split_map": str(args.split_map) if args.split_map else None,
     }
+    # Only when set, so every earlier run's hyperparams line reads exactly as before.
+    if args.scanphoto_legacy_p is not None:
+        hyperparams["scanphoto_legacy_p"] = args.scanphoto_legacy_p
+    split_map = None
+    if args.split_map is not None:
+        split_map = json.loads(args.split_map.read_text(encoding="utf-8"))
+        unknown = sorted({v for v in split_map.values()} - {"train", "val", "test"})
+        if unknown:
+            raise ValueError(f"--split-map names a split that does not exist: {unknown}")
     log_lines = [
         f"hyperparams {json.dumps(hyperparams, sort_keys=True)}",
         f"versions {json.dumps(_package_versions(), sort_keys=True)}",
@@ -231,9 +409,11 @@ def main(argv: list[str] | None = None) -> int:
 
     train_ds = dataset.SymbolTiles(index, "train", tile=args.tile,
                                     overlap=args.overlap, seed=args.seed,
-                                    augment=augment.from_name(args.augment))
+                                    augment=augment.from_name(args.augment, args.scanphoto_legacy_p),
+                                    split_map=split_map)
     val_ds = dataset.SymbolTiles(index, "val", tile=args.tile,
-                                  overlap=args.overlap, seed=args.seed)
+                                  overlap=args.overlap, seed=args.seed,
+                                  split_map=split_map)
     # An empty val split used to be tolerated: every epoch logged
     # `val_loss=nan`, no epoch ever beat `best_val = inf`, and the run
     # still wrote a checkpoint — the LAST epoch's weights, not the best
@@ -276,7 +456,13 @@ def main(argv: list[str] | None = None) -> int:
     train_loader = _make_loader(train_ds, args.batch, train_sampler, workers)
     val_loader = _make_loader(val_ds, args.batch, None, workers)
 
-    model = net.SymbolNet(num_classes=len(prep.VOCABULARY)).to(device)
+    model = net.SymbolNet(num_classes=len(prep.VOCABULARY))
+    # A resume loads the run's own weights below, so the starting checkpoint is not read again (it may be gone).
+    if args.init_from is not None and not args.resume:
+        appended = _load_initial_weights(model, torch.load(args.init_from, map_location="cpu", weights_only=True))
+        if appended:
+            print(f"--init-from: {appended} appended classes start fresh", flush=True)
+    model = model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr,
                                    weight_decay=_WEIGHT_DECAY)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
@@ -285,8 +471,14 @@ def main(argv: list[str] | None = None) -> int:
     checkpoint_path = args.out / "checkpoint.pt"
     best_val = float("inf")
     saved = False
-    last_epoch = -1
-    for epoch in range(args.epochs):
+    start_epoch = 0
+    if args.resume:
+        start_epoch, best_val, saved, log_lines = _restore(
+            args.out / "checkpoint_last.pt", hyperparams, model, optimizer,
+            scheduler, sampler_generator, train_ds)
+        log_lines.append(f"resumed after epoch={start_epoch - 1} workers={workers}")
+    last_epoch = start_epoch - 1
+    for epoch in range(start_epoch, args.epochs):
         last_epoch = epoch
         epoch_started = time.monotonic()
         train_loss = _run_epoch(model, train_loader, optimizer, device,
@@ -301,6 +493,10 @@ def main(argv: list[str] | None = None) -> int:
                 f"val_loss={val_text} lr={scheduler.get_last_lr()[0]:.6g} "
                 f"epoch_seconds={time.monotonic() - epoch_started:.1f}")
         log_lines.append(line)
+        stopping = (args.stop_after is not None and epoch + 1 < args.epochs
+                    and epoch + 1 - start_epoch >= args.stop_after)
+        if stopping:
+            log_lines.append(f"stopped after epoch={epoch} (continue with --resume)")
         # Flushed after EVERY epoch, and echoed to stdout, rather than
         # written once at the end: a multi-hour run that is killed
         # otherwise leaves a `checkpoint.pt` with no record of what
@@ -322,14 +518,21 @@ def main(argv: list[str] | None = None) -> int:
         #   "Held out at scale"), so the quantity the checkpoint is chosen
         #   by is not the quantity the model is judged on. Keeping the
         #   last epoch makes that comparable instead of unrecoverable.
-        _save_checkpoint(args.out / "checkpoint_last.pt", model, epoch,
-                          val_loss, hyperparams)
-
+        #
+        # The best-val update comes first so the resume state saved with
+        # the last checkpoint already counts this epoch.
         if val_loss is not None and val_loss < best_val:
             best_val = val_loss
             _save_checkpoint(checkpoint_path, model, epoch, val_loss,
                               hyperparams)
             saved = True
+        _save_checkpoint(
+            args.out / "checkpoint_last.pt", model, epoch, val_loss,
+            hyperparams,
+            resume=_resume_state(optimizer, scheduler, sampler_generator,
+                                 train_ds, best_val, saved, log_lines))
+        if stopping:
+            return 0
 
     # An empty val split is refused above, so the remaining way to reach
     # this is a val loss that is NaN in every epoch (NaN < inf is False,

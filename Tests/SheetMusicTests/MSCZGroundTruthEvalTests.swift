@@ -39,10 +39,14 @@
                 Issue.record("OMR_MSCZ_EVAL=1 but OMR_MSCZ_ROOT / OMR_MSCZ_PDF_ROOT is unset")
                 return
             }
+            // `OMR_MSCZ_LIST_FILE`: one corpus-relative name per line — a song group split's population.
+            let listed = try Self.env("OMR_MSCZ_LIST_FILE").map { path in
+                try Set(String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init))
+            }
             let cases = MSCZGroundTruthSweep.cases(
                 msczRoot: URL(fileURLWithPath: msczRoot, isDirectory: true),
                 pdfRoot: URL(fileURLWithPath: pdfRoot, isDirectory: true),
-                limit: Self.limit(), matching: Self.env("OMR_MSCZ_ONLY"),
+                limit: Self.limit(), matching: Self.env("OMR_MSCZ_ONLY"), listed: listed,
             )
             guard !cases.isEmpty else {
                 Issue.record("no .mscz/.pdf pairs under \(msczRoot) + \(pdfRoot) — run the prep script")
@@ -273,6 +277,63 @@
                 try Self.refusalCode(of: Self.vectorPDF(pages: 2)) == "pdf.staff.noneDetected",
                 "the control: an untouched vector PDF refuses for a DIFFERENT reason",
             )
+        }
+
+        /// The calibration line carries every field of the import report, each under its own key, so a
+        /// regex `key=([-0-9.]+)` can read any of them back.
+        @Test func reportLineCarriesEveryField() {
+            var report = PDFImportReport()
+            report.pageCount = 7
+            report.pages = [
+                .vectorMusic, .vectorMusic, .rasterMusic, .rasterNothing, .rasterFailed, .notRasterized,
+                .notRasterized,
+            ]
+            report.staffMeasures = 11
+            report.repairedStaffMeasures = 12
+            report.unreconciledStaffMeasures = 13
+            report.staves = 14
+            report.stavesWithoutClef = 15
+            report.unknownMusicGlyphs = 16
+            report.droppedTextGlyphs = 17
+            report.collapsedVoices = 18
+            report.ignoredTimeSignatures = 19
+            report.rasterDetections = 20
+            report.rasterDetectionScoreSum = 21.456
+            report.glyphTiers = PDFGlyphTierCounts(smuflCodepoint: 1, glyphName: 2, outlineShape: 3, unclassified: 4)
+
+            let line = MSCZGroundTruthSweep.reportLine(
+                tag: "[mscz-report][vector][x]", report: report, pitchPercent: 87.5, durationPercent: 93.25,
+            )
+            #expect(line.hasPrefix("[mscz-report][vector][x] "))
+            for field in [
+                "pitch=87.50", "dur=93.25", "pages=7", "vector=2", "raster=1", "unread=4",
+                "staffMeasures=11", "repaired=12", "unreconciled=13", "staves=14", "clefless=15",
+                "musicGlyphs=10", "unknown=16", "dropped=17", "collapsed=18", "ignoredTS=19",
+                "detections=20", "scoreSum=21.46", "smufl=1", "named=2", "shape=3", "unclassified=4",
+            ] {
+                #expect(line.contains(" \(field)"), "missing \(field) in \(line)")
+            }
+        }
+
+        /// A file with nothing to compare is not a file that read nothing right: its line says `na`, so the
+        /// calibration can skip it.
+        @Test func aNoDenominatorLinePrintsNa() {
+            let line = MSCZGroundTruthSweep.reportLine(
+                tag: "[mscz-report][raster][x]", report: PDFImportReport(),
+                pitchPercent: ScoreSemanticMetrics.percent(0, 0), durationPercent: ScoreSemanticMetrics.percent(0, 0),
+            )
+            #expect(line.contains(" pitch=na dur=na "), "\(line)")
+        }
+
+        /// One function behind both outputs: the same m/c gives the summary row's text and the report line's
+        /// number.
+        @Test func theSharedPercentMatchesTheSummaryRow() {
+            #expect(ScoreSemanticMetrics.pctStr(7, 8) == "87%")
+            let line = MSCZGroundTruthSweep.reportLine(
+                tag: "[t]", report: PDFImportReport(),
+                pitchPercent: ScoreSemanticMetrics.percent(7, 8), durationPercent: ScoreSemanticMetrics.percent(1, 3),
+            )
+            #expect(line.contains(" pitch=87.50 dur=33.33 "), "\(line)")
         }
 
         /// The `code` of the `ScoreFault` `PDFImporter.parse` refuses with,

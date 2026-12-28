@@ -34,6 +34,25 @@
             #expect(abs(detection.advancePx - 12) < 1e-5)
         }
 
+        /// A detection becomes a glyph in page points, and its advance is the vector walker's — two staff spaces —
+        /// not the ink width the model predicted, which the importer's dot and staccato windows were never measured
+        /// against. Normalized at 2× a 300 dpi page with a 20 px staff space: one space is 10 deskewed px = 2.4 pt.
+        @Test func aDetectedGlyphTakesTheWalkersAdvanceNotItsInkWidth() {
+            let detection = OMRDetectorDecode.Detection(
+                classIndex: 0, score: 0.9, centerPx: CGPoint(x: 126, y: 80), originPx: CGPoint(x: 120, y: 80),
+                advancePx: 13, renderedSizePx: 10,
+            )
+            let transform = PageTransform(dpi: 300, widthPx: 800, heightPx: 1000, deskewDegrees: 0)
+            let geometry = OMRGlyphDetector.geometry(
+                of: detection, pageIndex: 3, transform: transform, scale: 2, staffSpacePx: 20,
+            )
+            #expect(abs(geometry.advance - 4.8) < 1e-6)
+            #expect(abs(geometry.origin.x - 14.4) < 1e-6)
+            #expect(abs(geometry.origin.y - 230.4) < 1e-6)
+            #expect(abs(geometry.renderedSize - 1.2) < 1e-6)
+            #expect(geometry.pageIndex == 3)
+        }
+
         /// Two cells of the SAME class, one cell apart, both inside each
         /// other's 3x3 neighbourhood: only the higher-scoring one may
         /// survive. Skipping the NMS step and going straight to
@@ -58,6 +77,22 @@
             #expect(abs(detection.score - 0.9) < 1e-5)
             #expect(abs(detection.centerPx.x - 16) < 1e-5)
             #expect(abs(detection.centerPx.y - 12) < 1e-5)
+        }
+
+        /// A per-class threshold lowers the bar for its own class only: the same 0.2 cell is kept in class 0, whose
+        /// threshold is 0.1, and dropped in class 1, which stays at τ.
+        @Test func aClassThresholdAppliesToItsOwnClassOnly() {
+            var heatmap = [Float](repeating: 0, count: 2 * 8 * 8)
+            heatmap[0 * 64 + 3 * 8 + 4] = 0.2
+            heatmap[1 * 64 + 5 * 8 + 2] = 0.2
+            let offset = [Float](repeating: 0, count: 2 * 8 * 8)
+            let geom = [Float](repeating: 0, count: 4 * 8 * 8)
+            let out = OMRDetectorDecode.decode(
+                heatmap: heatmap, offset: offset, geom: geom, classes: 2,
+                width: 8, height: 8, stride: 4, staffSpacePx: 12,
+                threshold: 0.3, topK: 10, classThresholds: [0.1, 0.3],
+            )
+            #expect(out.map(\.classIndex) == [0])
         }
 
         /// Verified by deletion: with the `guard value > threshold` line

@@ -64,7 +64,7 @@ class SymbolNet(nn.Module):
     target semantics each head is trained against.
     """
 
-    def __init__(self, num_classes: int = 62, width: int = 32):
+    def __init__(self, num_classes: int = 82, width: int = 32):
         super().__init__()
         stage4_channels = 2 * width
         stage8_channels = 3 * width

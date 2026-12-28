@@ -23,6 +23,9 @@ import SheetMusicCore
 // rest, whose length is the bar's, not a whole note's (see
 // `normalizeMeasureRest`).
 //
+// In a two-voice measure it can also close a short voice with a gap the voice never wrote (`hiddenGap`): no value
+// changes, only where the voice resumes.
+//
 // Invariants (the reason this pass is safe to run over an
 // already-99.9%-correct decode):
 //   * A voice that ALREADY sums to the bar length is never touched — so
@@ -44,14 +47,20 @@ extension PDFImporter {
     /// per voice re-valued (see file header for invariants). Operates on the
     /// post-lyric `[RhythmElement]` list, before voice assignment, so the
     /// confidence flags set during the geometry decode are still available.
+    ///
+    /// `staffMidY` must be the midline `assignVoices` is given, so the voices balanced here are the voices the
+    /// measure ends up with. `nil` (only for callers with no staff) falls back to the mean y of the elements.
     static func reconcileMeasureDurations(
         elements: [RhythmElement],
         timeSignature: TimeSignature,
         spatium: CGFloat,
+        staffMidY: CGFloat? = nil,
         diagnostics: ((PDFImportDiagnostic) -> Void)? = nil,
+        report: PDFImportReportCollector? = nil,
         location: String = "",
     ) -> [RhythmElement] {
         guard !elements.isEmpty else { return elements }
+        report?.update { $0.staffMeasures += 1 }
         // Defense in depth: a mis-decoded time signature (hostile PDF input)
         // must never reach `Fraction`, whose initializer traps on a
         // non-positive denominator. `scoreStateEvents` already validates at
@@ -59,6 +68,7 @@ extension PDFImporter {
         // via some other path — skip reconciliation (a no-repair pass is
         // always metrically safe) and warn.
         guard timeSignature.numerator > 0, timeSignature.denominator > 0 else {
+            report?.update { $0.ignoredTimeSignatures += 1 }
             diagnostics?(PDFImportDiagnostic(
                 severity: .warning,
                 location: location,
@@ -79,84 +89,85 @@ extension PDFImporter {
         // (coincident x onset ⇒ two voices) so each group is reconciled
         // against the bar length independently. A single melodic line is a
         // single group.
-        let groups = voicePartition(elements)
+        let meanY = elements.map(\.y).reduce(0, +) / CGFloat(elements.count)
+        let groups = voicePartition(elements, staffMidY: staffMidY ?? meanY, barLength: barLength)
         var repaired = elements
+        var anyRepaired = false
+        var anyUnreconciled = false
         for group in groups {
-            reconcileVoiceGroup(
+            let outcome = reconcileVoiceGroup(
                 indices: group,
                 barLength: barLength,
                 spatium: spatium,
+                twoVoices: groups.count == 2,
                 elements: &repaired,
                 diagnostics: diagnostics,
                 location: location,
             )
+            anyRepaired = anyRepaired || outcome == .repaired
+            anyUnreconciled = anyUnreconciled || outcome == .unreconciled
+        }
+        // Counted per call, not per voice, whether or not a diagnostics callback is set.
+        if anyRepaired || anyUnreconciled {
+            report?.update {
+                if anyRepaired { $0.repairedStaffMeasures += 1 }
+                if anyUnreconciled { $0.unreconciledStaffMeasures += 1 }
+            }
         }
         return repaired
     }
 
-    // MARK: - Voice partition (mirrors assignVoices)
+    // MARK: - Voice partition (assignVoices' own)
 
-    /// Indices of `elements` grouped by voice. Single voice (no two
-    /// elements share an x onset) ⇒ one group of every index. Two
-    /// coincident onsets ⇒ split by `voiceFor`-equivalent placement
-    /// (stem-up / above-midline ⇒ voice 1, else voice 2). Mirrors
-    /// `assignVoices` so reconciliation sees the same per-voice partition
-    /// the final `Measure` will carry.
-    private static func voicePartition(_ elements: [RhythmElement]) -> [[Int]] {
-        let xs = elements.map(\.x).sorted()
-        var coincident = false
-        for i in 1 ..< max(xs.count, 1) where i < xs.count {
-            if abs(xs[i] - xs[i - 1]) < 3 { coincident = true; break }
+    /// Indices of `elements` grouped by voice, in input order, taken from `voiceAssignment` — the permutation
+    /// `assignVoices` applies — so reconciliation balances exactly the voices the final `Measure` carries.
+    ///
+    /// A local copy used to split a two-voice measure at the MEAN y of its elements instead of the staff midline.
+    /// On a drum staff the two disagree for an upper-voice rest: the hi-hats above the staff lift the mean over the
+    /// rest, the copy counted it in the lower voice, and the pass then "repaired" both voices against the wrong
+    /// sums — the upper voice's last eighth stretched to a quarter or dotted quarter and a kick quarter cut to an
+    /// eighth, while `assignVoices` put the rest back where it belongs. Raster `どれにしようかな`: 58 of the drum staff's
+    /// 80 measures, against none in the vector read of the same pages.
+    private static func voicePartition(
+        _ elements: [RhythmElement], staffMidY: CGFloat, barLength: Fraction,
+    ) -> [[Int]] {
+        var groups: [[Int]] = [[], []]
+        for (i, placement) in voiceAssignment(elements: elements, staffMidY: staffMidY, barLength: barLength)
+            .enumerated()
+        {
+            groups[placement.voice].append(i)
         }
-        guard coincident else { return [Array(elements.indices)] }
-        let midY = elements.map(\.y).reduce(0, +) / CGFloat(elements.count)
-        var v1: [Int] = []
-        var v2: [Int] = []
-        for (i, el) in elements.enumerated() {
-            if reconcileVoiceIsUpper(el, staffMidY: midY) {
-                v1.append(i)
-            } else {
-                v2.append(i)
-            }
-        }
-        return [v1, v2].filter { !$0.isEmpty }
-    }
-
-    /// Voice placement predicate mirroring `voiceFor`: a rest above the
-    /// staff midline, or a stem-up / above-midline note, is the upper
-    /// voice. Kept local so the reconciliation file is self-contained.
-    private static func reconcileVoiceIsUpper(
-        _ element: RhythmElement, staffMidY: CGFloat,
-    ) -> Bool {
-        if element.isRest { return element.y > staffMidY }
-        switch element.stemDirection {
-        case .up: return true
-        case .down: return false
-        case .none: return element.y > staffMidY
-        }
+        return groups.filter { !$0.isEmpty }
     }
 
     // MARK: - Per-voice repair
+
+    /// What one voice group's pass did, for the import report.
+    private enum VoiceOutcome {
+        case untouched, repaired, unreconciled
+    }
 
     private static func reconcileVoiceGroup(
         indices: [Int],
         barLength: Fraction,
         spatium: CGFloat,
+        twoVoices: Bool,
         elements: inout [RhythmElement],
         diagnostics: ((PDFImportDiagnostic) -> Void)?,
         location: String,
-    ) {
-        guard !indices.isEmpty else { return }
+    ) -> VoiceOutcome {
+        guard !indices.isEmpty else { return .untouched }
         // A voice drawn as nothing but one whole-rest glyph is a MEASURE
         // rest, not a literal whole note — resolve it against the bar
         // before any metric arithmetic looks at it.
-        if normalizeMeasureRest(indices: indices, elements: &elements) { return }
+        // Not counted as a repair: a rest is not a note, and a whole-rest bar is routine.
+        if normalizeMeasureRest(indices: indices, elements: &elements) { return .untouched }
         let currentSum = indices.reduce(Fraction(numerator: 0, denominator: 1)) {
             $0 + elementFraction(elements[$1])
         }
         // INVARIANT 1: a voice already at the bar length is correct — leave
         // every note byte-identical.
-        if currentSum == barLength { return }
+        if currentSum == barLength { return .untouched }
 
         // Candidate note indices: every note-bearing chord (rests are never
         // re-valued).
@@ -170,7 +181,7 @@ extension PDFImporter {
         }
         guard !noteIndices.isEmpty else {
             emitUnreconciledWarning(diagnostics, location: location)
-            return
+            return .unreconciled
         }
 
         // For each candidate note, the residual the voice would need that
@@ -225,6 +236,11 @@ extension PDFImporter {
                 best = choice
             }
         }
+        // A short voice of a two-voice measure may have left part of the bar unwritten (`hiddenGap`).
+        let deficit = barLength - currentSum
+        if twoVoices, closeWithHiddenGap(indices, deficit, stretchResidual: best?.spacingError, &elements) {
+            return .repaired
+        }
 
         guard let choice = best else {
             // No single-note straight repair reaches the bar length. Before
@@ -240,19 +256,20 @@ extension PDFImporter {
                    elements: &elements, location: location,
                )
             {
-                return
+                return .repaired
             }
             // INVARIANT 4: no single-note repair AND no tuplet repair reaches
             // the bar length — leave the measure unchanged.
             emitUnreconciledWarning(diagnostics, location: location)
-            return
+            return .unreconciled
         }
         elements[choice.index].chord.duration = choice.duration
         elements[choice.index].lowConfidenceDuration = false
+        return .repaired
     }
 
     /// One viable single-note repair, with the tie-break keys.
-    private struct RepairChoice {
+    struct RepairChoice {
         var index: Int
         var duration: NoteDuration
         var lowConfidence: Bool

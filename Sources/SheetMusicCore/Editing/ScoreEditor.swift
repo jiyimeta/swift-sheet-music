@@ -26,6 +26,17 @@ public final class ScoreEditor {
     #if DEBUG
         private var undoIdentityStack: [Set<EID>] = []
         private var redoIdentityStack: [Set<EID>] = []
+        /// The identifier set the last completed seam's gate saw, kept as the next seam's "before" set. `score`
+        /// changes only through `init` and the three seams. A set is kept only once a seam has completed, and that
+        /// seam's out-assert proved every identifier assigned, so the next seam's `assignMissingIDs` changes nothing
+        /// — it neither mints nor resolves a tuplet endpoint. Each seam clears the set before its command runs, so a
+        /// command that throws after moving the score leaves nothing to trust.
+        private var checkedIDs: Set<EID>?
+
+        /// What the last completed gate saw, for the tests that pin when it is kept and when it is dropped.
+        var checkedIdentifiersForTesting: Set<EID>? {
+            checkedIDs
+        }
     #endif
     /// Voice-element slot most recently touched (by `apply`,
     /// `undo`, or `redo`). Hosts use this to scroll the affected
@@ -54,13 +65,13 @@ public final class ScoreEditor {
     public func apply(_ command: any EditCommand) throws {
         score.assignMissingIDs(using: &ids)
         #if DEBUG
-            let previousIDs = Set(EditingIdentityInvariants.identifiers(in: score))
+            let previousIDs = identifiersAtSeamStart()
         #endif
         let inverse = try command.apply(to: &score, ids: &ids)
         assert(!score.hasUnassignedIDs, "command dropped element identifiers")
         #if DEBUG
             // Gate 5's reach and low-level bypass are documented at check(_:ids:at:).
-            EditingIdentityInvariants.check(score, ids: ids, at: .apply)
+            checkedIDs = EditingIdentityInvariants.check(score, ids: ids, at: .apply)
             undoIdentityStack.append(previousIDs)
             redoIdentityStack.removeAll()
         #endif
@@ -90,17 +101,19 @@ public final class ScoreEditor {
         }
         score.assignMissingIDs(using: &ids)
         #if DEBUG
-            let postApplyIDs = Set(EditingIdentityInvariants.identifiers(in: score))
+            let postApplyIDs = identifiersAtSeamStart()
         #endif
         let redo = try inverse.apply(to: &score, ids: &ids)
         assert(!score.hasUnassignedIDs, "command dropped element identifiers")
         #if DEBUG
             // Gate 7a's bare-inverse blind spot is documented on undo(); count only completed checks.
+            let walk = EditingIdentityInvariants.walk(score, ids: ids)
             assert(EditingIdentityInvariants.restoresIDs(
                 undoIdentityStack[undoIdentityStack.count - 1],
-                after: Set(EditingIdentityInvariants.identifiers(in: score)),
+                after: walk.identifiers,
             ), "undo changed the structural identifier set")
-            EditingIdentityInvariants.check(score, ids: ids, at: .undo)
+            EditingIdentityInvariants.check(walk, of: score, at: .undo)
+            checkedIDs = walk.identifiers
             undoIdentityStack.removeLast()
             redoIdentityStack.append(postApplyIDs)
         #endif
@@ -123,16 +136,18 @@ public final class ScoreEditor {
         }
         score.assignMissingIDs(using: &ids)
         #if DEBUG
-            let previousIDs = Set(EditingIdentityInvariants.identifiers(in: score))
+            let previousIDs = identifiersAtSeamStart()
         #endif
         let inverse = try command.apply(to: &score, ids: &ids)
         assert(!score.hasUnassignedIDs, "command dropped element identifiers")
         #if DEBUG
+            let walk = EditingIdentityInvariants.walk(score, ids: ids)
             assert(EditingIdentityInvariants.restoresIDs(
                 redoIdentityStack[redoIdentityStack.count - 1],
-                after: Set(EditingIdentityInvariants.identifiers(in: score)),
+                after: walk.identifiers,
             ), "redo changed the identifier set the undone edit produced")
-            EditingIdentityInvariants.check(score, ids: ids, at: .redo)
+            EditingIdentityInvariants.check(walk, of: score, at: .redo)
+            checkedIDs = walk.identifiers
             redoIdentityStack.removeLast()
             undoIdentityStack.append(previousIDs)
         #endif
@@ -140,4 +155,14 @@ public final class ScoreEditor {
         undoStack.append(inverse)
         lastAffectedLocation = command.affectedLocation
     }
+
+    #if DEBUG
+        /// The score's identifier set as a seam starts: the kept set when the last seam completed (see `checkedIDs`
+        /// for why it is still the score's), else a fresh walk. Clears the kept set either way, so a command that
+        /// throws after moving the score leaves nothing stale for the next seam to trust.
+        private func identifiersAtSeamStart() -> Set<EID> {
+            defer { checkedIDs = nil }
+            return checkedIDs ?? Set(EditingIdentityInvariants.identifiers(in: score))
+        }
+    #endif
 }

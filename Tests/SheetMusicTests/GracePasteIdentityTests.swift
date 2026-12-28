@@ -118,8 +118,10 @@ struct GracePasteIdentityTests {
         }
         // And the whole score's note identifiers — original plus both copies — are pairwise unique, the
         // invariant a duplicate would otherwise violate silently until the debug gate widens to see it.
-        let allIDs = G.allNoteIDs(editor.score)
-        #expect(allIDs.count == Set(allIDs).count)
-        #expect(allIDs.count == 9) // 3 chords x (1 own note + 1 grace-before note + 1 grace-after note)
+        #if DEBUG
+            let allIDs = G.allNoteIDs(editor.score)
+            #expect(allIDs.count == Set(allIDs).count)
+            #expect(allIDs.count == 9) // 3 chords x (1 own note + 1 grace-before note + 1 grace-after note)
+        #endif
     }
 }

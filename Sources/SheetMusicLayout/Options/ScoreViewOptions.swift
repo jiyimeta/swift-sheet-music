@@ -186,6 +186,11 @@ public struct ScoreViewOptions: Sendable, Equatable {
     ///
     /// Default: `true` (behavior from before this option existed).
     public var lyricsVisible: Bool
+    /// Multiplier on every lyric size the engine computes, a host display choice like `lyricsVisible`.
+    ///
+    /// A value that is not finite or not positive reads as `1`. Default: `1` (behavior from before this option
+    /// existed).
+    public var lyricsScale: CGFloat
     /// Pins the width the vertical (wrapping) layout wraps to,
     /// instead of following the view's container.
     ///
@@ -239,6 +244,11 @@ public struct ScoreViewOptions: Sendable, Equatable {
         }
     }
 
+    /// `lyricsScale` as the engine reads it: anything not finite and positive reads as `1`.
+    var layoutLyricsScale: CGFloat {
+        lyricsScale.isFinite && lyricsScale > 0 ? lyricsScale : 1
+    }
+
     /// These options as the layout cache compares them: without `revealedStaff`, whose effect each system's own
     /// shown-staves decision already carries.
     var cacheKey: ScoreViewOptions {
@@ -260,6 +270,7 @@ public struct ScoreViewOptions: Sendable, Equatable {
         showsInvisibleElements: Bool = false,
         measureNumbers: MeasureNumberPolicy = .systemStart,
         lyricsVisible: Bool = true,
+        lyricsScale: CGFloat = 1,
         fixedLayoutWidth: CGFloat? = nil,
         spacing: EngravingSpacing = .standard,
     ) {
@@ -275,6 +286,7 @@ public struct ScoreViewOptions: Sendable, Equatable {
         self.showsInvisibleElements = showsInvisibleElements
         self.measureNumbers = measureNumbers
         self.lyricsVisible = lyricsVisible
+        self.lyricsScale = lyricsScale
         self.fixedLayoutWidth = fixedLayoutWidth
         self.spacing = spacing
     }

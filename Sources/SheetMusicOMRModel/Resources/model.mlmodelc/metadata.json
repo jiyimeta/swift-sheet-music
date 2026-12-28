@@ -7,9 +7,9 @@
         "hasShapeFlexibility" : "0",
         "isOptional" : "0",
         "dataType" : "Float32",
-        "formattedType" : "MultiArray (Float32 1 × 62 × 96 × 96)",
+        "formattedType" : "MultiArray (Float32 1 × 82 × 96 × 96)",
         "shortDescription" : "",
-        "shape" : "[1, 62, 96, 96]",
+        "shape" : "[1, 82, 96, 96]",
         "name" : "heatmap",
         "type" : "MultiArray"
       },
@@ -63,8 +63,8 @@
       "name" : "MLModelType_mlProgram"
     },
     "userDefinedMetadata" : {
-      "com.github.apple.coremltools.conversion_date" : "2026-09-03",
-      "com.github.apple.coremltools.source" : "torch==2.13.0",
+      "com.github.apple.coremltools.conversion_date" : "2026-12-26",
+      "com.github.apple.coremltools.source" : "torch==2.7.0",
       "com.github.apple.coremltools.version" : "9.0",
       "com.github.apple.coremltools.source_dialect" : "TorchScript"
     },

@@ -90,13 +90,19 @@ def _staff_measures(rng, clef: str, n_measures: int) -> list[str]:
     return [_walk_measure(rng, base, False, m == 0) for m in range(n_measures)]
 
 
-def clefctx_sources(seed: int, count: int) -> list[tuple[str, str]]:
+def clefctx_sources(seed: int, count: int, *, draw_clef=None,
+                    prefix: str = "clx") -> list[tuple[str, str]]:
     """`count` independently-reproducible multi-part `.mscx` sources
     named `clx_0000` … `clx_{count-1:04d}`, each part's staff under a
-    default clef drawn uniformly from `CLEF_BASES`. Roughly one part in
-    six is a braced grand staff whose two staves draw their clefs
-    independently. Deterministic per (seed, index), like
-    `gen_texture.texture_sources`."""
+    default clef drawn by `_draw_clef`. Roughly one part in six is a
+    braced grand staff whose two staves draw their clefs independently.
+    Deterministic per (seed, index), like `gen_texture.texture_sources`.
+
+    `draw_clef` (an `rng -> token` function) and `prefix` let a
+    supplement reuse the same scores under a different clef prior and
+    its own source ids (`gen_supplement`); the defaults are this
+    module's own root, unchanged."""
+    draw_clef = draw_clef or _draw_clef
     root_rng = np.random.default_rng(seed)
     child_seeds = root_rng.integers(0, 2**32, size=count)
     sources: list[tuple[str, str]] = []
@@ -107,14 +113,14 @@ def clefctx_sources(seed: int, count: int) -> list[tuple[str, str]]:
         names = list(rng.permutation(_PART_NAMES)[:n_parts])
         parts: list[PartSpec] = []
         for name in names:
-            clef = _draw_clef(rng)
+            clef = draw_clef(rng)
             part = PartSpec(name=str(name), clef=clef,
                             measures=_staff_measures(rng, clef, n_measures))
             if rng.random() < 1 / 6:
-                lower = _draw_clef(rng)
+                lower = draw_clef(rng)
                 part.extra_staves = [StaffSpec(
                     clef=lower, measures=_staff_measures(rng, lower, n_measures))]
                 part.braced = True
             parts.append(part)
-        sources.append((f"clx_{i:04d}", mscx_document(parts)))
+        sources.append((f"{prefix}_{i:04d}", mscx_document(parts)))
     return sources

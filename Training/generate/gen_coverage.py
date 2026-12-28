@@ -52,9 +52,10 @@ import numpy as np
 from generate import vocabulary
 from generate.mscx_builder import (PartSpec, StaffSpec, bar_of_rests, chord,
                                    clef_change, dynamic, end_repeat, fermata,
-                                   jump, layout_break, marker, measure_rest,
-                                   mscx_document, natural_chord, natural_pitch,
-                                   rest, start_repeat, time_sig, tpc_for)
+                                   jump, layout_break, marker, measure_repeat,
+                                   measure_rest, mscx_document, natural_chord,
+                                   natural_pitch, rest, start_repeat, tempo,
+                                   time_sig, tpc_for, tuplet_end, tuplet_start)
 
 #: Renders each source receives under the runbook's standard invocation
 #: (`--engines ms4 --per-face 2`): 8 ms4 faces x 2 style variants. Read
@@ -149,18 +150,64 @@ _METER_ROTATION = [
 #: name below was verified present in MuseScore's own
 #: `fonts/smufl/glyphnames.json` (an unknown SymId is dropped silently,
 #: the same failure mode as the clef tokens above).
-_ARTICULATIONS = ["articAccentAbove", "articStaccatoAbove",
-                  "articTenutoAbove", "articMarcatoAbove",
-                  "articStaccatissimoAbove", "articAccentBelow",
-                  "articStaccatoBelow", "articTenutoBelow"]
+#:
+#: Since 2026-12 four articulations have classes of their own
+#: (`docs/omr-classes-2026-12.md`); above and below are one class. The
+#: rest stay `articulation`.
+_ARTICULATION_CLASSES = {
+    "articAccent": ["articAccentAbove", "articAccentBelow"],
+    "articStaccato": ["articStaccatoAbove", "articStaccatoBelow"],
+    "articTenuto": ["articTenutoAbove", "articTenutoBelow"],
+    "articTenutoStaccato": ["articTenutoStaccatoAbove",
+                            "articTenutoStaccatoBelow"],
+    "articulation": ["articMarcatoAbove", "articStaccatissimoAbove",
+                     "articMarcatoBelow", "articStaccatissimoBelow"],
+}
+_ARTICULATIONS = [token for tokens in _ARTICULATION_CLASSES.values()
+                  for token in tokens]
 _ORNAMENTS = ["ornamentTrill", "ornamentTurn", "ornamentTurnInverted",
               "ornamentMordent", "ornamentShortTrill",
               "ornamentTremblement"]
 
-#: `<Dynamic><subtype>`. Multi-letter subtypes draw one glyph per letter,
-#: so the class count runs ahead of the element count -- fine, the floor
-#: is a floor.
-_DYNAMICS = ["p", "mp", "mf", "f", "ff", "pp", "sf", "fp"]
+#: `<Dynamic><subtype>`. MuseScore draws a dynamic one LETTER per glyph
+#: (`dom/dynamic.cpp`: "mf" is dynamicMezzo + dynamicForte, "sfz" is
+#: dynamicSforzando + dynamicForte + dynamicZ), and since 2026-12 each
+#: letter but r and n has a class of its own. Every bar carries the
+#: first three, which hold all six letters between them; the fourth
+#: rotates through the common marks so the classes are also seen in the
+#: company they keep in real scores.
+_DYNAMICS_EVERY_BAR = ["mp", "sfz", "rfz"]
+_DYNAMICS_ROTATING = ["p", "f", "pp", "ff", "mf", "fp", "sf", "sfp"]
+
+#: Letter -> the class that letter is drawn as. `r` has no class of its
+#: own and stays `dynamic`.
+DYNAMIC_LETTER_CLASSES = {
+    "p": "dynamicPiano", "m": "dynamicMezzo", "f": "dynamicForte",
+    "s": "dynamicSforzando", "z": "dynamicZ", "r": "dynamic",
+}
+
+#: Tempo-mark texts. A `<sym>` is drawn as that SMuFL glyph; the rest is
+#: ordinary text. Metric modulations carry two notes each, which is what
+#: lets two marks a bar clear the target for all four classes. `None` as
+#: the tempo means "keep the last one": the text names no number.
+_TEMPO_TEXTS = [
+    ("<sym>metNoteQuarterUp</sym><sym>space</sym><sym>metAugmentationDot</sym>"
+     " = <sym>metNoteHalfUp</sym>", None),
+    ("<sym>metNote8thUp</sym> = 132", 132 / 2 / 60),
+    ("<sym>metNoteHalfUp</sym> = <sym>metNoteQuarterUp</sym><sym>space</sym>"
+     "<sym>metAugmentationDot</sym>", None),
+    ("<sym>metNoteQuarterUp</sym> = <sym>metNote8thUp</sym>", None),
+]
+
+#: Notehead groups whose black head has a class of its own since
+#: 2026-12. `NoteHeadGroup` tokens (upstream `types/typesconv.cpp`
+#: `NOTEHEAD_GROUPS`); the black head of each is the one named, per
+#: upstream `dom/note.cpp`'s `noteHeads` table.
+_DRUM_HEADS = {
+    "diamond": "noteheadDiamondBlack",
+    "triangle-down": "noteheadTriangleDownBlack",
+    "xcircle": "noteheadCircleX",
+}
 
 
 @dataclass(frozen=True)
@@ -559,22 +606,55 @@ def _grandstaff_source() -> tuple[str, str]:
 
 
 def _dynamics_source() -> tuple[str, str]:
-    """`dynamic`. One `<Dynamic>` before each of four chords per bar."""
+    """The six dynamic-letter classes (`DYNAMIC_LETTER_CLASSES`). One
+    `<Dynamic>` before each of four chords per bar; every bar carries
+    `_DYNAMICS_EVERY_BAR`, which holds each letter at least once, so
+    PER_RENDER_TARGET bars clear the target for all six."""
     bars = []
-    for i in range(PER_RENDER_TARGET // 4 + 1):
+    for i in range(PER_RENDER_TARGET):
         first = [time_sig(4, 4)] if i == 0 else []
         body = list(first)
-        for j in range(4):
-            body.append(dynamic(_DYNAMICS[(i * 4 + j) % len(_DYNAMICS)]))
+        marks = _DYNAMICS_EVERY_BAR + [
+            _DYNAMICS_ROTATING[i % len(_DYNAMICS_ROTATING)]]
+        for j, mark in enumerate(marks):
+            body.append(dynamic(mark))
             body.append(natural_chord(60 + 2 * j))
         bars.append(_Bar("\n".join(body)))
     return "cov_dynamics", _single_staff("Dynamics", bars)
 
 
-def _articulation_source(source_id: str, name: str,
-                         symbols: list[str]) -> tuple[str, str]:
-    """`articulation` / `ornament`. Both are `<Articulation>` children of
-    `<Chord>` in the MS3 schema; only the SymId differs."""
+def _articulations_source() -> tuple[str, str]:
+    """The five articulation classes (`_ARTICULATION_CLASSES`), ONE mark
+    per chord. Two marks on one chord are avoided on purpose: MuseScore 4
+    has combined glyphs for several pairs (accent + staccato is
+    `articAccentStaccatoAbove`, U+E4B0), which would land in the coarse
+    `articulation` class and leave the XML count overstating the split
+    ones.
+
+    Eight eighths a bar, the classes in rotation, pitches either side of
+    the middle line so both stem directions -- and with them the above and
+    below glyphs -- are drawn. 5 classes x PER_RENDER_TARGET marks / 8 a
+    bar."""
+    classes = list(_ARTICULATION_CLASSES)
+    marks_needed = len(classes) * PER_RENDER_TARGET
+    bars = []
+    step = 0
+    while step < marks_needed:
+        body = [time_sig(4, 4)] if not bars else []
+        for j in range(8):
+            tokens = _ARTICULATION_CLASSES[classes[step % len(classes)]]
+            token = tokens[(step // len(classes)) % len(tokens)]
+            pitch = 62 + 2 * (j % 4) if (step // 8) % 2 == 0 else 72 + j
+            body.append(natural_chord(pitch, duration="eighth",
+                                      articulations=(token,)))
+            step += 1
+        bars.append(_Bar("\n".join(body)))
+    return "cov_articulations", _single_staff("Articulations", bars)
+
+
+def _ornaments_source() -> tuple[str, str]:
+    """`ornament`. `<Articulation>` children of `<Chord>` in the MS3
+    schema, like the articulations; one per chord, four a bar."""
     bars = []
     for i in range(PER_RENDER_TARGET // 4 + 1):
         first = [time_sig(4, 4)] if i == 0 else []
@@ -582,9 +662,100 @@ def _articulation_source(source_id: str, name: str,
         for j in range(4):
             body.append(natural_chord(
                 60 + 2 * j,
-                articulations=(symbols[(i * 4 + j) % len(symbols)],)))
+                articulations=(_ORNAMENTS[(i * 4 + j) % len(_ORNAMENTS)],)))
         bars.append(_Bar("\n".join(body)))
-    return source_id, _single_staff(name, bars)
+    return "cov_ornaments", _single_staff("Ornaments", bars)
+
+
+def _tempo_source() -> tuple[str, str]:
+    """The four tempo-mark note classes. These exist so the detector stops
+    reading the note of a mark such as "quarter = 124" as a notehead --
+    the failure that sank ft8 -- so the source draws them the way a score
+    does: above the staff, over real notes.
+
+    Two marks a bar, one per half note; `_TEMPO_TEXTS` in rotation. Per
+    four marks: quarter 3, dot 2, half 2, eighth 2, so PER_RENDER_TARGET
+    bars clear the target for all four."""
+    bars = []
+    bps = 2.0
+    for i in range(PER_RENDER_TARGET):
+        first = [time_sig(4, 4)] if i == 0 else []
+        body = list(first)
+        for j in range(2):
+            text, new_bps = _TEMPO_TEXTS[(i * 2 + j) % len(_TEMPO_TEXTS)]
+            if new_bps is not None:
+                bps = new_bps
+            body.append(tempo(text, bps, follow_text=new_bps is not None))
+            body.append(natural_chord(64 + 3 * j, duration="half"))
+        bars.append(_Bar("\n".join(body)))
+    return "cov_tempo", _single_staff("Tempo marks", bars)
+
+
+def _tuplets_source() -> tuple[str, str]:
+    """`tuplet3` / `tuplet5` / `tuplet6`. MuseScore draws a tuplet's
+    number as TEXT; the label exporter gives it a box from the text
+    font's outline.
+
+    Two bar shapes alternate. A: an eighth-note triplet on each of beats
+    1 and 2, a sixteenth quintuplet on 3, a sextuplet on 4. B: a quarter
+    triplet over the first half (bracketed, not beamed), then the same
+    quintuplet and sextuplet. Per two bars: 3 x3, 5 x2, 6 x2, so
+    PER_RENDER_TARGET bars clear the target for all three."""
+    def run(count: int, duration: str, base: int) -> list[str]:
+        return [natural_chord(base + 2 * k, duration=duration)
+                for k in range(count)]
+
+    bars = []
+    for i in range(PER_RENDER_TARGET):
+        body = [time_sig(4, 4)] if i == 0 else []
+        if i % 2 == 0:
+            for beat in range(2):
+                body += [tuplet_start(2, 3, "eighth"),
+                         *run(3, "eighth", 64 + beat), tuplet_end()]
+        else:
+            body += [tuplet_start(2, 3, "quarter"),
+                     *run(3, "quarter", 62), tuplet_end()]
+        body += [tuplet_start(4, 5, "16th"), *run(5, "16th", 62),
+                 tuplet_end()]
+        body += [tuplet_start(4, 6, "16th"), *run(6, "16th", 60),
+                 tuplet_end()]
+        bars.append(_Bar("\n".join(body)))
+    return "cov_tuplets", _single_staff("Tuplets", bars)
+
+
+def _measure_repeats_source() -> tuple[str, str]:
+    """`repeat1Bar`. A bar of notes, then three one-bar repeats of it --
+    the shape a drum or accompaniment part takes -- so 4 bars carry 3
+    glyphs and PER_RENDER_TARGET repeats take ceil(70 / 3) groups."""
+    bars = []
+    groups = -(-PER_RENDER_TARGET // 3)
+    for i in range(groups):
+        first = [time_sig(4, 4)] if i == 0 else []
+        bars.append(_Bar("\n".join(first + [
+            natural_chord(60 + (i % 5) * 2, duration="eighth")
+            for _ in range(8)])))
+        bars += [_Bar(measure_repeat(4, 4)) for _ in range(3)]
+    return "cov_measure_repeats", _single_staff("Measure repeats", bars)
+
+
+def _drum_heads_source() -> tuple[str, str]:
+    """The three drum noteheads that have classes since 2026-12
+    (`_DRUM_HEADS`), on eighth notes: the black head is the one each
+    class names, and beamed eighths are how a drum part draws them. Eight
+    a bar, the groups in rotation, so 3 x PER_RENDER_TARGET / 8 bars."""
+    groups = list(_DRUM_HEADS)
+    heads_needed = len(groups) * PER_RENDER_TARGET
+    bars = []
+    step = 0
+    while step < heads_needed:
+        body = [time_sig(4, 4)] if not bars else []
+        for j in range(8):
+            body.append(natural_chord(
+                65 + 2 * (j % 4) if (step // 8) % 2 == 0 else 72 + j % 3,
+                duration="eighth", head=groups[step % len(groups)]))
+            step += 1
+        bars.append(_Bar("\n".join(body)))
+    return "cov_drum_heads", _single_staff("Drum heads", bars)
 
 
 def _ties_source(rng) -> tuple[str, str]:
@@ -641,9 +812,11 @@ def coverage_sources(seed: int) -> list[tuple[str, str]]:
     sources.append(_repeats_source())
     sources.append(_grandstaff_source())
     sources.append(_dynamics_source())
-    sources.append(_articulation_source("cov_articulations", "Articulations",
-                                        _ARTICULATIONS))
-    sources.append(_articulation_source("cov_ornaments", "Ornaments",
-                                        _ORNAMENTS))
+    sources.append(_articulations_source())
+    sources.append(_ornaments_source())
+    sources.append(_tempo_source())
+    sources.append(_tuplets_source())
+    sources.append(_measure_repeats_source())
+    sources.append(_drum_heads_source())
     sources.append(_ties_source(rng))
     return sorted(sources, key=lambda s: s[0])

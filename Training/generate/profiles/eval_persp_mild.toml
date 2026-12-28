@@ -1,0 +1,18 @@
+# Evaluation profile: a page photographed almost square-on -- each corner
+# moves by up to 0.4 % of the page side -- under mildly uneven light.
+# Isolates small keystone distortion; no blur, noise or JPEG. Fixed severity
+# (see `eval_s0.toml`).
+
+[[stage]]
+name = "perspective"
+max_frac = 0.004
+
+[[stage]]
+name = "illumination_gradient"
+max_drop = 0.10
+
+[[stage]]
+name = "vignette"
+p = 1.0
+k_max = 0.10
+center_jitter = 0.05

@@ -247,10 +247,13 @@
 
         /// A digit sitting just outside the mark band in y, but still
         /// within `beamWindow`'s own y-tolerance and in x over the
-        /// secondary beam, is rejected by the mark-band gate ALONE — the
-        /// anchor search never runs. This is the load-bearing counterpart
-        /// to `pageNumberInTheMarginIsRejected`, which sits far enough
-        /// away that either gate would reject it on its own.
+        /// secondary beam, is rejected by the mark-band gate — `beamWindow`
+        /// never runs for it. Beyond the band only `outerBeamWindow` may
+        /// anchor a digit, and it wants a stem joining the beam to the
+        /// staff, which this fixture does not draw. This is the
+        /// load-bearing counterpart to `pageNumberInTheMarginIsRejected`,
+        /// which sits far enough away that either gate would reject it on
+        /// its own.
         ///
         /// spatium = (119.2 - 107.9) / 4 = 2.825; band = 3 * 2.825 =
         /// 8.475, so the band's outer edge is 119.2 + 8.475 = 127.675.

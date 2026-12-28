@@ -65,7 +65,7 @@
             /// columns are not comparable.
             var truthHitUncov90: [Int: Int] = [:]
             /// Predicted verticals split at the pending threshold
-            /// decision's boundary (`verticalMinLengthInSpaces` is 2.5, and
+            /// decision's boundary (`verticalMinLengthInSpaces` was 2.5 then, and
             /// the false positives were reported to pile up under 3.0).
             var bandTotal: [String: Int] = [:]
             var bandOrigTp: [String: Int] = [:]

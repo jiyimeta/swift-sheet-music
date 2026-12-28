@@ -64,7 +64,8 @@ def test_training_runs_two_steps_on_cpu(tmp_path):
     checkpoint = torch.load(checkpoint_path, map_location="cpu",
                              weights_only=False)
     assert set(checkpoint) == {"model_state_dict", "epoch", "val_loss",
-                                "hyperparams"}
+                                "hyperparams", "classes"}
+    assert checkpoint["classes"] == list(prep.VOCABULARY)
     # the val split is nonempty (src_10), so the checkpoint was saved via
     # the best-validation-loss path, not the empty-val fallback.
     assert checkpoint["val_loss"] is not None
@@ -319,3 +320,192 @@ def test_samples_per_epoch_pins_the_step_count_across_differing_split_sizes(tmp_
     # Pinned, it does not.
     pinned = ["--samples-per-epoch", str(one_root_train)]
     assert steps([clean, degraded], pinned) == one_root_train
+
+
+def _three_page_root(tmp_path) -> Path:
+    root = tmp_path / "prep"
+    _write_page(root, "r_train_0", "src_0", 0)
+    _write_page(root, "r_train_1", "src_1", 0)
+    _write_page(root, "r_val_0", "src_10", 0)
+    return root
+
+
+def _base_args(root, out):
+    return ["--prep-root", str(root), "--out", str(out), "--epochs", "1", "--batch", "1",
+            "--tile", "128", "--overlap", "32", "--seed", "0", "--device", "cpu", "--workers", "0"]
+
+
+def test_init_from_starts_from_the_checkpoint_weights(tmp_path):
+    # lr 0 makes AdamW a no-op (weight decay is scaled by lr too), so the saved PARAMETERS are the starting ones.
+    # Buffers are not compared: BatchNorm's running statistics move in a train pass whatever the learning rate.
+    root = _three_page_root(tmp_path)
+    torch.manual_seed(123)
+    source = net.SymbolNet(num_classes=len(prep.VOCABULARY))
+    params = dict(source.named_parameters())
+    start = tmp_path / "start.pt"
+    torch.save({"model_state_dict": source.state_dict(), "epoch": 0, "val_loss": 1.0, "hyperparams": {}}, start)
+    out = tmp_path / "out"
+    assert train.main([*_base_args(root, out), "--lr", "0", "--init-from", str(start)]) == 0
+    saved = torch.load(out / "checkpoint_last.pt", map_location="cpu", weights_only=False)
+    for name, tensor in params.items():
+        assert torch.equal(saved["model_state_dict"][name], tensor), name
+    assert saved["hyperparams"]["init_from"] == str(start)
+    # The control: without --init-from the same seed does not reproduce those weights.
+    fresh = tmp_path / "fresh"
+    assert train.main([*_base_args(root, fresh), "--lr", "0"]) == 0
+    other = torch.load(fresh / "checkpoint_last.pt", map_location="cpu", weights_only=False)["model_state_dict"]
+    assert any(not torch.equal(other[n], t) for n, t in params.items())
+
+
+def test_init_from_grows_an_older_vocabularys_head(tmp_path):
+    # A checkpoint from before the last class was appended: its rows are copied, the appended row starts fresh.
+    root = _three_page_root(tmp_path)
+    torch.manual_seed(123)
+    narrow = net.SymbolNet(num_classes=len(prep.VOCABULARY) - 1)
+    start = tmp_path / "narrow.pt"
+    torch.save({"model_state_dict": narrow.state_dict()}, start)
+    out = tmp_path / "out"
+    assert train.main([*_base_args(root, out), "--lr", "0", "--init-from", str(start)]) == 0
+    saved = torch.load(out / "checkpoint_last.pt", map_location="cpu", weights_only=False)
+    weight = saved["model_state_dict"]["heatmap_head.weight"]
+    bias = saved["model_state_dict"]["heatmap_head.bias"]
+    rows = len(prep.VOCABULARY) - 1
+    assert torch.equal(weight[:rows], narrow.heatmap_head.weight.detach())
+    assert torch.equal(bias[:rows], narrow.heatmap_head.bias.detach())
+    for name, tensor in narrow.named_parameters():
+        if not name.startswith("heatmap_head."):
+            assert torch.equal(saved["model_state_dict"][name], tensor.detach()), name
+    # The appended row is the fresh model's own: the empty prior, and weights that are not the copied rows'.
+    assert bias[rows].item() == pytest.approx(-2.19)
+    assert not any(torch.equal(weight[rows], weight[i]) for i in range(rows))
+    assert saved["classes"] == list(prep.VOCABULARY)
+
+
+def test_init_from_refuses_a_wider_head(tmp_path):
+    root = _three_page_root(tmp_path)
+    wide = net.SymbolNet(num_classes=len(prep.VOCABULARY) + 1)
+    start = tmp_path / "wide.pt"
+    torch.save({"model_state_dict": wide.state_dict()}, start)
+    with pytest.raises(RuntimeError, match="the vocabulary only grows"):
+        train.main([*_base_args(root, tmp_path / "out"), "--init-from", str(start)])
+
+
+def test_init_from_refuses_a_class_list_that_is_not_a_prefix(tmp_path):
+    root = _three_page_root(tmp_path)
+    narrow = net.SymbolNet(num_classes=len(prep.VOCABULARY) - 1)
+    classes = list(prep.VOCABULARY)[:-1]
+    classes[0], classes[1] = classes[1], classes[0]
+    start = tmp_path / "reordered.pt"
+    torch.save({"model_state_dict": narrow.state_dict(), "classes": classes}, start)
+    with pytest.raises(RuntimeError, match="not a prefix"):
+        train.main([*_base_args(root, tmp_path / "out"), "--init-from", str(start)])
+
+
+def test_init_from_still_refuses_another_architecture(tmp_path):
+    root = _three_page_root(tmp_path)
+    other = net.SymbolNet(num_classes=len(prep.VOCABULARY), width=16)
+    start = tmp_path / "other.pt"
+    torch.save({"model_state_dict": other.state_dict()}, start)
+    with pytest.raises(RuntimeError, match="size mismatch"):
+        train.main([*_base_args(root, tmp_path / "out"), "--init-from", str(start)])
+
+
+def test_a_split_map_moves_a_whole_source(tmp_path):
+    # src_0 hashes to train; the map sends it to val, and src_10 (val by hash) to test, out of both loaders.
+    root = _three_page_root(tmp_path)
+    _write_page(root, "r_train_0b", "src_0", 1)
+    index = prep.PrepIndex(root)
+    mapping = {"src_0": "val", "src_10": "test"}
+    train_ids = {p.source_id for p in dataset.SymbolTiles(index, "train", tile=128, overlap=32, seed=0,
+                                                           split_map=mapping).pages}
+    val_pages = dataset.SymbolTiles(index, "val", tile=128, overlap=32, seed=0, split_map=mapping).pages
+    assert train_ids == {"src_1"}
+    assert sorted((p.source_id, p.page_index) for p in val_pages) == [("src_0", 0), ("src_0", 1)]
+
+
+def test_a_split_map_naming_no_split_is_refused(tmp_path):
+    root = _three_page_root(tmp_path)
+    mapping = tmp_path / "map.json"
+    mapping.write_text(json.dumps({"src_0": "holdout"}))
+    with pytest.raises(ValueError, match="holdout"):
+        train.main([*_base_args(root, tmp_path / "out"), "--split-map", str(mapping)])
+
+
+def _distinct_root(tmp_path) -> Path:
+    # Two train pages that differ (in size, so in padding), so the ORDER the sampler draws them in shows in the
+    # weights; _three_page_root's two train pages are the same image.
+    root = tmp_path / "prep"
+    _write_page(root, "r_train_0", "src_0", 0)
+    _write_page(root, "r_train_1", "src_1", 0, width_px=100, height_px=70)
+    _write_page(root, "r_val_0", "src_10", 0)
+    return root
+
+
+def _three_epoch_args(root, out):
+    # Six draws at batch 1 is six optimizer steps an epoch, so AdamW's moments, the cosine schedule (it moves per
+    # epoch), the sampler's generator and the augmentation stream all carry state across the boundary a resume has
+    # to cross.
+    return ["--prep-root", str(root), "--out", str(out), "--epochs", "3", "--batch", "1", "--lr", "1e-3",
+            "--tile", "128", "--overlap", "32", "--seed", "0", "--device", "cpu", "--workers", "0",
+            "--samples-per-epoch", "6"]
+
+
+def _loss_rows(out):
+    # The per-epoch rows without their wall clock, which differs between any two runs.
+    return [" ".join(t for t in line.split() if not t.startswith("epoch_seconds="))
+            for line in (out / "train.log").read_text().splitlines() if line.startswith("epoch=")]
+
+
+def test_a_run_stopped_and_resumed_matches_an_uninterrupted_one(tmp_path):
+    # A multi-hour run gets stopped: the machine needs its memory back, or the free-space floor kills it. With no
+    # workers (the default augmentation draws in-process), a resume is the uninterrupted run, bit for bit.
+    root = _distinct_root(tmp_path)
+    straight = tmp_path / "straight"
+    assert train.main(_three_epoch_args(root, straight)) == 0
+
+    split = tmp_path / "split"
+    assert train.main([*_three_epoch_args(root, split), "--stop-after", "1"]) == 0
+    paused = torch.load(split / "checkpoint_last.pt", map_location="cpu", weights_only=True)
+    assert paused["epoch"] == 0
+    assert "done" not in (split / "train.log").read_text()
+    assert train.main([*_three_epoch_args(root, split), "--resume"]) == 0
+
+    expected = torch.load(straight / "checkpoint_last.pt", map_location="cpu", weights_only=True)
+    resumed = torch.load(split / "checkpoint_last.pt", map_location="cpu", weights_only=True)
+    assert resumed["epoch"] == 2
+    for name, tensor in expected["model_state_dict"].items():
+        assert torch.equal(resumed["model_state_dict"][name], tensor), name
+    assert _loss_rows(split) == _loss_rows(straight)
+    assert "resumed after epoch=0" in (split / "train.log").read_text()
+
+
+def test_a_resume_with_another_configuration_is_refused(tmp_path):
+    root = _three_page_root(tmp_path)
+    out = tmp_path / "out"
+    assert train.main([*_three_epoch_args(root, out), "--stop-after", "1"]) == 0
+    changed = [*_three_epoch_args(root, out), "--resume"]
+    changed[changed.index("--lr") + 1] = "5e-4"
+    with pytest.raises(ValueError, match="lr"):
+        train.main(changed)
+
+
+def test_a_resume_may_change_only_the_worker_count():
+    # Workers change how fast tiles arrive, not which (test_loader_batches_are_worker_count_invariant), so a run
+    # resumed on a busier machine may use fewer.
+    saved = {"lr": 1e-3, "workers": 8, "device": "mps"}
+    assert train._resume_mismatch(saved, {**saved, "workers": 2}) == []
+    assert train._resume_mismatch(saved, {**saved, "device": "cpu"}) == ["device"]
+
+
+def test_a_resume_without_a_resumable_checkpoint_is_refused(tmp_path):
+    root = _three_page_root(tmp_path)
+    with pytest.raises(ValueError, match="checkpoint_last"):
+        train.main([*_three_epoch_args(root, tmp_path / "empty"), "--resume"])
+    # A checkpoint from before resume support carries weights only.
+    old = tmp_path / "old"
+    assert train.main(_three_epoch_args(root, old)) == 0
+    state = torch.load(old / "checkpoint_last.pt", map_location="cpu", weights_only=True)
+    del state["resume"]
+    torch.save(state, old / "checkpoint_last.pt")
+    with pytest.raises(ValueError, match="resume state"):
+        train.main([*_three_epoch_args(root, old), "--resume"])

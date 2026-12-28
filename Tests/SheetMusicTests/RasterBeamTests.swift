@@ -119,6 +119,25 @@
             #expect(Double(segs[0].rect.width) > 40)
         }
 
+        /// The stem-crossing run does land on a rung when the stem is
+        /// short: here notehead edge, stem and beam make one 33 px run,
+        /// 2.75 sp, the four-level rung. The one-column sliver left of
+        /// the stem is a notehead's narrow end, 7 px tall, so it reads as
+        /// a single beam. A slab that opened there and took the stem
+        /// column carried the notehead's height into the beam's interval,
+        /// and the fit, tilted by those end columns, dropped the beam
+        /// outright. A slab gains at most one level per column now, so
+        /// the stem column cannot link the two.
+        @Test func aStemColumnOnARungDoesNotLinkTheNoteheadToTheBeam() {
+            var bmp = Self.page()
+            Self.slopedBeam(&bmp, x0: 100, x1: 200, y0: 120, dy: 0, thickness: 6)
+            RasterTestBitmaps.vLine(&bmp, x: 100, y0: 93, y1: 126, thickness: 1)
+            RasterTestBitmaps.vLine(&bmp, x: 99, y0: 93, y1: 100, thickness: 1)
+            let segs = Self.beams(bmp)
+            #expect(segs.count == 1)
+            #expect(Double(segs.first?.rect.width ?? 0) > 20)
+        }
+
         /// A secondary beam covering only part of a group, FUSED to the
         /// primary, gives one slab that is genuinely two levels thick
         /// over part of its x-range and one over the rest: 15px

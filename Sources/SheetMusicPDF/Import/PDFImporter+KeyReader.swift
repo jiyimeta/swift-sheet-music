@@ -22,8 +22,8 @@ extension PDFImporter {
     /// position **down by 2**, an alto C staff (bottom F, step 3) by 1. The
     /// shift is confirmed empirically on the corpus (G / G8vb: shift 0; F: −2,
     /// e.g. 地球儀 p5 flats at sa 2,5 and カゲロウ p6 flats at sa 2,5,1).
-    private static let trebleSharpLadder = [8, 5, 9, 6, 3, 7, 4]
-    private static let trebleFlatLadder = [4, 7, 3, 6, 2, 5, 1]
+    static let trebleSharpLadder = [8, 5, 9, 6, 3, 7, 4]
+    static let trebleFlatLadder = [4, 7, 3, 6, 2, 5, 1]
 
     /// Read the leading key signature, if any, by **structural block
     /// recognition** against the per-clef canonical accidental ladder.
@@ -71,13 +71,13 @@ extension PDFImporter {
         // cancellation `readTrailingKey` applies at i + 1. Stopping at a
         // notehead alone let a rest-only measure swallow that courtesy as its
         // own key — see `isLeadingRegionTerminator`.
-        var sharpAccs: [(index: Int, sa: Int, x: CGFloat)] = []
-        var flatAccs: [(index: Int, sa: Int, x: CGFloat)] = []
-        var naturalAccs: [(index: Int, sa: Int, x: CGFloat)] = []
+        var sharpAccs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
+        var flatAccs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
+        var naturalAccs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
         for (i, g) in sorted.enumerated() {
             if isLeadingRegionTerminator(g.semantic) { break }
             guard let alt = accidentalAlteration(g.semantic) else { continue }
-            let sa = Int(((g.geometry.origin.y - anchor.bottomY) / halfStep).rounded())
+            let sa = (g.geometry.origin.y - anchor.bottomY) / halfStep
             if alt > 0 {
                 sharpAccs.append((i, sa, g.geometry.origin.x))
             } else if alt < 0 {
@@ -88,16 +88,19 @@ extension PDFImporter {
         }
 
         let shift = 2 - anchor.bottomStep
-        let sharpN = ladderPrefixCount(
+        let hugs = { (i: Int) in pairsWithFollowingNotehead(at: i, in: sorted, lineSpacing: anchor.lineSpacing) }
+        let sharpN = keyLadderMatch(
             sharpAccs.map { (sa: $0.sa, x: $0.x) },
             ladder: trebleSharpLadder.map { $0 + shift },
             lineSpacing: anchor.lineSpacing,
-        )
-        let flatN = ladderPrefixCount(
+            hugsNote: { hugs(sharpAccs[$0].index) },
+        ).positions
+        let flatN = keyLadderMatch(
             flatAccs.map { (sa: $0.sa, x: $0.x) },
             ladder: trebleFlatLadder.map { $0 + shift },
             lineSpacing: anchor.lineSpacing,
-        )
+            hugsNote: { hugs(flatAccs[$0].index) },
+        ).positions
         reportRefusedBlock(
             sharpAccs.map { (sa: $0.sa, x: $0.x) }, matched: sharpN, kind: "sharp",
             ladder: trebleSharpLadder.map { $0 + shift }, anchor: anchor, clef: clef,
@@ -127,7 +130,7 @@ extension PDFImporter {
         // positions — so the valve is scoped to count == 1.
         if max(sharpN, flatN) == 1 {
             let only = sharpN == 1 ? sharpAccs[0] : flatAccs[0]
-            if pairsWithFollowingNotehead(at: only.index, in: sorted) {
+            if pairsWithFollowingNotehead(at: only.index, in: sorted, lineSpacing: anchor.lineSpacing) {
                 return nil
             }
         }
@@ -154,7 +157,7 @@ extension PDFImporter {
     /// nothing to do; and a lone natural (running key ±1) that HUGS the
     /// following note is a local accidental, not a cancellation.
     private static func readNaturalsCancellation(
-        naturalAccs: [(index: Int, sa: Int, x: CGFloat)],
+        naturalAccs: [(index: Int, sa: CGFloat, x: CGFloat)],
         runningKey: KeySignature, anchor: StaffAnchor,
         sorted: [ClassifiedGlyph],
     ) -> KeySignature? {
@@ -163,21 +166,55 @@ extension PDFImporter {
         let shift = 2 - anchor.bottomStep
         let ladder = (outgoing > 0 ? trebleSharpLadder : trebleFlatLadder)
             .map { $0 + shift }
-        let n = ladderPrefixCount(
-            naturalAccs.map { (sa: $0.sa, x: $0.x) },
-            ladder: ladder, lineSpacing: anchor.lineSpacing,
-        )
+        let naturals = naturalAccs.map { (sa: $0.sa, x: $0.x) }
+        let full = abs(outgoing)
+        let n = ladderPrefixCount(naturals, ladder: ladder, lineSpacing: anchor.lineSpacing)
         // A naturals-only cancellation cancels the WHOLE running key — a
         // partial naturals block would leave residual accidentals that are
         // shown as sharps/flats (handled by the block path), never as bare
         // naturals. Requiring the full count also makes a stray single
         // courtesy natural (which only reaches count 1 when |runningKey|==1)
         // fall to the hug guard below rather than firing spuriously.
-        guard n == abs(outgoing) else { return nil }
-        if n == 1, pairsWithFollowingNotehead(at: naturalAccs[0].index, in: sorted) {
+        //
+        // The one exception is a block of three or more short by one: a detector packs the naturals of a
+        // cancellation tightly and loses one of them (`SHINY_DAYS_long`'s 3♯→C, read as ♮ at F and C on one staff
+        // and at F and G on another, so two staves stayed in A major for fifteen bars each). Two or more naturals
+        // in the running key's own ladder order, with nothing drawn but naturals, cancel nothing else.
+        let oneLost = full >= 3
+            && ladderCountSkippingOne(naturals, ladder: Array(ladder.prefix(full)), lineSpacing: anchor.lineSpacing)
+            .accidentals == full - 1
+        guard n == full || oneLost else { return nil }
+        if n == 1, pairsWithFollowingNotehead(at: naturalAccs[0].index, in: sorted, lineSpacing: anchor.lineSpacing) {
             return nil
         }
         return KeySignature(concertKey: 0)
+    }
+
+    /// `ladderPrefixCount` that may pass over one ladder position, whose neighbors then sit up to twice the usual
+    /// gap apart: the accidentals matched, and the ladder positions they reach (one more when one was passed over).
+    static func ladderCountSkippingOne(
+        _ accs: [(sa: CGFloat, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
+    ) -> (accidentals: Int, positions: Int) {
+        let maxGap = lineSpacing * 1.6
+        var n = 0
+        var next = 0
+        var skipped = false
+        var prevX: CGFloat?
+        for acc in accs {
+            if next < ladder.count, isOnLadder(acc.sa, ladder[next]) {
+                if let prevX, acc.x - prevX > maxGap { break }
+                next += 1
+            } else if !skipped, next + 1 < ladder.count, isOnLadder(acc.sa, ladder[next + 1]) {
+                if let prevX, acc.x - prevX > maxGap * 2 { break }
+                skipped = true
+                next += 2
+            } else {
+                break
+            }
+            n += 1
+            prevX = acc.x
+        }
+        return (n, next)
     }
 
     /// A naturals-only cancellation engraved as a COURTESY at the END of a
@@ -210,11 +247,11 @@ extension PDFImporter {
         }
         guard let lastContentX else { return nil }
         let halfStep = anchor.lineSpacing / 2
-        var naturalAccs: [(index: Int, sa: Int, x: CGFloat)] = []
+        var naturalAccs: [(index: Int, sa: CGFloat, x: CGFloat)] = []
         for (i, g) in sorted.enumerated() where g.geometry.origin.x > lastContentX {
             guard let alt = accidentalAlteration(g.semantic) else { continue }
             if alt != 0 { return nil }
-            let sa = Int(((g.geometry.origin.y - anchor.bottomY) / halfStep).rounded())
+            let sa = (g.geometry.origin.y - anchor.bottomY) / halfStep
             naturalAccs.append((i, sa, g.geometry.origin.x))
         }
         return readNaturalsCancellation(
@@ -254,7 +291,7 @@ extension PDFImporter {
     /// other cause produces, and one that says the bug is in the CLEF, not in
     /// the accidentals this message is about.
     private static func reportRefusedBlock(
-        _ accs: [(sa: Int, x: CGFloat)], matched: Int, kind: String,
+        _ accs: [(sa: CGFloat, x: CGFloat)], matched: Int, kind: String,
         ladder: [Int], anchor: StaffAnchor, clef: Clef,
         diagnostics: ((PDFImportDiagnostic) -> Void)?, location: String,
     ) {
@@ -267,7 +304,7 @@ extension PDFImporter {
             prevX = acc.x
         }
         guard run >= 2, run > matched else { return }
-        let seen = accs.prefix(run).map { String($0.sa) }.joined(separator: ",")
+        let seen = accs.prefix(run).map { String(Int($0.sa.rounded())) }.joined(separator: ",")
         let expected = ladder.prefix(run).map(String.init).joined(separator: ",")
         diagnostics(PDFImportDiagnostic(
             severity: .warning, location: location,
@@ -279,14 +316,14 @@ extension PDFImporter {
         ))
     }
 
-    private static func ladderPrefixCount(
-        _ accs: [(sa: Int, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
+    static func ladderPrefixCount(
+        _ accs: [(sa: CGFloat, x: CGFloat)], ladder: [Int], lineSpacing: CGFloat,
     ) -> Int {
         let maxGap = lineSpacing * 1.6
         var n = 0
         var prevX: CGFloat?
         for acc in accs {
-            guard n < ladder.count, acc.sa == ladder[n] else { break }
+            guard n < ladder.count, isOnLadder(acc.sa, ladder[n]) else { break }
             if let prevX, acc.x - prevX > maxGap { break }
             n += 1
             prevX = acc.x
@@ -311,9 +348,7 @@ extension PDFImporter {
             case .accidentalSharp:
                 if !pairsWithFollowingNotehead(at: i, in: sorted) { sharps += 1 }
             case .accidentalFlat, .accidentalNatural:
-                if !pairsWithFollowingNotehead(at: i, in: sorted) {
-                    if case .accidentalFlat = glyph.semantic { flats += 1 }
-                }
+                if !pairsWithFollowingNotehead(at: i, in: sorted), case .accidentalFlat = glyph.semantic { flats += 1 }
             default: continue
             }
         }
@@ -325,8 +360,12 @@ extension PDFImporter {
     /// visual signature of an accidental modifying that single note,
     /// rather than a key-signature accidental (which sits at a canonical
     /// staff position with the notes spaced well to its right).
-    private static func pairsWithFollowingNotehead(
-        at index: Int, in sorted: [ClassifiedGlyph],
+    ///
+    /// With the staff's `lineSpacing`, "same line" stays under a step and "close" within 2.5 spaces: on Happiness's
+    /// 3.5 pt staves the fixed 2 pt and 14 pt reached a one-flat key change's first note a step away (or 3.3 spaces
+    /// off on the flat's own line), so three staves kept the outgoing five flats.
+    static func pairsWithFollowingNotehead(
+        at index: Int, in sorted: [ClassifiedGlyph], lineSpacing: CGFloat? = nil,
     ) -> Bool {
         let acc = sorted[index]
         guard index + 1 < sorted.count else { return false }
@@ -338,9 +377,11 @@ extension PDFImporter {
                  .noteheadXBlack, .noteheadXHalf, .noteheadXWhole:
                 let dx = g.geometry.origin.x - acc.geometry.origin.x
                 let dy = abs(g.geometry.origin.y - acc.geometry.origin.y)
-                // Local accidental: notehead is just to the right (≤ ~14pt)
-                // at essentially the same y (≤ ~2pt, i.e. same staff line).
-                return dx >= 0 && dx <= 14 && dy <= 2
+                // Local accidental: notehead is just to the right (≤ 14 pt,
+                // and 2.5 spaces) on the same staff line (≤ 2 pt, under a step).
+                let maxDx = lineSpacing.map { min(14, $0 * 2.5) } ?? 14
+                let maxDy = lineSpacing.map { min(2, $0 / 2 * 0.95) } ?? 2
+                return dx >= 0 && dx <= maxDx && dy <= maxDy
             default:
                 continue
             }

@@ -7,12 +7,17 @@ import SheetMusicFoundation
 /// Text geometry shared by selection, document bounds, and renderers. Anchors use the
 /// whole typographic line stack vertically and the actual ink band horizontally.
 public enum TextInkGeometry {
+    /// The font `style` draws in with the element's `overrides`. A lyric role's size is multiplied by
+    /// `metrics.lyricsScale`: this is the one place layout scales a lyric font, so every width, rect and ascent
+    /// measured in a font resolved here (or in runs typeset from it, `LayoutRichText(_:style:overrides:metrics:)`) is
+    /// already at the lyric scale and must not be multiplied again.
     public static func font(
         for style: TextStyleType, overrides: TextProperties = TextProperties(), metrics: StaffMetrics,
     ) -> LayoutFont {
         let resolved = overrides.resolved(against: style)
+        let size = TextRoleStyle.fontSize(defaults: resolved, sp: metrics.sp)
         return FontMetrics.provider.renderingTextFont(LayoutFont(
-            face: resolved.face, pointSize: TextRoleStyle.fontSize(defaults: resolved, sp: metrics.sp),
+            face: resolved.face, pointSize: style.isLyric ? size * metrics.lyricsScale : size,
             weight: resolved.style.contains(.bold) ? .bold : .regular,
             isItalic: resolved.style.contains(.italic),
         ))

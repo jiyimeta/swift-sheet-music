@@ -44,6 +44,14 @@ struct ScorePageOptionsTests {
         #expect(transposed.transposeDelta == -3)
     }
 
+    @Test("the lyrics size: absent at 1, carried otherwise")
+    func lyricsScale() {
+        let sentByDefault = ScorePageOptions().wire().lyricsScale
+        #expect(sentByDefault == nil)
+        let enlarged = ScorePageOptions(lyricsScale: 1.5).wire().lyricsScale
+        #expect(enlarged == 1.5)
+    }
+
     @Test("hidden staves and clef overrides, in address order")
     func staves() {
         let first = StaffAddress(partIndex: 0, staffIndexInPart: 1)
@@ -198,6 +206,7 @@ struct ScorePageOptionsTests {
         #expect(actual.graceNoteMag == expected.graceNoteMag)
         #expect(actual.smallNoteMag == expected.smallNoteMag)
         #expect(actual.writtenPitch == expected.writtenPitch)
+        #expect(actual.lyricsScale == expected.lyricsScale)
         #expect(spacing.0 == spacing.1, "one side sends spacing, the other does not")
     }
 }

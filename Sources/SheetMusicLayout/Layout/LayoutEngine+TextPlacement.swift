@@ -104,8 +104,44 @@ extension LayoutEngine {
             style: style, x: x, lineGeometry: lineGeometry, metrics: metrics,
             font: TextInkGeometry.font(for: .lyricsOdd, overrides: lyric.properties, metrics: metrics), center: true,
         )
-        let row = side == .above ? verse - maxAboveVerse : verse
-        return CGPoint(x: origin.x, y: origin.y + CGFloat(row) * metrics.sp * lyricVerseStrideInSpatiums)
+        let y = side == .above
+            ? origin.y - lyricRowOffset(row: maxAboveVerse - verse, metrics: metrics)
+            : origin.y + lyricRowOffset(row: verse, metrics: metrics)
+        guard metrics.lyricsScale != 1 else { return CGPoint(x: origin.x, y: y) }
+        return CGPoint(x: origin.x, y: y + lyricScaleRecentering(metrics: metrics))
+    }
+
+    /// How far verse row `row`'s center sits from row 0's center at 100 %, away from the staff (down below it, up
+    /// above it — the caller gives the sign).
+    ///
+    /// At the lyric scale `s` (`metrics.lyricsScale`) a row is `s` strides tall, and its staff-side edge stays where
+    /// row 0's is at 100 %: so the rows step `s` strides apart, and row 0's center moves half a stride's growth away
+    /// from the staff. At `s == 1` this is the unscaled stride's multiple exactly — the added term is `+ 0`.
+    static func lyricRowOffset(row: Int, metrics: StaffMetrics) -> CGFloat {
+        lyricRowOffset(row: row, sp: metrics.sp, scale: metrics.lyricsScale)
+    }
+
+    /// `lyricRowOffset(row:metrics:)` for a caller holding the spatium apart from the metrics — a document's system,
+    /// whose own `sp` its rows were measured in (`LayoutDocument.lyricLineY`).
+    static func lyricRowOffset(row: Int, sp: CGFloat, scale s: CGFloat) -> CGFloat {
+        CGFloat(row) * sp * lyricVerseStrideInSpatiums * s + (s - 1) / 2 * sp * lyricVerseStrideInSpatiums
+    }
+
+    /// What puts a lyric row's center back where `lyricRowOffset` measures it from, at a lyric scale other than 1.
+    ///
+    /// A syllable centers its font's (ascent − descent) band on the row's baseline (`textPlacementOrigin`), so the
+    /// scaled font alone raises its center by half that band's growth. Adding that growth back leaves the center at
+    /// row 0's 100 % center plus `lyricRowOffset`, which is what keeps the first row's staff-side edge in place and
+    /// what `lyricAnchorCorrectionY` / `lyricCenterShift` recover the row from. Exactly 0 at `s == 1`; callers skip it
+    /// there, without the font measurements.
+    static func lyricScaleRecentering(metrics: StaffMetrics) -> CGFloat {
+        var unit = metrics
+        unit.lyricsScale = 1
+        let provider = FontMetrics.provider
+        let scaled = TextInkGeometry.font(for: .lyricsOdd, metrics: metrics)
+        let base = TextInkGeometry.font(for: .lyricsOdd, metrics: unit)
+        return (provider.ascent(font: scaled) - provider.descent(font: scaled)) / 2
+            - (provider.ascent(font: base) - provider.descent(font: base)) / 2
     }
 
     static func lyricAnchorCorrectionY(

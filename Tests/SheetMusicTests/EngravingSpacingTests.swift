@@ -177,6 +177,38 @@
             #expect(halved < standard)
         }
 
+        @Test("warm cache invalidates widths when lyricsScale changes")
+        func warmCacheInvalidatesWidthsWhenLyricsScaleChanges() {
+            guard #available(macOS 15.0, iOS 16.0, *) else { return }
+            let measure = Measure(voices: [Voice(elements: (0 ..< 4).map { index in
+                VoiceElement.chord(Chord(
+                    duration: .quarter,
+                    notes: [Note(pitch: 60, tpc: 14)],
+                    lyrics: [Lyric(text: "la\(index)", syllabic: .single)],
+                ))
+            })])
+            let measureCount = 4
+            let score = Self.score(measures: Array(repeating: measure, count: measureCount))
+            let cache = LayoutCache()
+            func layout(lyricsScale: CGFloat) {
+                _ = LayoutEngine.layout(
+                    score: score,
+                    options: ScoreViewOptions(
+                        staffSize: 20, wrapToViewWidth: false, includeTitleFrame: false, lyricsScale: lyricsScale,
+                    ),
+                    availableWidth: 800,
+                    cache: cache,
+                )
+            }
+            layout(lyricsScale: 1)
+            #expect(cache.widthMisses == measureCount)
+            layout(lyricsScale: 1.5)
+            #expect(cache.widthMisses == measureCount)
+            // Control: the same scale again is served from the cache, so the misses above came from the scale.
+            layout(lyricsScale: 1.5)
+            #expect(cache.widthMisses == 0)
+        }
+
         @Test("warm cache invalidates widths when spacing changes")
         func cacheIncludesSpacing() {
             guard #available(macOS 15.0, iOS 16.0, *) else { return }

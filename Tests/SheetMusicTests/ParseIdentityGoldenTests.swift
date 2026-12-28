@@ -52,26 +52,30 @@ struct ParseIdentityGoldenTests {
         try ScoreLoader.loadScore(bytes: data, sourceFilename: "fixture", identity: identity)
     }
 
-    private func digest(_ score: Score) -> UInt64 {
-        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-        for id in EditingIdentityInvariants.identifiers(in: score) {
-            for byte in Array("\(id.stringValue);".utf8) {
-                hash ^= UInt64(byte)
-                hash = hash &* 0x0000_0100_0000_01B3
+    #if DEBUG
+        private func digest(_ score: Score) -> UInt64 {
+            var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+            for id in EditingIdentityInvariants.identifiers(in: score) {
+                for byte in Array("\(id.stringValue);".utf8) {
+                    hash ^= UInt64(byte)
+                    hash = hash &* 0x0000_0100_0000_01B3
+                }
             }
+            return hash
         }
-        return hash
-    }
+    #endif
 
     private func staffIDs(_ score: Score) -> [EID] {
         score.parts.flatMap { part in part.staves.indices.map { part.staves.eid(at: $0) } }
     }
 
-    @Test(arguments: Fixture.allCases)
-    private func derivedIdentifiersMatchTheGolden(_ fixture: Fixture) throws {
-        let score = try load(fixture.bytes(), .derivedFromSource)
-        #expect(digest(score) == fixture.expectedDigest, "\(fixture.rawValue) digest \(digest(score))")
-    }
+    #if DEBUG
+        @Test(arguments: Fixture.allCases)
+        private func derivedIdentifiersMatchTheGolden(_ fixture: Fixture) throws {
+            let score = try load(fixture.bytes(), .derivedFromSource)
+            #expect(digest(score) == fixture.expectedDigest, "\(fixture.rawValue) digest \(digest(score))")
+        }
+    #endif
 
     /// The goldens are only worth something if the fixture's staves are minted by the derived actor rather than
     /// carried by the file — a fixture whose staves carry `<eid>` would pin the file's identifiers and say nothing
@@ -85,13 +89,15 @@ struct ParseIdentityGoldenTests {
         #expect(staffIDs(score).allSatisfy { $0.first == actor }, "\(fixture.rawValue) staves carry other IDs")
     }
 
-    @Test(arguments: Fixture.allCases)
-    private func twoDerivedLoadsAgree(_ fixture: Fixture) throws {
-        let data = try fixture.bytes()
-        let first = try load(data, .derivedFromSource)
-        let second = try load(data, .derivedFromSource)
-        #expect(digest(first) == digest(second))
-    }
+    #if DEBUG
+        @Test(arguments: Fixture.allCases)
+        private func twoDerivedLoadsAgree(_ fixture: Fixture) throws {
+            let data = try fixture.bytes()
+            let first = try load(data, .derivedFromSource)
+            let second = try load(data, .derivedFromSource)
+            #expect(digest(first) == digest(second))
+        }
+    #endif
 
     @Test func theDefaultLoadStaysRandom() throws {
         let data = try Fixture.musicXML.bytes()

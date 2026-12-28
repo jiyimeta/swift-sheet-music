@@ -30,34 +30,84 @@ enum OMRPrepNormalize {
     /// detector reads nothing from it and says why.
     static let maximumPixelCount = 64_000_000
 
-    static func normalize(
+    /// The most pixels a page the detector reads through a `View` may have. Nothing that size is allocated — the
+    /// detector samples one tile at a time — so this bounds the time a misread spacing can cost, not memory. A
+    /// continuous-view page is legitimately far over `maximumPixelCount`: the owner's corpus has single pages up to
+    /// 20625 x 926 pt, about 330 MP at 300 dpi, and refusing those (11 px staff spaces scaled up to the model's 12)
+    /// read them as empty. A spacing of a pixel or less still lands past this bound on any real page.
+    static let maximumViewPixelCount = 512_000_000
+
+    /// A normalized page that is never materialized: each pixel is sampled from the deskewed bitmap on demand, with
+    /// exactly the arithmetic `normalize` writes into its bitmap, so a tile read through a view is the tile read
+    /// from that bitmap, byte for byte.
+    struct View {
+        let source: GrayBitmap
+        /// Normalized pixels per deskewed pixel.
+        let scale: Double
+        let width: Int
+        let height: Int
+
+        /// A bitmap read as it is, at scale 1.
+        init(identity bitmap: GrayBitmap) {
+            source = bitmap
+            scale = 1.0
+            width = bitmap.width
+            height = bitmap.height
+        }
+
+        fileprivate init(source: GrayBitmap, scale: Double, width: Int, height: Int) {
+            self.source = source
+            self.scale = scale
+            self.width = width
+            self.height = height
+        }
+
+        subscript(x: Int, y: Int) -> UInt8 {
+            guard scale != 1.0 else { return source[x, y] }
+            let sourceX = (Double(x) + 0.5) / scale - 0.5
+            let sourceY = (Double(y) + 0.5) / scale - 0.5
+            return OMRPrepNormalize.sample(source, x: sourceX, y: sourceY)
+        }
+    }
+
+    static func view(
         _ bitmap: GrayBitmap, staffSpacingPx: Double, targetStaffSpacePx: Double,
-    ) -> Result? {
+        maximumPixelCount: Int = maximumViewPixelCount,
+    ) -> View? {
         guard staffSpacingPx > 0, targetStaffSpacePx > 0 else { return nil }
         let scale = targetStaffSpacePx / staffSpacingPx
-        guard scale != 1.0 else { return Result(bitmap: bitmap, scale: 1.0) }
-        // Sized in `Double` and checked before anything is converted or allocated.
+        guard scale != 1.0 else { return View(identity: bitmap) }
+        // Sized in `Double` and checked before anything is converted.
         let scaledWidth = max(1, (Double(bitmap.width) * scale).rounded())
         let scaledHeight = max(1, (Double(bitmap.height) * scale).rounded())
         guard scaledWidth.isFinite, scaledHeight.isFinite,
               scaledWidth * scaledHeight <= Double(maximumPixelCount)
         else { return nil }
-        let width = Int(scaledWidth)
-        let height = Int(scaledHeight)
-        var pixels = [UInt8](repeating: 255, count: width * height)
-        for y in 0 ..< height {
-            let sourceY = (Double(y) + 0.5) / scale - 0.5
-            for x in 0 ..< width {
-                let sourceX = (Double(x) + 0.5) / scale - 0.5
-                pixels[y * width + x] = sample(bitmap, x: sourceX, y: sourceY)
+        return View(source: bitmap, scale: scale, width: Int(scaledWidth), height: Int(scaledHeight))
+    }
+
+    /// The view written out as a bitmap, for the training prep; bounded by `maximumPixelCount` because this one is
+    /// allocated.
+    static func normalize(
+        _ bitmap: GrayBitmap, staffSpacingPx: Double, targetStaffSpacePx: Double,
+    ) -> Result? {
+        guard let view = view(
+            bitmap, staffSpacingPx: staffSpacingPx, targetStaffSpacePx: targetStaffSpacePx,
+            maximumPixelCount: maximumPixelCount,
+        ) else { return nil }
+        guard view.scale != 1.0 else { return Result(bitmap: bitmap, scale: 1.0) }
+        var pixels = [UInt8](repeating: 255, count: view.width * view.height)
+        for y in 0 ..< view.height {
+            for x in 0 ..< view.width {
+                pixels[y * view.width + x] = view[x, y]
             }
         }
         return Result(
             bitmap: GrayBitmap(
-                pixels: pixels, width: width, height: height,
-                dpi: bitmap.dpi * scale,
+                pixels: pixels, width: view.width, height: view.height,
+                dpi: bitmap.dpi * view.scale,
             ),
-            scale: scale,
+            scale: view.scale,
         )
     }
 

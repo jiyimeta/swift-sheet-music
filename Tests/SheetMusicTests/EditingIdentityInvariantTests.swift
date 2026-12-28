@@ -170,6 +170,113 @@ struct EditingIdentityInvariantTests {
             #expect(after.bare >= before.bare + 1)
             print("Identity gate counts at observation: \(after)")
         }
+
+        /// Every structural identifier of `score`, gathered here without the production walk, so the gate's set is
+        /// compared with something it does not share code with.
+        private func independentlyGathered(_ score: Score) -> [EID] {
+            func all<Value>(_ array: IdentifiedArray<Value>) -> [EID] {
+                array.indices.map { array.eid(at: $0) }
+            }
+            func all(_ notes: ChordNotes) -> [EID] {
+                notes.indices.map { notes.eid(at: $0) }
+            }
+            var result = all(score.parts) + all(score.systemMeasures)
+            for column in score.systemMeasures {
+                result += all(column.elements)
+            }
+            for part in score.parts {
+                result += all(part.staves)
+                for voice in part.staves.flatMap(\.measures).flatMap(\.voices) {
+                    result += all(voice.elements) + all(voice.tuplets)
+                    for case let .chord(chord) in voice.elements {
+                        result += all(chord.graceNotesBefore) + all(chord.graceNotesAfter) + all(chord.notes)
+                        for grace in chord.graceNotesBefore.values + chord.graceNotesAfter.values {
+                            result += all(grace.notes)
+                        }
+                    }
+                }
+            }
+            return result
+        }
+
+        @Test("the gate collects exactly the identifiers the score holds, no more and no fewer")
+        func gateSetIsTheScoresIdentifiers() {
+            var score = GraceIdentityFixtures.score(
+                before: [GraceIdentityFixtures.grace()], after: [GraceIdentityFixtures.grace()],
+            )
+            var ids = EIDAllocator(actor: 42)
+            score.assignMissingIDs(using: &ids)
+            let gathered = independentlyGathered(score)
+            #expect(Set(gathered).count == gathered.count)
+            #expect(EditingIdentityInvariants.check(score, ids: ids, at: .bare) == Set(gathered))
+            #expect(EditingIdentityInvariants.identifiers(in: score).count == gathered.count)
+        }
+
+        @Test("an editor keeps the set its last gate saw, and it is the score's")
+        func keptSetFollowsEverySeam() throws {
+            let editor = ScoreEditor(score: score())
+            // Nothing is kept until a seam's gate has run.
+            #expect(editor.checkedIdentifiersForTesting == nil)
+            try editor.apply(InsertMeasure(measureIndex: 1))
+            #expect(editor.checkedIdentifiersForTesting == Set(EditingIdentityInvariants.identifiers(in: editor.score)))
+            try editor.undo()
+            #expect(editor.checkedIdentifiersForTesting == Set(EditingIdentityInvariants.identifiers(in: editor.score)))
+            try editor.redo()
+            #expect(editor.checkedIdentifiersForTesting == Set(EditingIdentityInvariants.identifiers(in: editor.score)))
+        }
+
+        /// Inserts a measure, then refuses: a command that moved the score before it threw.
+        private struct MovesThenThrows: EditCommand {
+            let inner = InsertMeasure(measureIndex: 1)
+
+            var affectedLocation: VoiceElementID {
+                inner.affectedLocation
+            }
+
+            func apply(to score: inout Score, ids: inout EIDAllocator) throws -> any EditCommand {
+                try inner.apply(to: &score, ids: &ids)
+                throw Self.refused(.nothingToUndo)
+            }
+        }
+
+        @Test("a command that throws after moving the score leaves no kept set for the next seam")
+        func throwingCommandDropsTheKeptSet() throws {
+            let editor = ScoreEditor(score: score())
+            try editor.apply(InsertMeasure(measureIndex: 1))
+            #expect(editor.checkedIdentifiersForTesting != nil)
+            #expect(throws: SheetMusicError.self) { try editor.apply(MovesThenThrows()) }
+            // The throw left an extra measure behind; a kept set from before it would now be stale. Required, so a
+            // regression stops here rather than at the next undo's assert, which would take the test process down.
+            try #require(editor.checkedIdentifiersForTesting == nil)
+            // The next apply takes a fresh "before" set; its undo's restore assertion would trap the process on a
+            // stale one, so completing the undo is the check.
+            try editor.apply(InsertMeasure(measureIndex: 1))
+            try editor.undo()
+            #expect(editor.checkedIdentifiersForTesting == Set(EditingIdentityInvariants.identifiers(in: editor.score)))
+        }
+
+        /// An edit whose inverse moves the score, then refuses: an undo that throws partway.
+        private struct UndoMovesThenThrows: EditCommand {
+            let inner = InsertMeasure(measureIndex: 1)
+
+            var affectedLocation: VoiceElementID {
+                inner.affectedLocation
+            }
+
+            func apply(to score: inout Score, ids: inout EIDAllocator) throws -> any EditCommand {
+                try inner.apply(to: &score, ids: &ids)
+                return MovesThenThrows()
+            }
+        }
+
+        @Test("an undo that throws after moving the score leaves no kept set either")
+        func throwingUndoDropsTheKeptSet() throws {
+            let editor = ScoreEditor(score: score())
+            try editor.apply(UndoMovesThenThrows())
+            #expect(editor.checkedIdentifiersForTesting != nil)
+            #expect(throws: SheetMusicError.self) { try editor.undo() }
+            try #require(editor.checkedIdentifiersForTesting == nil)
+        }
     #endif
 
     private func callsBareApply(_ source: String) -> Bool {

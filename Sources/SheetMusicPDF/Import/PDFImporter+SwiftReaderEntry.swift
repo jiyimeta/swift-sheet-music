@@ -38,6 +38,9 @@ extension PDFImporter {
     ) throws -> Score {
         warnEntryPointDoesNotRasterize("parseUsingSwiftReader", options: options)
         let walk = try walkOrThrow(pdfData: pdfData)
+        recordWalk(
+            options.report, pageCount: walk.pageCount, walked: walk.content, attributes: walk.attributes,
+        )
         return try buildScore(
             pageCount: walk.pageCount,
             walked: walk.content,
@@ -58,6 +61,9 @@ extension PDFImporter {
     ) throws -> (score: Score, geometry: PDFScoreGeometry) {
         warnEntryPointDoesNotRasterize("parseWithGeometryUsingSwiftReader", options: options)
         let walk = try walkOrThrow(pdfData: pdfData)
+        recordWalk(
+            options.report, pageCount: walk.pageCount, walked: walk.content, attributes: walk.attributes,
+        )
         let collector = PDFGeometryCollector()
         let score = try buildScore(
             pageCount: walk.pageCount,

@@ -124,5 +124,29 @@
             #expect(disagreed.isEmpty, "\(disagreed.prefix(10))")
             #expect(checked > 0, "no render under \(root) recorded a source_id — nothing was checked")
         }
+
+        /// `train.py --split-map`'s rule: a mapped source takes the map's split for EVERY page, here against
+        /// pages the hash puts in train (`cov_clef_changes` page 4 under 20260811, from the table above).
+        @Test("a split map overrides the hash for the sources it names")
+        func aSplitMapOverridesTheHash() throws {
+            let overrides = try OMRDatasetSplit.overrides(json: Data(#"{"cov_clef_changes": "test"}"#.utf8))
+            #expect(OMRDatasetSplit.of(sourceId: "cov_clef_changes", pageIndex: 4, seed: 20_260_811) == .train)
+            #expect(
+                OMRDatasetSplit.of(
+                    sourceId: "cov_clef_changes", pageIndex: 4, seed: 20_260_811, overrides: overrides,
+                ) == .test,
+            )
+            #expect(
+                OMRDatasetSplit.of(sourceId: "tex_0076", pageIndex: 0, seed: 20_260_811, overrides: overrides)
+                    == .train,
+            )
+        }
+
+        @Test("a split map naming no split is refused")
+        func aSplitMapNamingNoSplitIsRefused() {
+            #expect(throws: OMRDatasetSplit.UnknownSplit.self) {
+                try OMRDatasetSplit.overrides(json: Data(#"{"src_0": "holdout"}"#.utf8))
+            }
+        }
     }
 #endif

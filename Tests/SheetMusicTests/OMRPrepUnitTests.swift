@@ -110,6 +110,8 @@
             #expect(OMRPrepNormalize.normalize(
                 page, staffSpacingPx: 0.1, targetStaffSpacePx: 12,
             ) == nil)
+            // 14.4 GP: past the view's time bound too, so the detector does not spend hours on a misread.
+            #expect(OMRPrepNormalize.view(page, staffSpacingPx: 0.1, targetStaffSpacePx: 12) == nil)
         }
 
         @Test func aSpacingSoSmallTheScaleIsInfiniteIsRefused() {
@@ -117,6 +119,20 @@
             #expect(OMRPrepNormalize.normalize(
                 page, staffSpacingPx: .leastNonzeroMagnitude, targetStaffSpacePx: 12,
             ) == nil)
+            #expect(OMRPrepNormalize.view(
+                page, staffSpacingPx: .leastNonzeroMagnitude, targetStaffSpacePx: 12,
+            ) == nil)
+        }
+
+        /// A continuous-view page: 9000 x 2000 px with 6 px staff spaces normalizes to 72 MP, past the bitmap budget,
+        /// and was read as empty when the detector normalized into a bitmap (5 of the 200-file eval's long pages). The
+        /// detector reads it through a view instead, which allocates nothing of that size.
+        @Test func aContinuousPagePastTheBitmapBudgetIsStillReadThroughAView() throws {
+            let page = RasterTestBitmaps.blank(widthPx: 9000, heightPx: 2000, dpi: 300)
+            #expect(OMRPrepNormalize.normalize(page, staffSpacingPx: 6, targetStaffSpacePx: 12) == nil)
+            let view = try #require(OMRPrepNormalize.view(page, staffSpacingPx: 6, targetStaffSpacePx: 12))
+            #expect(view.width == 18000)
+            #expect(view.height == 4000)
         }
 
         /// The budget is for misreads, not for low-resolution scans: a coarse page whose staff space is half the
@@ -275,10 +291,13 @@
 
         @Test func vocabularyIsReachableFromSourcesAndStillFrozen() {
             let table = OMRGlyphVocabulary.trainable
-            #expect(table.count == 62)
+            #expect(table.count == 82)
             #expect(table.first == "brace")
-            #expect(table.last == "ornament")
-            // Hand-pasting 62 entries can duplicate one and drop another while
+            // The 62 classes run6 was trained on end at "ornament"; the 20 appended in docs/omr-classes-2026-12.md
+            // follow it.
+            #expect(table[61] == "ornament")
+            #expect(table.last == "articTenutoStaccato")
+            // Hand-pasting 82 entries can duplicate one and drop another while
             // keeping the count right; a Set comparison catches exactly that.
             #expect(Set(table).count == table.count, "the table has a duplicate entry")
             // Spot-check interior indices, because count/first/last are all blind

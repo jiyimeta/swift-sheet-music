@@ -183,7 +183,9 @@ struct SetGraceNotesIdentityTests {
         #expect(result.graceNotesBefore.count == 2)
         let noteIDs = result.graceNotesBefore.values.map { $0.notes.eid(at: 0) }
         #expect(Set(noteIDs).count == 2, "each minted grace slot must mint its own notes")
-        #expect(EditingIdentityInvariants.hasUniqueIDs(editor.score))
+        #if DEBUG
+            #expect(EditingIdentityInvariants.hasUniqueIDs(editor.score))
+        #endif
     }
 
     @Test func movingValueBetweenListsMintsInsteadOfMatchingAcrossLists() throws {

@@ -25,6 +25,8 @@
         struct Outcome: Equatable {
             var pages = 0
             var glyphs = 0
+            /// Boxes written to `ignore_regions_px`, summed over pages (`OMRPrepTargets.isIgnored`).
+            var ignoreRegions = 0
             var droppedNoBBox = 0
             var skippedNoStaff = 0
             /// A page whose measured staff spacing was so small that
@@ -130,14 +132,18 @@
             let oversize = glyphs.count {
                 $0.advancePx > Double(tile) || $0.renderedSizePx > Double(tile)
             }
+            let ignoreRegions = OMRPrepTargets.ignoreRegions(
+                page: page, transform: analysis.transform, scale: normalized.scale,
+            )
             let meta = try renderMeta(dir: dir)
             try writePreppedPage(
-                normalized: normalized, glyphs: glyphs, pageIndex: page.page.index,
+                normalized: normalized, targets: (glyphs, ignoreRegions), pageIndex: page.page.index,
                 meta: meta, prepRoot: prepRoot, staffSpacePx: staffSpacePx,
                 deskewed: deskewed, deskewDegrees: analysis.deskewDegrees,
             )
             totals.pages += 1
             totals.glyphs += glyphs.count
+            totals.ignoreRegions += ignoreRegions.count
             totals.droppedNoBBox += droppedNoBBox
             totals.oversize += oversize
         }
@@ -228,7 +234,8 @@
         /// Writes `<prepRoot>/<render_id>/page_<n>.prep.{png,json}`,
         /// creating `<prepRoot>/<render_id>/` as needed.
         private static func writePreppedPage(
-            normalized: OMRPrepNormalize.Result, glyphs: [OMRPrepPage.Glyph], pageIndex: Int,
+            normalized: OMRPrepNormalize.Result, targets: (glyphs: [OMRPrepPage.Glyph], ignore: [[Double]]),
+            pageIndex: Int,
             meta: (renderId: String, sourceId: String, face: String), prepRoot: String,
             staffSpacePx: Double, deskewed: GrayBitmap, deskewDegrees: Double,
         ) throws {
@@ -248,7 +255,8 @@
                     sourceWidthPx: deskewed.width, sourceHeightPx: deskewed.height,
                     sourceDpi: deskewed.dpi, deskewDegrees: deskewDegrees,
                 ),
-                glyphs: glyphs,
+                glyphs: targets.glyphs,
+                ignoreRegionsPx: targets.ignore.isEmpty ? nil : targets.ignore,
             )
             try OMRPrepSchema.encodeCanonical(prepPage)
                 .write(to: outDir.appendingPathComponent("\(stem).prep.json"))

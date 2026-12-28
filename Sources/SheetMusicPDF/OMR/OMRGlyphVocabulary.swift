@@ -2,8 +2,8 @@ import Foundation
 import SheetMusicCore
 
 /// Stable string names for `SMuFLSemantic` cases — the label-format
-/// class vocabulary (spec §7.1). The DETECTOR vocabulary is the 64
-/// concrete classes below; `stem` / `staff5Lines` / `unknownXXXX` are
+/// class vocabulary (spec §7.1). The DETECTOR vocabulary is the
+/// concrete classes below (64, then 84 from 2026-12); `stem` / `staff5Lines` / `unknownXXXX` are
 /// also representable but excluded from the detector vocabulary.
 ///
 /// `className(for:)` is TOTAL: every `SMuFLSemantic` value maps to a
@@ -42,10 +42,15 @@ import SheetMusicCore
 /// table via `@testable import SheetMusicPDF`.
 ///
 /// FROZEN. `classes` in an exported `model.json` must equal `trainable`
-/// exactly, in order — a model whose class 7 means something other than
+/// in order — a model whose class 7 means something other than
 /// this table's class 7 builds a plausible-looking score out of the wrong
 /// symbols, with no crash and no diagnostic. `OMRModelManifest.checkVocabulary`
-/// is the gate; this is the reference it checks against.
+/// is the gate; this is the reference it checks against. A model from before
+/// the last append carries a PREFIX of `trainable`, and is accepted.
+///
+/// Since 2026-12 the table is no longer one row per semantic: the SPLIT rows
+/// (`splitClassByCodepoint`) share a semantic with an older row, so
+/// class → semantic is many-to-one, and semantic → class names the OLDER row.
 enum OMRGlyphVocabulary {
     /// (className, semantic) — one row per detector class.
     static let detectorTable: [(className: String, semantic: SMuFLSemantic)] = [
@@ -113,6 +118,49 @@ enum OMRGlyphVocabulary {
         ("dynamic", .dynamic),
         ("articulation", .articulation),
         ("ornament", .ornament),
+        // --- Appended 2026-12 (docs/omr-classes-2026-12.md). ---
+        // Tempo-mark notes keep the semantic the vector walk gives them, so a raster reading ignores them exactly as
+        // a vector one does; the classes exist so the detector stops calling them noteheads.
+        ("metNoteQuarterUp", .unknown(0xECA5)),
+        ("metNoteHalfUp", .unknown(0xECA3)),
+        ("metNote8thUp", .unknown(0xECA7)),
+        ("metAugmentationDot", .unknown(0xECB7)),
+        ("tuplet3", .tupletDigit(3)),
+        ("tuplet5", .tupletDigit(5)),
+        ("tuplet6", .tupletDigit(6)),
+        ("repeat1Bar", .measureRepeat),
+        // SPLIT classes: each shares a coarse semantic with an older row, so a reading treats it as that row does;
+        // the label exporter names them by codepoint (`splitClassByCodepoint`).
+        ("noteheadDiamondBlack", .noteheadBlack),
+        ("noteheadTriangleDownBlack", .noteheadBlack),
+        ("noteheadCircleX", .noteheadXBlack),
+        ("dynamicPiano", .dynamic),
+        ("dynamicMezzo", .dynamic),
+        ("dynamicForte", .dynamic),
+        ("dynamicSforzando", .dynamic),
+        ("dynamicZ", .dynamic),
+        ("articStaccato", .articulation),
+        ("articTenuto", .articulation),
+        ("articAccent", .articulation),
+        ("articTenutoStaccato", .articulation),
+    ]
+
+    /// The SPLIT classes' codepoints: a glyph drawn with one of these is labeled with this class, not with the class
+    /// its semantic names (`dynamic`, `articulation`, `noteheadBlack`, …). Above and below forms are one class. Every
+    /// other glyph of those semantics keeps the older class.
+    static let splitClassByCodepoint: [UInt32: String] = [
+        0xE0DB: "noteheadDiamondBlack",
+        0xE0C7: "noteheadTriangleDownBlack",
+        0xE0B3: "noteheadCircleX",
+        0xE520: "dynamicPiano",
+        0xE521: "dynamicMezzo",
+        0xE522: "dynamicForte",
+        0xE524: "dynamicSforzando",
+        0xE525: "dynamicZ",
+        0xE4A2: "articStaccato", 0xE4A3: "articStaccato",
+        0xE4A4: "articTenuto", 0xE4A5: "articTenuto",
+        0xE4A0: "articAccent", 0xE4A1: "articAccent",
+        0xE4B2: "articTenutoStaccato", 0xE4B3: "articTenutoStaccato",
     ]
 
     static let detectorVocabulary: [String] = detectorTable.map(\.className)
@@ -120,8 +168,9 @@ enum OMRGlyphVocabulary {
     private static let semanticByName: [String: SMuFLSemantic] =
         Dictionary(uniqueKeysWithValues: detectorTable.map { ($0.className, $0.semantic) })
 
-    /// The 62 trainable classes, in frozen table order. The model's
-    /// class index IS this array's index.
+    /// The trainable classes (62, then 82 from 2026-12), in frozen table order. The model's
+    /// class index IS this array's index. A model trained before classes were appended carries a prefix of this
+    /// list, which `OMRModelManifest` accepts: decode indexes the model's own `classes`.
     ///
     /// (Task 3 note, not in the original comment): concretely this is
     /// `detectorVocabulary` minus the two UNREACHABLE rows (`fine`,
@@ -191,6 +240,26 @@ enum OMRGlyphVocabulary {
         "dynamic",
         "articulation",
         "ornament",
+        "metNoteQuarterUp",
+        "metNoteHalfUp",
+        "metNote8thUp",
+        "metAugmentationDot",
+        "tuplet3",
+        "tuplet5",
+        "tuplet6",
+        "repeat1Bar",
+        "noteheadDiamondBlack",
+        "noteheadTriangleDownBlack",
+        "noteheadCircleX",
+        "dynamicPiano",
+        "dynamicMezzo",
+        "dynamicForte",
+        "dynamicSforzando",
+        "dynamicZ",
+        "articStaccato",
+        "articTenuto",
+        "articAccent",
+        "articTenutoStaccato",
     ]
 
     /// `"restOther"` deliberately returns `nil` — it has no unique inverse,

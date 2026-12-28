@@ -42,7 +42,7 @@ extension EditCommand {
         assert(!score.hasUnassignedIDs, "command dropped element identifiers")
         #if DEBUG
             // Gate 5's coverage and deliberate low-level test bypass are documented at check(_:ids:at:).
-            EditingIdentityInvariants.check(score, ids: ids, at: .bare)
+            _ = EditingIdentityInvariants.check(score, ids: ids, at: .bare)
         #endif
         return inverse
     }

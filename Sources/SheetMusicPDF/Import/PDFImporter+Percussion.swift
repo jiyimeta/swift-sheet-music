@@ -56,6 +56,13 @@ extension PDFImporter {
         let stepsAbove = halfStep > 0
             ? Int(((noteheadY - anchor.bottomY) / halfStep).rounded())
             : 0
+        return percussionMidi(stepsAbove: stepsAbove, isX: isX)
+    }
+
+    /// The drum `percussionMidi(noteheadY:isX:anchor:)` reads at `stepsAbove` half-steps above the bottom staff line
+    /// (`8 - line` in MuseScore's drumset terms) with a cross or a round notehead. One key per slot: the drums that
+    /// share a slot cannot be told apart on the page.
+    static func percussionMidi(stepsAbove: Int, isX: Bool) -> Int {
         if isX {
             // Cross noteheads: hi-hats / cymbals (upper staff & above) +
             // side stick (mid staff) + pedal hi-hat (below staff).

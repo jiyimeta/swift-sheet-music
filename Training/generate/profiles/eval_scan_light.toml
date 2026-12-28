@@ -1,0 +1,27 @@
+# Evaluation profile: a clean office scan. Fixed severity, parameters chosen to
+# differ from `scanner.toml` (see `eval_s0.toml`). Stages draw their value
+# from the range given here with a per-page seed, so the corpus is
+# reproducible byte for byte.
+
+[[stage]]
+name = "rotate"
+max_deg = 0.8
+
+[[stage]]
+name = "gaussian_blur"
+sigma_lo = 0.5
+sigma_hi = 0.8
+
+[[stage]]
+name = "noise"
+gauss_sigma = 5.0
+salt_pepper = 0.0
+
+[[stage]]
+name = "illumination_gradient"
+max_drop = 0.10
+
+[[stage]]
+name = "jpeg_roundtrip"
+quality_lo = 70
+quality_hi = 85

@@ -46,6 +46,28 @@ extension PDFImporter {
         return options.omrRenderDPI
     }
 
+    /// US Letter's short edge in points, the wider of the two papers `omrRenderDPI` is tuned for (A4's is 595).
+    static let referenceShortEdgePt: Double = 612
+
+    /// The resolution one page is rasterized at: `base`, unless the page's short edge is wider than Letter's, in which
+    /// case that edge gets the pixels Letter's would at `base` and no more.
+    ///
+    /// An image turned into a PDF often gets a page as large in points as the image is in pixels (`sips`,
+    /// `PDFPage(image:)` and many "image to PDF" tools do this), so a 1696 × 2400 px scan of an A4 page arrives as a
+    /// 1696 × 2400 pt page. At `base` it would render at 7067 × 10000 px: the image upscaled four times, which adds no
+    /// ink and costs time quadratically. Real paper larger than Letter loses resolution in proportion, which leaves its
+    /// staff spacing near an ordinary page's at `base`.
+    ///
+    /// The SHORT edge decides, because a continuous score — MuseScore's continuous view, a scroll — is long on one axis
+    /// only. Capped on its long edge, a 21189 × 484 pt single-system page rendered at 12 dpi, 80 px tall, and read as
+    /// no staff, though its staves are engraved at ordinary size. A page's short edge spans one system's width or one
+    /// system's height, so it scales with the engraving on a paper page, an image-sized page and a scroll alike.
+    static func rasterDPI(base: Double, pageSize: CGSize) -> Double {
+        let shortEdge = Double(min(pageSize.width, pageSize.height))
+        guard shortEdge > referenceShortEdgePt else { return base }
+        return base * referenceShortEdgePt / shortEdge
+    }
+
     /// Reads every page the vector walker found no music on.
     ///
     /// "No music" means no classified glyph, NOT no content. A page whose
@@ -87,8 +109,12 @@ extension PDFImporter {
             // outlined engraving is nothing BUT paths; counting either as
             // music would decline exactly the pages this path exists to read.
             let hasMusic = walked.glyphs.contains { $0.geometry.pageIndex == index }
-            guard !hasMusic else { continue }
+            guard !hasMusic else {
+                recordPageReading(options.report, page: index, .vectorMusic)
+                continue
+            }
             guard let page = document.page(at: index)?.pageRef else {
+                recordPageReading(options.report, page: index, .rasterFailed)
                 options.diagnostics?(PDFImportDiagnostic(
                     severity: .warning, location: "page \(index)",
                     message: "OMR: this page has no vector music and cannot be rasterized "
@@ -96,14 +122,16 @@ extension PDFImporter {
                 ))
                 continue
             }
-            let result: (walked: WalkedContent, pageSize: CGSize)
+            let result: (walked: WalkedContent, pageSize: CGSize, detections: Int, scoreSum: Double)
             do {
-                let bitmap = try PDFPageRasterizer.bitmap(page: page, dpi: dpi)
+                let pageDPI = rasterDPI(base: dpi, pageSize: page.getBoxRect(.mediaBox).size)
+                let bitmap = try PDFPageRasterizer.bitmap(page: page, dpi: pageDPI)
                 result = try RasterFrontEnd.page(
                     bitmap: bitmap, pageIndex: index, detector: detector,
                     diagnostics: options.diagnostics,
                 )
             } catch {
+                recordPageReading(options.report, page: index, .rasterFailed)
                 // Same shape as the missing-`CGPDFPage` case above: say what
                 // was lost, and leave the page as the vector walk left it.
                 options.diagnostics?(PDFImportDiagnostic(
@@ -115,6 +143,7 @@ extension PDFImporter {
                 continue
             }
             guard !result.walked.glyphs.isEmpty || !result.walked.paths.isEmpty else {
+                recordPageReading(options.report, page: index, .rasterNothing)
                 // Nothing was read. Leave the page exactly as the vector walk
                 // left it — in particular its mediaBox page size, which any
                 // text the walker DID find on it is measured against.
@@ -122,10 +151,16 @@ extension PDFImporter {
                 continue
             }
             rasterPages.insert(index)
+            recordPageReading(options.report, page: index, .rasterMusic)
+            recordRasterDetections(options.report, count: result.detections, scoreSum: result.scoreSum)
             walked.paths.removeAll { $0.pageIndex == index }
             walked.curves.removeAll { $0.pageIndex == index }
             walked.glyphs += result.walked.glyphs
             walked.paths += result.walked.paths
+            walked.curves += result.walked.curves
+            // The tuplet numbers the detector found, as text (`RasterFrontEnd.splittingTupletDigits`). Added to, not
+            // replacing, whatever text the vector walk found here: a scan's OCR layer stays as it was.
+            walked.texts += result.walked.texts
             // The analysis's own frame, never the mediaBox: on a resampled page
             // they differ, and mixing them shifts paths relative to glyphs.
             pageSizes[index] = result.pageSize

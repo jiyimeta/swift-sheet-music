@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import SheetMusicCore
 import SheetMusicFoundation
 import SheetMusicLayout
@@ -181,6 +182,12 @@ public struct LayoutOptionsWire {
     /// constructor gets `= null`, so every host built before it compiles unchanged.
     public var revealedStaff: RevealedStaffWire?
 
+    /// Multiplier on every lyric size (`ScoreViewOptions.lyricsScale`). `nil`, the default, is `1`: an old blob decodes
+    /// with `nil`, and the generated Kotlin constructor gets `= null`, so every host built before it compiles
+    /// unchanged. Encoders write `nil` at `1`, so the bytes of a default layout do not change. The engine reads a value
+    /// that is not finite or not positive as `1`.
+    public var lyricsScale: Double?
+
     // swiftlint:disable:next function_default_parameter_at_end
     public init(
         layoutMode: UInt8,
@@ -202,6 +209,7 @@ public struct LayoutOptionsWire {
         spacing: EngravingSpacingWire? = nil,
         writtenPitch: UInt8 = 0,
         revealedStaff: RevealedStaffWire? = nil,
+        lyricsScale: Double? = nil,
     ) {
         self.layoutMode = layoutMode
         self.staffSize = staffSize
@@ -222,6 +230,7 @@ public struct LayoutOptionsWire {
         self.spacing = spacing
         self.writtenPitch = writtenPitch
         self.revealedStaff = revealedStaff
+        self.lyricsScale = lyricsScale
     }
 }
 

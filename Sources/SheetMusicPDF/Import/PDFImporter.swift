@@ -47,6 +47,7 @@ public enum PDFImporter {
             throw refuseEmptyContent(options: options)
         }
         let classified = walked.glyphs
+        recordGlyphTiers(options.report, glyphs: classified)
         emitUnknownGlyphDiagnostics(classified, options: options)
         emitUndecodedCodeDiagnostics(walked.undecodedCodes, options: options)
 
@@ -164,18 +165,21 @@ public enum PDFImporter {
         guard sizes.count >= 8 else { return 0 }
         let median = sizes[sizes.count / 2]
         guard median > 0 else { return 0 }
-        return median * 0.85
+        return median * graceSizeRatio
     }
+
+    /// The share of a full notehead's rendered size below which a notehead is a grace note.
+    static let graceSizeRatio: CGFloat = 0.85
 
     /// Emit one `.info` diagnostic per `.unknown` SMuFL codepoint.
     static func emitUnknownGlyphDiagnostics(
         _ classified: [ClassifiedGlyph],
         options: PDFImportOptions,
     ) {
-        guard let cb = options.diagnostics else { return }
         for g in classified {
             if case let .unknown(cp) = g.semantic {
-                cb(PDFImportDiagnostic(
+                options.report?.update { $0.unknownMusicGlyphs += 1 }
+                options.diagnostics?(PDFImportDiagnostic(
                     severity: .info,
                     location: "page \(g.geometry.pageIndex)",
                     message: "Unknown SMuFL codepoint U+\(String(cp, radix: 16, uppercase: true))",
@@ -234,7 +238,6 @@ public enum PDFImporter {
         _ tallies: [UndecodedCodeTally],
         options: PDFImportOptions,
     ) {
-        guard let cb = options.diagnostics else { return }
         for t in tallies {
             var dropped: [String] = []
             if t.unmappedCodes > 0 {
@@ -246,7 +249,8 @@ public enum PDFImporter {
                     + "show string that ended part-way through a code")
             }
             guard !dropped.isEmpty else { continue }
-            cb(PDFImportDiagnostic(
+            options.report?.update { $0.droppedTextGlyphs += 1 }
+            options.diagnostics?(PDFImportDiagnostic(
                 severity: .warning,
                 location: "page \(t.pageIndex), font \(t.fontName)",
                 message: "Dropped " + dropped.joined(separator: " and "),

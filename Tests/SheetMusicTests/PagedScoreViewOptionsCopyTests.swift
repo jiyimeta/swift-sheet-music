@@ -27,6 +27,7 @@
                 showsInvisibleElements: true,
                 measureNumbers: .interval(every: 4),
                 lyricsVisible: false,
+                lyricsScale: 1.5,
                 fixedLayoutWidth: 777,
                 spacing: EngravingSpacing(
                     minNoteDistance: 0.3,

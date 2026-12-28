@@ -40,7 +40,7 @@ extension RasterPage {
     /// Shortest beam, in staff spaces. Measured min = p01 = 1.300 over
     /// 22,725 beams — the hook of a dotted-eighth pair — so a 1.5 sp gate
     /// would have discarded every one of them. 1.1 leaves room for
-    /// erosion to shorten the ink.
+    /// erosion to shorten the ink. A shorter beamlet on a stem: `isBeamlet`.
     static let beamMinExtentInSpaces = 1.1
 
     /// Steepest beam. Measured max = 0.200, p99 = 0.146.
@@ -82,6 +82,25 @@ extension RasterPage {
     /// covers it with margin and is far below the shortest beam.
     static let beamBridgeInSpaces = 0.35
 
+    /// Most beam levels a slab may gain from one column to the next.
+    ///
+    /// A beamed stem is short, so the run where it crosses its beam (beam,
+    /// stem and the ink at the stem's far end) can land on the three- or
+    /// four-level rung after all. Taking that column linked the beam to
+    /// that far-end ink, usually the notehead, whose narrow ends at 12 px
+    /// per staff space are one beam thick. The median relabels the stem
+    /// column but not its geometry, so `bandFit` saw end columns 2 to 2.5
+    /// sp off the line, tilted past what the trimmed refit keeps, and
+    /// dropped the beam: every note under it read as a quarter. Measured
+    /// 2026-12-20: clean raster full-note F1 0.9144 -> 0.9321 (val) and
+    /// 0.9194 -> 0.9396 (test), 124 songs up 0.5 pt or more, none down,
+    /// vector rows identical.
+    ///
+    /// Real stacks grow a level at a time. Two secondary beams starting at
+    /// one stem open their own slab, where `constantLevelIntervals` splits
+    /// anyway; the refused stem column is bridged like any other stem.
+    static let beamMaxLevelStep = 1
+
     /// Thin, straight, near-horizontal slabs, fitted into `BeamQuad`s,
     /// with fused stacks split back into their levels.
     ///
@@ -99,6 +118,7 @@ extension RasterPage {
     /// stacked beam rather than only by the 2–7% that happen to fuse.
     static func beamSegments(
         _ mask: InkMask, spacingPx: Double, transform: PageTransform, pageIndex: Int,
+        staffLines: [StaffLineBand] = [],
     ) -> [PathSegment] {
         let slabs = linkSlabs(mask, spacingPx: spacingPx)
         let minExtentPx = beamMinExtentInSpaces * spacingPx
@@ -108,6 +128,7 @@ extension RasterPage {
             for interval in constantLevelIntervals(slab) {
                 guard let first = interval.first, let last = interval.last,
                       Double(last.x - first.x + 1) >= minExtentPx
+                      || isBeamlet(interval, mask: mask, spacingPx: spacingPx)
                 else {
                     RasterBeamProbe.noteInterval(
                         interval, spacingPx: spacingPx, drop: .short,
@@ -117,7 +138,7 @@ extension RasterPage {
                 }
                 out += quads(
                     for: interval, mask: mask, spacingPx: spacingPx,
-                    transform: transform, pageIndex: pageIndex,
+                    transform: transform, pageIndex: pageIndex, staffLines: staffLines,
                 )
             }
         }
@@ -246,6 +267,7 @@ extension RasterPage {
                     slab.take(rung)
                 } else if let i = runs.indices.first(where: {
                     !consumed[$0] && runs[$0].y0 <= slab.y1 && runs[$0].y1 >= slab.y0
+                        && runs[$0].levels <= slab.levels + beamMaxLevelStep
                 }) {
                     if RasterBeamProbe.enabled {
                         RasterBeamProbe.noteTake(

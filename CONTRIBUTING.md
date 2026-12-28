@@ -109,6 +109,15 @@ shape first, and save the major for a release that earns the number on its own.
   `showsLyrics` with no declared default, and although the wire stayed readable,
   the generated Kotlin constructor gained a required ninth parameter and every
   Kotlin host stopped compiling against a release meant to be compatible.
+- **Kotlin's `AndroidPlaybackEngine.JniBridge` is a public interface too.**
+  Never change the parameters of a method it already has. Add an overload of
+  the same name with a default body that forwards to the existing method, so a
+  bridge written against the old interface still compiles and keeps its old
+  behavior; the production bridge implements both. `4.27.0` changed two methods
+  in place on `main` and had to be turned into overloads before the tag. The
+  native pair underneath — the Swift `native*` entry points and the internal
+  Kotlin `SheetMusicAudioJNI` — ships its `.so` and AAR from the same release,
+  so it may change in place.
 - **Deprecated API is removed at the next major**, not before, and the
   CHANGELOG entry that deprecates something says which release will drop it.
 - Mark a genuinely breaking commit with `!` in its type (`feat(selection)!:`)

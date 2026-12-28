@@ -34,6 +34,7 @@
         /// `1.0` is the score's native tempo; the slider spans `0.5…2.0×`.
         @Binding var playbackRate: Double
         @Binding var showsInvisibleElements: Bool
+        @Binding var lyricsScale: Double
         @Binding var useFixedLayoutWidth: Bool
         @Binding var honorAuthoredHiding: Bool
         @Binding var transposeSemitones: Int
@@ -249,6 +250,14 @@
                     )
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Lyrics size: \(Int((lyricsScale * 100).rounded())) %")
+                        Slider(value: $lyricsScale, in: 1 ... 2, step: 0.05)
+                    }
+                    .disabled(score == nil)
+                    Text("Engraves lyrics larger and lays the score out again (`ScoreViewOptions.lyricsScale`).")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     Toggle(isOn: $honorAuthoredHiding) {
                         Label(
                             "Honor authored <show>",

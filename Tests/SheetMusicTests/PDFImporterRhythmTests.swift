@@ -287,6 +287,58 @@
             #expect(rhythm[1].chord.notes.count == 1)
         }
 
+        /// A whole-note chord has no stem to share; its heads are one chord because they share a column. Split, each
+        /// head became a whole note of its own after the previous one, and the rest of the voice moved back by a bar.
+        @Test func stemlessWholeNoteHeadsInOneColumnFormOneChord() {
+            let (g1, dp1) = notehead(x: 100, y: 495, kind: .noteheadWhole, midi: 74)
+            let (g2, dp2) = notehead(x: 100, y: 505, kind: .noteheadWhole, midi: 67)
+            let m = makeMeasure(glyphs: [g1, g2])
+            let rhythm = PDFImporter.decodeRhythm(
+                measure: m, decoded: [dp1, dp2], paths: [],
+            )
+            #expect(rhythm.count == 1)
+            #expect(rhythm.first?.chord.notes.count == 2)
+            #expect(rhythm.first?.chord.duration == .whole)
+        }
+
+        /// A second in a whole-note chord is drawn mirrored, one head width off the column — still one chord.
+        @Test func aMirroredSecondInAStemlessChordJoinsIt() {
+            let (g1, dp1) = notehead(x: 100, y: 500, kind: .noteheadWhole, midi: 71)
+            let (g2, dp2) = notehead(x: 105, y: 497.5, kind: .noteheadWhole, midi: 72)
+            let m = makeMeasure(glyphs: [g1, g2])
+            let rhythm = PDFImporter.decodeRhythm(
+                measure: m, decoded: [dp1, dp2], paths: [],
+            )
+            #expect(rhythm.count == 1)
+            #expect(rhythm.first?.chord.notes.count == 2)
+        }
+
+        /// Stemless heads two spaces apart are not a chord: they are past the chord-mate window.
+        @Test func stemlessHeadsTwoSpacesApartStaySeparate() {
+            let (g1, dp1) = notehead(x: 100, y: 500, kind: .noteheadWhole, midi: 71)
+            let (g2, dp2) = notehead(x: 110, y: 495, kind: .noteheadWhole, midi: 74)
+            let m = makeMeasure(glyphs: [g1, g2])
+            let rhythm = PDFImporter.decodeRhythm(
+                measure: m, decoded: [dp1, dp2], paths: [],
+            )
+            #expect(rhythm.count == 2)
+        }
+
+        /// A stemmed head within a stemless lead's chord-mate window is another voice's: the lead takes only stemless
+        /// mates. The quarter's stem stands past the whole note's stem window, so the whole note has none.
+        @Test func aStemlessLeadDoesNotTakeAStemmedHeadAtItsX() {
+            let (whole, dpWhole) = notehead(x: 100, y: 490, kind: .noteheadWhole, midi: 64)
+            let (black, dpBlack) = notehead(x: 103, y: 510, midi: 77)
+            let stems = [stem(x: 108, yMin: 510, yMax: 540)]
+            let m = makeMeasure(glyphs: [whole, black])
+            let rhythm = PDFImporter.decodeRhythm(
+                measure: m, decoded: [dpWhole, dpBlack], paths: stems,
+            )
+            let wholeChords = rhythm.filter { $0.chord.duration == .whole }
+            #expect(wholeChords.count == 1)
+            #expect(wholeChords.first?.chord.notes.count == 1)
+        }
+
         @Test func restGlyphProducesRest() {
             let r = restGlyph(x: 100, y: 500, duration: .quarter)
             let m = makeMeasure(glyphs: [r])

@@ -48,6 +48,12 @@ extension PDFImporter {
                 : elementFraction(elements[i])
             cumulative += CGFloat(f.numerator) / CGFloat(f.denominator)
         }
+        return lineFitResidual(ts: ts, xs: xs)
+    }
+
+    /// The root-mean-square distance of the `(t, x)` points from their least-squares line, as a fraction of their x
+    /// span; 0 when they span no x.
+    static func lineFitResidual(ts: [CGFloat], xs: [CGFloat]) -> CGFloat {
         let xSpan = (xs.max() ?? 0) - (xs.min() ?? 0)
         guard xSpan > 0 else { return 0 }
         let (slope, intercept) = leastSquares(ts: ts, xs: xs)

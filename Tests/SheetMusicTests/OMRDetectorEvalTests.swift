@@ -247,6 +247,16 @@
             for line in OMRDetectTiming.shared.report() {
                 print(line)
             }
+            printClassCounts(totals: totals)
+            for bucket in totals.originErrBuckets.keys.sorted() {
+                print("[origin-err] sp=\(Double(bucket) / 4) n=\(totals.originErrBuckets[bucket] ?? 0)")
+            }
+        }
+
+        /// Per-class tp / fp / fn over every page (`[detect-class]`), then the same counts for each dataset split
+        /// (`[detect-class-split]`): a class that improves on the synthetic rehearsal pages and regresses on the real
+        /// ones looks flat in the first set alone.
+        static func printClassCounts(totals: OMRDetectorEvalSweep.Totals) {
             let classes = Set(totals.tpByClass.keys)
                 .union(totals.fpByClass.keys).union(totals.fnByClass.keys)
             for cls in classes.sorted() {
@@ -257,8 +267,18 @@
                         + "fn=\(totals.fnByClass[cls] ?? 0)",
                 )
             }
-            for bucket in totals.originErrBuckets.keys.sorted() {
-                print("[origin-err] sp=\(Double(bucket) / 4) n=\(totals.originErrBuckets[bucket] ?? 0)")
+            for split in totals.bySplit.keys.sorted() {
+                guard let counts = totals.bySplit[split] else { continue }
+                let splitClasses = Set(counts.tpByClass.keys)
+                    .union(counts.fpByClass.keys).union(counts.fnByClass.keys)
+                for cls in splitClasses.sorted() {
+                    print(
+                        "[detect-class-split] split=\(split) class=\(cls) "
+                            + "tp=\(counts.tpByClass[cls] ?? 0) "
+                            + "fp=\(counts.fpByClass[cls] ?? 0) "
+                            + "fn=\(counts.fnByClass[cls] ?? 0)",
+                    )
+                }
             }
         }
 

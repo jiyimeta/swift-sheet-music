@@ -36,18 +36,22 @@ extension PDFImporter {
         // system is the best single template for the full ensemble.
         let referenceSystem = systems.max { totalStaves($0) < totalStaves($1) } ?? systems[0]
         let shape = partShape(from: referenceSystem)
+        let systems = systems.map { regroupedToReference($0, reference: referenceSystem) }
         // Strip the arrangers' colon-prefixed StaffText performance notes
         // ("Lead:…", "Perc.:…") from the text pool up front, so they can't
         // masquerade as lyric syllables in `attachLyrics`. Page-wide, because
         // a typed sentence spans several measures' x-cells. See
         // `removeColonAnnotations`. Uses the reference ensemble's median staff
         // line-spacing as the row-grouping tolerance.
+        //
+        // A tuplet number the raster detector found is not page text: it goes to the measures, where the tuplet
+        // reader takes it, and nowhere else — not to the title, the tempo or this sentence grouping.
+        let rasterTupletDigits = texts.filter(\.detectedFromRaster)
         let texts = removeColonAnnotations(
-            texts, lineSpacing: referenceLineSpacing(referenceSystem),
+            texts.filter { !$0.detectedFromRaster }, lineSpacing: referenceLineSpacing(referenceSystem),
         )
-        var stavesContent: [[Measure]] = Array(
-            repeating: [], count: shape.totalStaffSlots,
-        )
+        let measureTexts = texts + rasterTupletDigits
+        var stavesContent: [[Measure]] = Array(repeating: [], count: shape.totalStaffSlots)
         var state = StaffStateMap()
         let pageBoundaries = systemPageBoundaries(systems)
         // Pre-pass: resolve the ambiguous E065 (F8va) clef once per staff
@@ -55,24 +59,28 @@ extension PDFImporter {
         // every system, so a low-content system can't flip an octave. Empty
         // for documents with no F8va clef (the common case). See
         // `disambiguateF8vaClef`.
-        let f8vaOverrides = resolveF8vaSlots(systems: systems, shape: shape)
+        // Which reference part each system's parts fill — the one map every pass below routes slots by. See
+        // `systemPartMappings`.
+        let mappings = systemPartMappings(systems: systems, reference: referenceSystem, texts: texts)
+        let f8vaOverrides = resolveF8vaSlots(systems: systems, shape: shape, mappings: mappings)
         // Pre-pass: resolve each staff slot's SYSTEM-INITIAL clef against the
         // slot's other systems. A part's clef is one fact re-engraved every
         // system, but the raster detector reads each independently, so a clef
         // it is merely unsure about costs that system an octave. Empty when
         // every slot is already self-consistent. See `consensusInitialClefs`.
         let clefConsensus = resolveInitialClefConsensus(
-            systems: systems, shape: shape, rasterPages: rasterPages,
+            systems: systems, shape: shape, mappings: mappings, rasterPages: rasterPages,
         )
 
         for (sysIndex, system) in systems.enumerated() {
             appendSystem(
                 system: system,
                 sysIndex: sysIndex,
+                refForSystemPart: mappings[sysIndex],
                 isLastInPage: pageBoundaries.contains(sysIndex),
                 isLastSystem: sysIndex == systems.count - 1,
                 shape: shape,
-                texts: texts,
+                texts: measureTexts,
                 paths: paths,
                 tieMarks: tieMarks,
                 graceSizeThreshold: graceSizeThreshold,
@@ -110,8 +118,7 @@ extension PDFImporter {
         // system measures so playback uses the engraved BPM, not the 120
         // default. Mapped to the measure each marking sits above.
         let systemMeasures = tempoSystemMeasures(
-            systems: systems, texts: texts,
-            measureCount: assembledParts.first?.staves.first?.measures.count ?? 0,
+            systems: systems, texts: texts, measureCount: assembledParts.first?.staves.first?.measures.count ?? 0,
         )
         var score = Score(
             division: 480, parts: IdentifiedArray(assembledParts),
@@ -149,9 +156,9 @@ extension PDFImporter {
     // MARK: - System append
     //
     // Part-shape derivation (`PartShape`, `partShape(from:)`, `totalStaves`),
-    // the per-system part → global-slot mapping (`partSlotMapping`), and the
-    // F8va clef pre-pass (`resolveF8vaSlots`) live in
-    // PDFImporter+AssembleParts.swift.
+    // and the F8va clef pre-pass (`resolveF8vaSlots`) live in
+    // PDFImporter+AssembleParts.swift; the per-system part → global-slot
+    // mapping (`systemPartMappings`) in PDFImporter+HiddenStaves.swift.
 
     /// Append every staff's measures from one system into the running
     /// `stavesContent`. Updates `state` (per-slot clef/key/time) and
@@ -159,6 +166,7 @@ extension PDFImporter {
     private static func appendSystem(
         system: ImportSystem,
         sysIndex: Int,
+        refForSystemPart: [Int],
         isLastInPage: Bool,
         isLastSystem: Bool,
         shape: PartShape,
@@ -189,13 +197,10 @@ extension PDFImporter {
         let systemStaffTops = system.parts
             .flatMap(\.staves)
             .map { $0.staff.yLines.last ?? -.greatestFiniteMagnitude }
-        // Map this system's parts → reference part indices by vertical
-        // position. On a full system this is the identity (part i → ref i);
-        // on an UNDER-FULL system (fewer parts than the reference ensemble)
-        // it routes each present part to the reference slot whose vertical
-        // position it matches, so a missing part leaves its slots empty
-        // instead of shifting every part up. See `partSlotMapping`.
-        let refForSystemPart = partSlotMapping(system: system, shape: shape)
+        let systemTime = systemTimeConsensus(system.parts.flatMap(\.staves))
+        // `refForSystemPart`: the reference part each of this system's parts
+        // fills — the identity on a full system; on an under-full one, the
+        // parts it shows matched to theirs. See `systemPartMappings`.
         for (partIdx, importPart) in system.parts.enumerated() {
             let refIdx = refForSystemPart[partIdx]
             guard let slots = shape.slotsByPartIndex[refIdx] else { continue }
@@ -222,9 +227,10 @@ extension PDFImporter {
                     texts: texts,
                     paths: pagePaths,
                     tieMarks: tieMarks,
-                    graceSizeThreshold: graceSizeThreshold,
+                    graceSizeThreshold: staffGraceSizeThreshold(graceSizeThreshold, for: importStaff),
                     clefOverride: clefOverrides[slot],
                     clefConsensus: clefConsensus[slot]?[sysIndex],
+                    systemTime: systemTime,
                     rasterRead: rasterRead,
                     nextStaffTopY: nextStaffTopY,
                     state: &state,
@@ -238,6 +244,22 @@ extension PDFImporter {
                 applyBreaks(
                     to: &stavesContent[slot],
                     appended: measures.count,
+                    isLastInPage: isLastInPage,
+                    isLastSystem: isLastSystem,
+                    options: options,
+                )
+            }
+        }
+        // A part this system hid rests through it. Without these bars every
+        // later measure of the part would land one system early.
+        let systemMeasureCount = system.parts.flatMap(\.staves).map(\.measures.count).max() ?? 0
+        let shown = Set(refForSystemPart)
+        for (refIdx, slots) in shape.slotsByPartIndex where !shown.contains(refIdx) {
+            for slot in slots {
+                stavesContent[slot].append(contentsOf: hiddenPartMeasures(count: systemMeasureCount))
+                applyBreaks(
+                    to: &stavesContent[slot],
+                    appended: systemMeasureCount,
                     isLastInPage: isLastInPage,
                     isLastSystem: isLastSystem,
                     options: options,
@@ -301,6 +323,7 @@ extension PDFImporter {
         graceSizeThreshold: CGFloat,
         clefOverride: Clef?,
         clefConsensus: Clef?,
+        systemTime: [Int: TimeSignature],
         rasterRead: Bool,
         nextStaffTopY: CGFloat?,
         state: inout StaffStateMap,
@@ -312,7 +335,7 @@ extension PDFImporter {
     ) -> [Measure] {
         var events = scoreStateEvents(
             staff: importStaff, texts: [],
-            diagnostics: options.diagnostics, location: location,
+            diagnostics: options.diagnostics, report: options.report, location: location, systemTime: systemTime,
         )
         // Resolve this system's opening clef against the slot's other
         // systems before anything reads it. Ahead of the F8va remap on
@@ -475,10 +498,10 @@ extension PDFImporter {
             nextStaffTopY: nextStaffTopY,
             excludingOrigins: tupletMarks.map(\.digitOrigin),
         )
-        let withTuplets = applyTupletMarks(
-            elements: withLyrics,
-            marks: tupletMarks,
-            spatium: staffSpatium(importMeasure.staffYLines),
+        let staffMidY = staffMidline(importMeasure.staffYLines)
+        let withTuplets = applyTupletMarksCheckingBar(
+            elements: withLyrics, marks: tupletMarks, spatium: staffSpatium(importMeasure.staffYLines),
+            timeSignature: ts, staffMidY: staffMidY,
         )
         // Metric-sum reconciliation (③): repair a voice whose note + rest
         // durations don't total the bar length by re-valuing exactly one
@@ -488,16 +511,18 @@ extension PDFImporter {
             elements: withTuplets,
             timeSignature: ts,
             spatium: staffSpatium(importMeasure.staffYLines),
+            staffMidY: staffMidY,
             diagnostics: options.diagnostics,
+            report: options.report,
             location: "\(location), measure \(measureIndex)",
         )
-        let staffMidY = staffMidline(importMeasure.staffYLines)
         let voices = assignVoices(
             elements: reconciled,
             measureXRange: importMeasure.xRange,
             timeSignature: ts,
             staffMidY: staffMidY,
             diagnostics: options.diagnostics,
+            report: options.report,
             location: "\(location), measure \(measureIndex)",
         )
         let (finalVoices, leadingCount) = prependingScoreState(
@@ -507,13 +532,28 @@ extension PDFImporter {
             geometry,
             reconciled: reconciled,
             staffMidY: staffMidY,
+            barLength: barLength(of: ts),
             leadingCount: leadingCount,
             importMeasure: importMeasure,
             slot: slot,
             measureIndex: measureIndexOffset + measureIndex,
             pageIndex: pageIndex,
         )
-        return Measure(voices: finalVoices)
+        return measure(finalVoices, repeatsPreviousBar: reconciled.isEmpty && importMeasure.holdsRepeatSign)
+    }
+
+    /// A one-bar repeat (`repeat1Bar`) in a bar with no notes or rests of its own: the bar plays the one before
+    /// it. Written the way MuseScore stores it — a `MeasureRepeat` element in the first voice after any clef, key
+    /// or time change, and `measureRepeatCount` 1 on the bar — which is the shape playback
+    /// (`MidiRenderer.groupRepeatMarker`) looks for. Before this the bar came out empty and played as silence.
+    /// A repeat sign in a bar that has notes of its own is a misread, and the notes win.
+    static func measure(_ voices: [Voice], repeatsPreviousBar: Bool) -> Measure {
+        guard repeatsPreviousBar else { return Measure(voices: voices) }
+        var out = voices.isEmpty ? [Voice(elements: [])] : voices
+        out[0] = Voice(
+            elements: out[0].elements.values + [.measureRepeat(MeasureRepeat(numMeasures: 1, duration: .measure))],
+        )
+        return Measure(voices: out, measureRepeatCount: 1)
     }
 
     /// Prepend the score-state elements (clef → key → time order) into the
@@ -565,6 +605,7 @@ extension PDFImporter {
         _ geometry: PDFGeometryCollector?,
         reconciled: [RhythmElement],
         staffMidY: CGFloat,
+        barLength: Fraction?,
         leadingCount: Int,
         importMeasure: ImportMeasure,
         slot: Int,
@@ -578,13 +619,14 @@ extension PDFImporter {
             yLines: importMeasure.staffYLines,
             pageIndex: pageIndex,
         )
-        let placements = voiceAssignment(elements: reconciled, staffMidY: staffMidY)
+        let placements = voiceAssignment(elements: reconciled, staffMidY: staffMidY, barLength: barLength)
+        let voiceIndices = voiceElementIndices(elements: reconciled, placements: placements)
         for (i, element) in reconciled.enumerated() {
             guard let onsetRect = element.onsetRect else { continue }
             let p = placements[i]
             // Voice 0's chord/rest indices are shifted right by the leading
             // clef/key/time elements prepended into finalVoices[0].
-            let elementIndex = p.position + (p.voice == 0 ? leadingCount : 0)
+            let elementIndex = voiceIndices[i] + (p.voice == 0 ? leadingCount : 0)
             assert(
                 element.isRest || element.noteRects.count == element.chord.notes.count,
                 "PDF geometry: noteRects/notes misaligned",
@@ -601,5 +643,12 @@ extension PDFImporter {
     private static func staffMidline(_ ys: [CGFloat]) -> CGFloat {
         guard let lo = ys.first, let hi = ys.last else { return 0 }
         return (lo + hi) / 2
+    }
+}
+
+extension ImportMeasure {
+    /// Whether a one-bar repeat sign stands in this bar (see `PDFImporter.measure(_:repeatsPreviousBar:)`).
+    var holdsRepeatSign: Bool {
+        glyphs.contains { $0.semantic == .measureRepeat }
     }
 }

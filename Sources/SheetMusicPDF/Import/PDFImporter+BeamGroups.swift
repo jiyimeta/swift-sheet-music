@@ -39,14 +39,14 @@ extension PDFImporter {
     /// edge — possibly the start of a *different* group — is not absorbed).
     static let beamGroupInteriorMargin: CGFloat = 2.0
 
-    /// The three VERTICAL beam reaches, expressed in points but derived from
+    /// The VERTICAL beam reaches, expressed in points but derived from
     /// the staff's spatium (Fix C): a small drum staff (spatium ~3.3pt) and a
     /// full vocal staff (spatium ~5pt) need proportional — not absolute —
     /// windows, else a fixed 15/24/4pt reach on a small staff crosses into a
     /// vertically-adjacent staff (the カゲロウ / 群青 neighbour-beam leak).
-    ///   * `full`    — full-beam level-counting reach (was 15pt).
+    ///   * `full`    — level-counting reach, for full beams and partial-beam stubs alike (was 15pt).
     ///   * `group`   — looser interior-inheritance reach (was 24pt).
-    ///   * `bandPad` — stub-band half-thickness (was 4pt).
+    ///   * `stubOverlap` — how far a stub may sit beyond a stem's extent and still be on it.
     ///
     /// The spatium multipliers were fitted on the 6-score corpus: a note's own
     /// level-determining beams attach within ≤1 spatium of its beamed end,
@@ -58,7 +58,15 @@ extension PDFImporter {
     struct BeamReach {
         var full: CGFloat
         var group: CGFloat
-        var bandPad: CGFloat
+        var stubOverlap: CGFloat
+        /// `beamEndpointPad` for full-beam membership, scaled to the staff: `endpointPadSpatia` of it, never more
+        /// than the 1.5pt fitted on full-size staves (0.3 sp at the corpus' 5pt).
+        var endpointPad: CGFloat = beamEndpointPad
+
+        /// Full-beam membership's endpoint pad, in spatia. On `Am I ready`'s drum staff (sp 3.3) a sixteenth's
+        /// beamlet ended 1.4pt short of the next note's stem, inside the absolute 1.5pt; the beamlet was then
+        /// filed as a two-stem beam and the eighth after it read as a sixteenth in 15 bars.
+        static let endpointPadSpatia: CGFloat = 0.3
 
         /// Level-counting reach, in spatia (was 15pt ≈ 3–4.5sp — too wide on a
         /// small drum staff, where it crossed into the neighbour).
@@ -66,15 +74,16 @@ extension PDFImporter {
         /// Interior-inheritance reach, in spatia (was 24pt). Kept just under
         /// the 群青 leak so a leaked beam can't grant a drum stem a group level.
         static let groupSpatia: CGFloat = 2.5
-        /// Stub-band half-thickness, in spatia (was 4pt).
-        static let bandSpatia: CGFloat = 1.2
+        /// How far, in spatia, a stub may sit beyond a stem's drawn extent and still lie on it.
+        static let stubOverlapSpatia: CGFloat = 0.5
 
         static func forSpatium(_ spatium: CGFloat) -> BeamReach {
             let sp = spatium > 0 ? spatium : 4
             return BeamReach(
                 full: fullSpatia * sp,
                 group: groupSpatia * sp,
-                bandPad: bandSpatia * sp,
+                stubOverlap: stubOverlapSpatia * sp,
+                endpointPad: min(beamEndpointPad, endpointPadSpatia * sp),
             )
         }
     }
@@ -88,12 +97,12 @@ extension PDFImporter {
         _ beam: PathSegment, stem s: StemInfo, reach: BeamReach,
     ) -> Bool {
         guard let q = beam.quad else {
-            return s.x >= beam.rect.minX - beamEndpointPad
-                && s.x <= beam.rect.maxX + beamEndpointPad
+            return s.x >= beam.rect.minX - reach.endpointPad
+                && s.x <= beam.rect.maxX + reach.endpointPad
                 && s.beamEndDistance(to: beam.rect.midY) <= reach.full
         }
-        guard s.x >= q.xRange.lowerBound - beamEndpointPad,
-              s.x <= q.xRange.upperBound + beamEndpointPad
+        guard s.x >= q.xRange.lowerBound - reach.endpointPad,
+              s.x <= q.xRange.upperBound + reach.endpointPad
         else { return false }
         let edgeMid = (q.topY(at: s.x) + q.botY(at: s.x)) / 2
         return s.beamEndDistance(to: edgeMid) <= reach.full
@@ -199,7 +208,9 @@ extension PDFImporter {
         // measured end fell outside the tight level-counting reach.
         var beamGroupMembers: [Int: [Int]] = [:]
         for (bi, beam) in fullBeams.enumerated() {
-            for s in stems {
+            for s in stems where !liesBeyondTipBeam(
+                beam, stem: s, fullBeams: fullBeams, reach: reach, spatium: spatium,
+            ) {
                 if fullBeamSpans(beam, stem: s, reach: reach) {
                     fullCount[s.index, default: 0] += 1
                     beamMembers[bi, default: []].append(s.index)
@@ -269,13 +280,23 @@ extension PDFImporter {
             let dRight = abs(s.x - hi)
             let d = min(dLeft, dRight)
             guard d <= beamXPad + 2 else { continue }
-            // One of the stem's ends must fall within the stub band at the
-            // attach x (clamped inside the quad by topY/botY).
-            let bandLo = q.botY(at: s.x) - reach.bandPad
-            let bandHi = q.topY(at: s.x) + reach.bandPad
-            let topIn = s.hiY >= bandLo && s.hiY <= bandHi
-            let botIn = s.loY >= bandLo && s.loY <= bandHi
-            guard topIn || botIn else { continue }
+            // A stub hangs off the stem at one of its ends; a stem well inside it is passing under a beam that is
+            // not its own — on `Now_Is_the_Time_plus2` a two-stem beam of the staff below, filed as a stub here, gave
+            // the eighth whose stem ran up into its middle a second level.
+            guard s.x <= lo + beamEndpointPad || s.x >= hi - beamEndpointPad else { continue }
+            // The stub must lie within the level-counting reach of the stem's beamed end, as a full beam must
+            // (`fullBeamSpans`); topY/botY clamp the attach x inside the quad. A thirty-second's third-level stub sits
+            // ~1.5 spatia in from that end: the old test — an end within 1.2 spatia of the stub's near edge — missed
+            // it by 0.3pt on `Ditto` and read every such note as a sixteenth.
+            let top = q.topY(at: s.x)
+            let bottom = q.botY(at: s.x)
+            guard s.beamEndDistance(to: (top + bottom) / 2) <= reach.full else { continue }
+            // And the stub lies on the stem: a stem runs from its notehead through every secondary level to the
+            // primary beam, so its own stubs overlap its extent. A stem of this staff that stops short of a
+            // neighbour staff's stub — 5–6pt short on `Theater` and `Now_Is_the_Time_plus2` — took that stub
+            // whenever the neighbour's own stem failed the test above (its beamed end guessed from this staff's
+            // noteheads), and a dotted eighth read as a dotted sixteenth.
+            guard s.loY <= top + reach.stubOverlap, s.hiY >= bottom - reach.stubOverlap else { continue }
             if let current = best {
                 if d < current.dist { best = (s.index, d) }
             } else {
@@ -299,6 +320,7 @@ extension PDFImporter {
         noteheadOrigins: [CGPoint] = [], spatium: CGFloat,
     ) -> [Int: Int] {
         guard !stems.isEmpty, !beams.isEmpty else { return [:] }
+        let touched = beamTouchedEnds(stems: stems, beams: beams, spatium: spatium)
         let infos: [StemInfo] = stems.enumerated().map { idx, stem in
             StemInfo(
                 index: idx,
@@ -308,7 +330,7 @@ extension PDFImporter {
                 beamedEndY: beamedEnd(
                     loY: stem.rect.minY, hiY: stem.rect.maxY,
                     stemX: stem.rect.midX, noteheads: noteheadOrigins,
-                    spatium: spatium,
+                    window: stemAttachWindow(spatium: spatium, for: stem), touched: touched[idx],
                 ),
             )
         }
@@ -318,18 +340,20 @@ extension PDFImporter {
     /// The stem end where beams attach: the end farther from the notehead the
     /// stem abuts (within `stemAttachWindow` in x, y nearest either stem
     /// end). `nil` when no notehead abuts the stem.
+    ///
+    /// When a beam meets one end (`touched`, from `beamTouchedEnds`) and a head in the window has its far end there,
+    /// that end is it, whichever head is nearer: on a small staff the next note's head can sit nearer the stem's
+    /// beamed end than its own head does its other end (see `beamedEndPenaltyInSpaces`).
     private static func beamedEnd(
         loY: CGFloat, hiY: CGFloat, stemX: CGFloat, noteheads: [CGPoint],
-        spatium: CGFloat,
+        window: CGFloat, touched: CGFloat?,
     ) -> CGFloat? {
-        var bestY: CGFloat?
-        var bestDist = CGFloat.greatestFiniteMagnitude
-        let window = stemAttachWindow(spatium: spatium)
-        for nh in noteheads where abs(nh.x - stemX) <= window {
-            let d = min(abs(nh.y - loY), abs(nh.y - hiY))
-            if d < bestDist { bestDist = d; bestY = nh.y }
-        }
-        guard let noteY = bestY else { return nil }
-        return abs(hiY - noteY) >= abs(loY - noteY) ? hiY : loY
+        let farEnd = { (noteY: CGFloat) in abs(hiY - noteY) >= abs(loY - noteY) ? hiY : loY }
+        let abutting = noteheads.filter { abs($0.x - stemX) <= window }
+        if let touched, abutting.contains(where: { farEnd($0.y) == touched }) { return touched }
+        guard let nearest = abutting.min(by: {
+            min(abs($0.y - loY), abs($0.y - hiY)) < min(abs($1.y - loY), abs($1.y - hiY))
+        }) else { return nil }
+        return farEnd(nearest.y)
     }
 }

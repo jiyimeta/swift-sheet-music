@@ -198,6 +198,8 @@ enum PDFImporterCanonicalOrder {
         case .articulation: [49, 0]
         case .ornament: [50, 0]
         case let .unknown(codepoint): [51, Double(codepoint)]
+        case .measureRepeat: [52, 0]
+        case let .tupletDigit(digit): [53, Double(digit)]
         }
     }
 

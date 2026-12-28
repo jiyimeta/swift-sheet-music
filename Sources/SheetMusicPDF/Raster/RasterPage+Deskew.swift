@@ -26,9 +26,27 @@ extension RasterPage {
     /// data does not contain. Real-scan page curvature is a later
     /// concern, and the staff model is stored as per-line fits so it can
     /// arrive without reshaping anything.
+    ///
+    /// Every search is centered on the estimate it refines, so an upright page comes back as exactly 0 and is not
+    /// rotated at all. The fine search used to run from −0.25° in 0.02° steps, which never visits 0: an upright page
+    /// came back as ±0.01°. Across an A4 page that is a fifth of a pixel; across a 21189 pt continuous score rendered
+    /// 88288 px wide it tilted every staff line by 15 px, two thirds of a staff space, and the spacing estimate read
+    /// 3.36 pt where the page has 5.04 pt.
+    ///
+    /// The same reason sets how fine the last step is: a step is fine enough once it moves the page's far edge by
+    /// about a pixel, so a page much wider than paper gets further, narrower searches until it does. An ordinary
+    /// page stops at 0.02°, which already moves its edge by less than that.
     static func estimateSkewDegrees(_ mask: InkMask) -> Double {
-        let coarse = search(mask, center: 0, halfSpan: 2.5, step: 0.25)
-        return search(mask, center: coarse, halfSpan: 0.25, step: 0.02)
+        let coarse = search(mask, center: 0, steps: 10, step: 0.25)
+        var angle = search(mask, center: coarse, steps: 12, step: 0.02)
+        let finest = atan(2 / Double(max(mask.width, 1))) * 180 / .pi
+        var step = 0.02
+        while step > finest {
+            let next = max(finest, step / 5)
+            angle = search(mask, center: angle, steps: Int((step / 2 / next).rounded(.up)), step: next)
+            step = next
+        }
+        return angle
     }
 
     /// The MIDPOINT of the maximizing plateau, not its first member.
@@ -42,13 +60,14 @@ extension RasterPage {
     /// no skew at all. (`otsuThreshold` has the same shape of tie for the
     /// same kind of reason.)
     private static func search(
-        _ mask: InkMask, center: Double, halfSpan: Double, step: Double,
+        _ mask: InkMask, center: Double, steps: Int, step: Double,
     ) -> Double {
         var low = center
         var high = center
         var bestScore = -1.0
-        var angle = center - halfSpan
-        while angle <= center + halfSpan + 1e-9 {
+        for index in -steps ... steps {
+            // Multiplied, not accumulated, so index 0 is `center` exactly.
+            let angle = center + Double(index) * step
             let score = projectionSharpness(mask, degrees: angle)
             if score > bestScore {
                 bestScore = score
@@ -57,7 +76,6 @@ extension RasterPage {
             } else if score == bestScore {
                 high = angle
             }
-            angle += step
         }
         return (low + high) / 2
     }

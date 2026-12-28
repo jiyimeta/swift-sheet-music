@@ -185,7 +185,7 @@ enum SkylineAutoplacePass {
             guard !addresses.isEmpty else { continue }
             let groups = group(
                 addresses, by: category.grouping, in: measures,
-                sp: metrics.sp,
+                metrics: metrics,
             )
             var lyricObstacles: [LayoutShape] = []
             if case .lyricVerses = category.grouping {
@@ -205,7 +205,7 @@ enum SkylineAutoplacePass {
 extension SkylineAutoplacePass {
     private static func group(
         _ addresses: [Address], by grouping: Grouping,
-        in measures: [[LayoutElement]], sp: CGFloat,
+        in measures: [[LayoutElement]], metrics: StaffMetrics,
     ) -> [[Address]] {
         switch grouping {
         case .individual:
@@ -213,14 +213,14 @@ extension SkylineAutoplacePass {
         case .wholeStaff:
             return [addresses]
         case .lyricVerses:
-            return lyricVerseGroups(addresses, in: measures, sp: sp)
+            return lyricVerseGroups(addresses, in: measures, metrics: metrics)
         }
     }
 
     /// Process the staff-nearest row first on each side. Metadata, never Y, identifies
     /// generated rows. The fallback supports older manually constructed layout values.
     private static func lyricVerseGroups(
-        _ addresses: [Address], in measures: [[LayoutElement]], sp: CGFloat,
+        _ addresses: [Address], in measures: [[LayoutElement]], metrics: StaffMetrics,
     ) -> [[Address]] {
         var buckets: [LyricRow: [Address]] = [:]
         for address in addresses {
@@ -233,7 +233,7 @@ extension SkylineAutoplacePass {
             } else {
                 let y = LayoutEngine.elementYPoints(element).first ?? 0
                 let offset: CGFloat = if case .lyricsMelisma = element {
-                    LayoutEngine.melismaLineYOffset(sp: sp)
+                    LayoutEngine.melismaLineYOffset(metrics: metrics)
                 } else { 0 }
                 let candidates = addresses.compactMap { candidate -> (Int, CGFloat)? in
                     guard case let .textMark(

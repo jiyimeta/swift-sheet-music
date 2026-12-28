@@ -103,6 +103,9 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
     public let idleParkPolicy: PlaybackIdleParkPolicy
     private(set) var deviceStream: AudioDeviceStream?
     private(set) var loaded: LoadedScore?
+    /// Counts the prepares, reloads and teardowns started on the control thread: an asynchronous prepare
+    /// (`prepare(_:)`) whose synths finish building after another of them installs nothing.
+    var prepareGeneration = 0
     /// The host's recording strips and their mapped files (`setRecordingTracks`). The host's, not the score's: they
     /// survive a prepare and a teardown, and every new score synth is handed them.
     var recordingDeck = RecordingDeck()
@@ -261,6 +264,8 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
     /// is unchanged, with `seat` set in the same critical section; else a full prepare. `play(from:in:countIn:)` calls
     /// it with no seat, since it positions the transport itself.
     func swapScore(with prepared: PreparedPlayback, seating seat: TransportSeat?) throws -> ScoreReplacementOutcome {
+        // An asynchronous prepare still building its synths would install an older score over this one.
+        prepareGeneration &+= 1
         guard let loaded, loaded.derivation.channelLayout == prepared.channelLayout else {
             try prepareFully(prepared)
             return .fullyPrepared
@@ -309,6 +314,8 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
     /// Before the first `prepare(score:)` this only replaces the resolver. A synth SwiftySynth cannot build leaves the
     /// old ones playing; a SoundFont it cannot load plays silence (`diagnostics.soundFontLoaded`).
     public func reloadSoundfont(resolver newResolver: SoundfontResolver) {
+        // An asynchronous prepare in flight was building on the old resolver's SoundFonts.
+        prepareGeneration &+= 1
         resolver = newResolver
         clickResolver = MetronomeClickResolver(
             provider: metronomeClickProvider, soundfontResolver: newResolver, cacheDirectory: Self.clickCacheDirectory,
@@ -366,15 +373,32 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
     }
 
     func prepareFully(score: Score, derivation: PlaybackScoreDerivation, renderedMidi: MidiFile?) throws {
+        // Overtakes an asynchronous prepare still building its synths (`prepare(_:)`).
+        prepareGeneration &+= 1
         let layout = derivation.channelLayout
         let rendered = try renderedMidi ?? PreparedPlayback.render(score: score, channelLayout: layout)
         let sequences = try LoadedSequences(rendered: rendered, derivation: derivation)
         let sampleRate = startOutputIfNeeded()
         stop()
-        let (scoreSynth, metronomeSynth, built) = try synthsToPrepare(sampleRate: sampleRate)
+        let synths = try synthPlan(sampleRate: sampleRate).build()
+        try install(
+            score: score, derivation: derivation, rendered: rendered, sequences: sequences, sampleRate: sampleRate,
+            synths: synths,
+        )
+    }
+
+    /// Puts what a prepare built in place: the recordings on a new score synth, the players under the lock with the
+    /// derivation and the score's mixer, then the synths it replaced deleted. Called on the engine's control thread,
+    /// with nothing playing (`stop()` first). On a failure the synths `synths` built are deleted.
+    func install(
+        score: Score, derivation: PlaybackScoreDerivation, rendered: MidiFile, sequences: LoadedSequences,
+        sampleRate: Double, synths: PreparedSynths,
+    ) throws {
+        let scoreSynth = synths.score
+        let metronomeSynth = synths.metronome
         // Before a new synth renders: the stretcher goes in ahead of the first track list.
         installRecordings(
-            on: scoreSynth, isNew: built.contains { $0.isSame(as: scoreSynth) }, score: score,
+            on: scoreSynth, isNew: synths.built.contains { $0.isSame(as: scoreSynth) }, score: score,
         )
 
         let retired: Session?
@@ -408,7 +432,7 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
                 return old
             }
         } catch {
-            built.forEach { $0.delete() }
+            synths.discard()
             throw error
         }
         // Nothing renders a replaced synth any more; its players went under the lock.
@@ -427,37 +451,25 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
         }
     }
 
-    /// The score and metronome synths a prepare installs, and which of them are new. A loaded synth whose SoundFont is
-    /// still the one to load is kept: loading a General MIDI SoundFont takes long. Nothing is installed here.
-    private func synthsToPrepare(
-        sampleRate: Double,
-    ) throws -> (score: SynthHandle, metronome: SynthHandle, built: [SynthHandle]) {
+    /// Which synths a prepare installs at `sampleRate`: a loaded synth whose SoundFont is still the one to load is kept
+    /// (loading a General MIDI SoundFont takes long), the rest are to be built (`SynthPlan.build()`). Read on the
+    /// control thread; nothing is built or installed here.
+    func synthPlan(sampleRate: Double) -> SynthPlan {
         let current = core.shared.withLock { shared in
             shared.session.map { (score: $0.score, metronome: $0.metronome) }
         }
         let scoreURL = resolver.defaultGMSoundfontURL
         let clickURL = clickResolver.resolvedSoundFontURL()
-        var built: [SynthHandle] = []
-        do {
-            let score: SynthHandle
-            if let kept = current?.score, kept.soundFontURL == scoreURL, kept.sampleRate == sampleRate {
-                score = kept
-            } else {
-                score = try SynthHandle.make(sampleRate: sampleRate, soundFontURL: scoreURL)
-                built.append(score)
-            }
-            let metronome: SynthHandle
-            if let kept = current?.metronome, kept.soundFontURL == clickURL, kept.sampleRate == sampleRate {
-                metronome = kept
-            } else {
-                metronome = try SynthHandle.make(sampleRate: sampleRate, soundFontURL: clickURL, effects: false)
-                built.append(metronome)
-            }
-            return (score, metronome, built)
-        } catch {
-            built.forEach { $0.delete() }
-            throw error
+        let keptScore = current.flatMap { kept in
+            kept.score.soundFontURL == scoreURL && kept.score.sampleRate == sampleRate ? kept.score : nil
         }
+        let keptMetronome = current.flatMap { kept in
+            kept.metronome.soundFontURL == clickURL && kept.metronome.sampleRate == sampleRate ? kept.metronome : nil
+        }
+        return SynthPlan(
+            sampleRate: sampleRate, keptScore: keptScore, keptMetronome: keptMetronome, scoreURL: scoreURL,
+            clickURL: clickURL,
+        )
     }
 
     /// Starts a parked stream again (`AudioDeviceStream.resume()`). Called by every control call that schedules sound
@@ -468,7 +480,7 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
 
     /// Starts the output on first use and answers the rate the synths have to render at — for an offline engine, its
     /// own rate, with nothing started.
-    private func startOutputIfNeeded() -> Double {
+    func startOutputIfNeeded() -> Double {
         if case let .offline(sampleRate) = output {
             return sampleRate
         }
@@ -508,6 +520,8 @@ public final class WindowsPlaybackEngine: @unchecked Sendable {
     /// Stops, closes the output and frees the synths. Safe to call more than once; a later `prepare(score:)` starts
     /// everything again. The master stage, rate, tuning and transposition are kept, as on the Apple engine.
     public func teardown() {
+        // An asynchronous prepare in flight must not install into a closed engine.
+        prepareGeneration &+= 1
         stop()
         let retired = core.shared.withLock { shared -> Session? in
             let session = shared.session

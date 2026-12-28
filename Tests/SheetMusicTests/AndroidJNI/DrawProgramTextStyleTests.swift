@@ -115,6 +115,80 @@
             #expect(Self.styleRuns(out).contains(Self.italic))
         }
 
+        // MARK: - Lyrics scale
+
+        private static let lyricTexts: Set = ["Glo", "ri", "a"]
+        private static let titleText = "Sonatina"
+
+        /// One bar of "Glo-ri-a" with a melisma on "a" (so a hyphen and a melisma rule are both drawn), under a titled
+        /// frame whose text is not a lyric.
+        private static func lyricScore() -> Score {
+            func chord(_ pitch: Int, _ lyric: Lyric) -> VoiceElement {
+                .chord(Chord(duration: .quarter, notes: ChordNotes([Note(pitch: pitch, tpc: 14)]), lyrics: [lyric]))
+            }
+            let measure = Measure(voices: [Voice(elements: [
+                chord(72, Lyric(text: "Glo", syllabic: .begin)),
+                chord(74, Lyric(text: "ri", syllabic: .middle)),
+                chord(76, Lyric(text: "a", syllabic: .end, ticks: 480)),
+                chord(74, Lyric(text: "x")),
+            ])])
+            return Score(
+                division: 480,
+                parts: [Part(id: "P1", instrument: Instrument(id: "voice"), staves: [Staff(measures: [measure])])],
+                systemMeasures: IdentifiedArray([SystemMeasure()]),
+                titleFrame: ScoreFrame(heightSp: 12, texts: [FrameText(style: .title, text: Self.titleText)]),
+            )
+        }
+
+        private static func commands(lyricsScale: Double?) -> [DrawCommand] {
+            var wire = LayoutOptionsWire.verticalDefault
+            wire.lyricsScale = lyricsScale
+            let encoded = LayoutBridge.computeWithDocument(
+                score: lyricScore(), pageWidthMM: 210, pageHeightMM: 297, options: wire,
+            ).encoded
+            return ((try? DrawProgramCodec.decode(encoded)) ?? []).flatMap(\.commands)
+        }
+
+        private static func textSizes(_ commands: [DrawCommand], where include: (String) -> Bool) -> [Double] {
+            commands.compactMap {
+                if case let .text(text, _, _, size, _) = $0, include(text) { size } else { nil }
+            }
+        }
+
+        private static func strokeWidths(_ commands: [DrawCommand]) -> [Double] {
+            commands.compactMap { if case let .stroke(width) = $0 { width } else { nil } }
+        }
+
+        @Test
+        func lyricTextSizeFollowsLyricsScale() {
+            let base = Self.commands(lyricsScale: nil)
+            let scaled = Self.commands(lyricsScale: 1.5)
+            let baseLyrics = Self.textSizes(base) { Self.lyricTexts.contains($0) }
+            let scaledLyrics = Self.textSizes(scaled) { Self.lyricTexts.contains($0) }
+            #expect(baseLyrics.count == 3)
+            #expect(scaledLyrics.count == baseLyrics.count)
+            for (one, onePointFive) in zip(baseLyrics, scaledLyrics) {
+                #expect(abs(onePointFive - 1.5 * one) <= 1e-9 * one)
+            }
+            // A role that is not a lyric keeps its size.
+            let baseTitle = Self.textSizes(base) { $0 == Self.titleText }
+            #expect(!baseTitle.isEmpty)
+            #expect(Self.textSizes(scaled) { $0 == Self.titleText } == baseTitle)
+        }
+
+        @Test
+        func lyricLinesThickenBySquareRoot() throws {
+            let base = Self.strokeWidths(Self.commands(lyricsScale: nil))
+            let scaled = Self.strokeWidths(Self.commands(lyricsScale: 1.5))
+            // The lyric rules (hyphens and the melisma) are the strokes that changed; the staff, stems and the rest
+            // are stroked at the same width in both.
+            let thickened = Set(scaled).subtracting(base)
+            #expect(thickened.count == 1)
+            let lyricWidth = try #require(thickened.first)
+            let unscaledWidth = lyricWidth / 1.5.squareRoot()
+            #expect(base.contains { abs($0 - unscaledWidth) <= 1e-9 * unscaledWidth })
+        }
+
         // MARK: - Wire
 
         @Test

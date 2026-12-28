@@ -150,14 +150,46 @@ enum SMuFLSemantic: Equatable, Hashable {
     case segno, coda, dalSegno, daCapo, fine, toCoda
     case fermata // out of scope but classified so it can be ignored cleanly
     case dynamic, articulation, ornament // out of scope buckets
+    /// SMuFL `repeat1Bar` U+E500: the bar repeats the one before it.
+    case measureRepeat
+    /// A tuplet's number. The vector walk never yields it (MuseScore draws the number as TEXT, which
+    /// `detectTupletMarks` reads from the text stream); the detector does, and the raster front-end hands it on as
+    /// a `TextGlyph` so the same tuplet code reads both.
+    case tupletDigit(Int)
     case unknown(UInt32) // emits info-diagnostic
 }
 
 /// A glyph with its semantic. Stage [3] output — the unit every front-end
 /// produces and the whole decode pipeline consumes.
+///
+/// `tier` records which classification tier decided a VECTOR glyph's semantic, for the import report only; a
+/// detector glyph carries `nil`. It is left out of `==` and `hash(into:)` on purpose: glyphs are compared and
+/// collected into sets, and a field that only the report reads must not change which glyphs are equal.
 struct ClassifiedGlyph: Hashable {
     var geometry: GlyphGeometry
     var semantic: SMuFLSemantic
+    var tier: PDFGlyphTier?
+
+    init(geometry: GlyphGeometry, semantic: SMuFLSemantic, tier: PDFGlyphTier? = nil) {
+        self.geometry = geometry
+        self.semantic = semantic
+        self.tier = tier
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.geometry == rhs.geometry && lhs.semantic == rhs.semantic
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(geometry)
+        hasher.combine(semantic)
+    }
+}
+
+/// The tier of the glyph-classification cascade that decided a vector glyph's semantic. A result of `.unknown`
+/// is `.unclassified` whichever tier ran last.
+enum PDFGlyphTier {
+    case smuflCodepoint, glyphName, outlineShape, unclassified
 }
 
 /// A non-music-glyph text run (lyrics, tempo text, title, …).
@@ -189,6 +221,10 @@ struct TextGlyph {
     /// on changes those detectors' output and needs its own corpus gate.
     var bbox: CGRect
     var pageIndex: Int
+    /// A tuplet number the raster detector found (`RasterFrontEnd.splittingTupletDigits`), not text a PDF carries.
+    /// The importer hands these to the tuplet reader only: a raster page has no OCR, so one is never a lyric
+    /// syllable, a title or a tempo marking.
+    var detectedFromRaster = false
 }
 
 /// Output of stage [4]. One staff (5-line band) on a page.
@@ -199,6 +235,9 @@ struct Staff {
     /// Vertical path segments inside `xRange` whose y-extent covers
     /// the full staff height. These become barline candidates.
     var barlineCandidates: [PathSegment]
+    /// How many of `yLines` the page draws: 5, or 1 for a one-line percussion staff, whose `yLines` are the five a
+    /// staff centred on its line would have (`appendOneLineStaves`).
+    var drawnLineCount = 5
 }
 
 /// Output of stage [5]. The page → system → part → staff → measure tree.
@@ -229,6 +268,8 @@ struct ImportMeasure {
     /// y → diatonic step. Empty when constructed by callers that
     /// don't need pitch information (e.g. ScoreState tests).
     var staffYLines: [CGFloat] = []
+    /// The staff's `Staff.drawnLineCount`.
+    var staffDrawnLineCount = 5
 }
 
 /// Stage [5b] output — score-state events, in x-order, per staff.
@@ -297,6 +338,11 @@ struct RhythmElement {
     var inTuplet: Bool {
         tupletRatio != nil
     }
+
+    /// Part of the bar that this element's voice leaves unwritten just before it. MuseScore lets a second voice
+    /// drop its rests, and the voice then resumes after a stretch no glyph covers. The metric-sum reconciliation sets
+    /// it (`hiddenGap`), and `assignVoices` writes it as a `.locationShift` ahead of the element.
+    var hiddenGapBefore: Fraction?
 
     /// Per-note rects (PDF page coords, y-up), aligned 1:1 with
     /// `chord.notes` in deduped survivor order. Populated only on the
