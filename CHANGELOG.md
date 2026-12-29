@@ -31,7 +31,8 @@ and this project adheres to
 - **A syllable can carry its pronunciation.** `Lyric.reading` (default `nil`) is how the syllable is pronounced where
   that differs from how it is written. It is saved as `<reading>` in `<Lyrics>`, which MuseScore skips; nothing is
   engraved, and writing another text over the syllable drops it. `EditIntent.setLyricReading(text:reading:)` (wire
-  index 103) writes it.
+  index 103) writes it. On a note a syllable is held over, the same intent writes `Chord.heldReadings`, by verse —
+  how the word goes on there — saved as `<heldReading>` in `<Chord>`, which MuseScore skips too.
 - **`EditIntent.setMetaTag(name:value:)`** (wire index 101) writes or removes one `<metaTag>` as an undoable, syncable
   edit, for a host's own whole-score setting. A source-breaking addition for a host that switches over `EditIntent`
   exhaustively, as every appended intent is.

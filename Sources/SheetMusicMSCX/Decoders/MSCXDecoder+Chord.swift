@@ -8,7 +8,7 @@ extension Chord {
     private static let consumedChordChildren: Set = [
         "Arpeggio", "Articulation", "BeamMode", "ChordBracket", "ChordLine", "Lyrics",
         "Note", "NoteParenGroup", "Ornament", "Spanner", "Stem", "StemDirection", "Tremolo",
-        "TremoloSingleChord", "TremoloTwoChord", "acciaccatura",
+        "TremoloSingleChord", "TremoloTwoChord", "acciaccatura", "heldReading",
         "appoggiatura", "color", "dots", "durationType", "grace16",
         "grace16after", "grace32", "grace32after", "grace4", "grace8after",
         "move", "offset", "autoplace", "placement", "small", "staffMove", "track", "visible",
@@ -83,6 +83,7 @@ extension Chord {
             ),
         )
         chord.isWrittenDoubled = played != nil
+        chord.heldReadings = decodeHeldReadings(node)
         chord.beamMode = BeamMode.decode(in: node)
         chord.staffMove = decodeStaffMove(in: node)
         chord.elementProperties = ElementProperties(decodingMSCXChildrenOf: node)

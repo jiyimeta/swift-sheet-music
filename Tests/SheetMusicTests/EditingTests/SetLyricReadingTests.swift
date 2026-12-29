@@ -40,7 +40,8 @@ struct SetLyricReadingTests {
 
     @Test func `text that is no syllable refuses`() throws {
         var score = try Self.score()
-        for target in [ScoreTextID.lyric(anchor: Self.slot, verse: 1), .rehearsalMark(measureIndex: 0)] {
+        let rest = VoiceElementID(staff: Self.slot.staff, measureIndex: 0, voiceIndex: 0, elementIndex: 2)
+        for target in [ScoreTextID.lyric(anchor: rest, verse: 0), .rehearsalMark(measureIndex: 0)] {
             for reading in ["ワ", nil] {
                 let command = try #require(
                     try Self.command(for: .setLyricReading(text: target, reading: reading), in: score),
@@ -59,6 +60,39 @@ struct SetLyricReadingTests {
         #expect(Self.reading(in: score) == nil)
         _ = try undo.apply(to: &score)
         #expect(Self.reading(in: score) == "ワ")
+    }
+
+    @Test func `a note without a syllable keeps one reading a verse, until a syllable is written`() throws {
+        var score = EditingFixtures.chordAtIndex1()
+        let bare = score
+        for (verse, reading) in [(0, "ーイ"), (2, "ウ")] {
+            let intent = EditIntent.setLyricReading(text: .lyric(anchor: Self.slot, verse: verse), reading: reading)
+            let before = score
+            let inverse = try #require(try Self.command(for: intent, in: score)).apply(to: &score)
+            #expect(score.stableFingerprint != before.stableFingerprint)
+            #expect(try Self.command(for: intent, in: score) == nil)
+            var undone = score
+            _ = try inverse.apply(to: &undone)
+            #expect(undone == before)
+        }
+        #expect(Self.held(in: score) == [0: "ーイ", 2: "ウ"])
+        #expect(try Self.held(in: MSCXParser.parse(MSCXEncoder.encode(score))) == [0: "ーイ", 2: "ウ"])
+
+        let undo = try SetLyric(at: Self.slot, verse: 0, text: "は").apply(to: &score)
+        #expect(Self.held(in: score) == [2: "ウ"])
+        #expect(Self.reading(in: score) == nil)
+        _ = try undo.apply(to: &score)
+        #expect(Self.held(in: score) == [0: "ーイ", 2: "ウ"])
+        for verse in [0, 2] {
+            _ = try SetLyricReading(.lyric(anchor: Self.slot, verse: verse), nil).apply(to: &score)
+        }
+        #expect(score == bare)
+        #expect(score.stableFingerprint == bare.stableFingerprint)
+    }
+
+    private static func held(in score: Score) -> [Int: String]? {
+        guard case let .chord(chord)? = score[slot] else { return nil }
+        return chord.heldReadings
     }
 
     @Test func `it survives a save`() throws {

@@ -253,6 +253,7 @@ enum RangeCopyPlacement {
                 $0.arpeggio = nil
                 $0.bracket = nil
                 $0.lyrics = []
+                $0.heldReadings = [:]
                 $0.tremolo = chord.tremolo?.span == .single ? chord.tremolo : nil
             }
         }

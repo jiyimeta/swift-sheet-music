@@ -52,6 +52,7 @@ public struct RemoveNoteFromChord: EditCommand {
         // change the score's `stableFingerprint` across a save/reload.
         if chord.notes.isEmpty {
             chord.lyrics = []
+            chord.heldReadings = [:]
             chord.arpeggio = nil
             chord.bracket = nil
         }

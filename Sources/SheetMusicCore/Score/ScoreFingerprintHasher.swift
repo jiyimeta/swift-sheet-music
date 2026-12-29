@@ -287,6 +287,11 @@ struct FNV1a {
         for lyric in chord.lyrics {
             combine(lyric)
         }
+        for (verse, reading) in chord.heldReadings.sorted(by: { $0.key < $1.key }) {
+            combine(146)
+            combine(verse)
+            combine(reading)
+        }
         combine(chord.graceNotesBefore.count)
         for graceChord in chord.graceNotesBefore {
             combine(graceChord)

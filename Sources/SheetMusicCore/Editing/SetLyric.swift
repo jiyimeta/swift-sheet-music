@@ -9,8 +9,8 @@ import SheetMusicFoundation
 ///
 /// A write changes only the trimmed text, `syllabic`, `ticks` and normalized `verse`; it preserves the existing
 /// lyric's `properties`, `elementProperties` and `preservedMarkup`. `reading` is dropped when the text changes, since
-/// it was given for the old one. The inputs are scalar so a future `EditIntent` can wrap this command without needing
-/// to carry non-wire model metadata.
+/// it was given for the old one, and so is the verse's `Chord.heldReadings` entry. The inputs are scalar so a
+/// future `EditIntent` can wrap this command without needing to carry non-wire model metadata.
 ///
 /// > Note: This command is sugar over `ReplaceVoiceElement` —
 /// > read the chord, swap its `lyrics`, write it back. It exists
@@ -27,6 +27,7 @@ public struct SetLyric: EditCommand {
     /// Melisma length in ticks; `0` for none. Ignored when `text` is `nil`.
     public let ticks: Int
     private let restoredLyrics: [Lyric]?
+    private let restoredHeldReadings: [Int: String]
     private let destinationVerse: Int?
 
     public init(
@@ -42,10 +43,12 @@ public struct SetLyric: EditCommand {
         self.syllabic = syllabic
         self.ticks = ticks
         restoredLyrics = nil
+        restoredHeldReadings = [:]
         destinationVerse = nil
     }
 
-    private init(restoring lyrics: [Lyric], at location: VoiceElementID, verse: Int) {
+    private init(restoring chord: Chord, at location: VoiceElementID, verse: Int) {
+        let lyrics = chord.lyrics
         self.location = location
         self.verse = verse
         let lyric = lyrics.indices.contains(verse) ? lyrics[verse] : nil
@@ -53,6 +56,7 @@ public struct SetLyric: EditCommand {
         syllabic = lyric?.syllabic ?? .single
         ticks = lyric?.ticks ?? 0
         restoredLyrics = lyrics
+        restoredHeldReadings = chord.heldReadings
         destinationVerse = nil
     }
 
@@ -64,6 +68,7 @@ public struct SetLyric: EditCommand {
         syllabic = .single
         ticks = 0
         restoredLyrics = nil
+        restoredHeldReadings = [:]
         destinationVerse = destination
     }
 
@@ -81,9 +86,10 @@ public struct SetLyric: EditCommand {
         guard case var .chord(chord) = element else {
             throw Self.refused(.wrongElementKind(at: location, expected: .chord))
         }
-        let previous = chord.lyrics
+        let previous = chord
         if let restoredLyrics {
             chord.lyrics = restoredLyrics
+            chord.heldReadings = restoredHeldReadings
             score[location] = .chord(chord)
             return SetLyric(restoring: previous, at: location, verse: verse)
         }
@@ -105,6 +111,7 @@ public struct SetLyric: EditCommand {
                 Self.pad(&chord.lyrics, through: destinationVerse)
                 chord.lyrics[verse] = Lyric(text: "", verse: verse)
                 chord.lyrics[destinationVerse] = moved
+                chord.heldReadings[destinationVerse] = nil
                 Self.trim(&chord.lyrics)
             }
         } else if let text {
@@ -122,6 +129,7 @@ public struct SetLyric: EditCommand {
             lyric.ticks = ticks
             lyric.verse = verse
             chord.lyrics[verse] = lyric
+            chord.heldReadings[verse] = nil
         } else if chord.lyrics.indices.contains(verse) {
             chord.lyrics[verse] = Lyric(text: "", verse: verse)
             Self.trim(&chord.lyrics)

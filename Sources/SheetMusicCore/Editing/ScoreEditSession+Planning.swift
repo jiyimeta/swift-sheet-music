@@ -174,10 +174,7 @@ extension ScoreEditSession {
             return SetLyricGlottalStart(text, glottalStart)
         case let .setLyricReading(text, reading):
             let command = SetLyricReading(text, reading)
-            if let lyric = SetLyricReading.syllable(text, in: score), lyric.reading == command.reading {
-                return nil
-            }
-            return command
+            return command.isRestatement(in: score) ? nil : command
         case .setSlur, .setHairpin, .setPedal, .setVolta, .setOttava, .setTextLine, .setTrill, .setVibrato,
              .setPalmMute, .setLetRing, .removeSpanner, .removeSlur, .setGradualTempoChange:
             return spannerCommand(for: intent, in: score)

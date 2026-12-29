@@ -284,13 +284,15 @@ public enum DurationChangeAlgorithm {
             } else {
                 ChordNotes(notes)
             }
-            pieces.append(.chord(Chord(
+            var piece = Chord(
                 duration: dur,
                 notes: chordNotes,
                 arpeggio: isFirst ? src.arpeggio : nil,
                 bracket: isFirst ? src.bracket : nil,
                 lyrics: isFirst ? src.lyrics : [],
-            )))
+            )
+            piece.heldReadings = isFirst ? src.heldReadings : [:]
+            pieces.append(.chord(piece))
         }
         return pieces
     }

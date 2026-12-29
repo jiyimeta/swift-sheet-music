@@ -45,6 +45,17 @@ extension Chord {
         }
     }
 
+    /// The `<heldReading>` children of a `<Chord>`, by verse, `<no>` absent on the first as in `<Lyrics>`. One of a
+    /// verse with a syllable, which no edit writes, is not looked at by a reader of `Chord.heldReadings`.
+    static func decodeHeldReadings(_ node: XMLTreeNode) -> [Int: String] {
+        var readings: [Int: String] = [:]
+        for held in node.all("heldReading") {
+            guard let text = held.first("text")?.text, !text.isEmpty else { continue }
+            readings[Int(held.first("no")?.text ?? "0") ?? 0] = text
+        }
+        return readings
+    }
+
     /// A melisma's length in ticks at the file's division. MuseScore 4 writes it only as `<ticks_f>`, a fraction of a
     /// whole note (`TWrite::write(const Lyrics*)`), and 4.6's reader accepts nothing else; MuseScore 3.6 wrote the
     /// integer `<ticks>` beside it. `<ticks>` wins where both are present: MuseScore 3.6 writes the same length twice,

@@ -255,7 +255,7 @@ more commands: `SetNoteSmall` (80), `SetNotePlay` (81), `SetTextOffset`
 
 `SetLyricGlottalStart` (intent index 102) sets `Lyric.glottalStart` on one syllable, for a voice that sings the score. Nothing is engraved for it; the fingerprint walks it by occupants (tag 144). Retyping a syllable keeps the flag and removing the syllable drops it.
 
-`SetLyricReading` (intent index 103) sets `Lyric.reading` on one syllable: how it is pronounced where that differs from how it is written, in whatever spelling the host uses. Nothing is engraved for it; the fingerprint walks it by occupants (tag 145). It belongs to the text it was given for, so `SetLyric` with another text drops it, and with the same text keeps it.
+`SetLyricReading` (intent index 103) sets `Lyric.reading` on one syllable: how it is pronounced where that differs from how it is written, in whatever spelling the host uses. Nothing is engraved for it; the fingerprint walks it by occupants (tag 145). It belongs to the text it was given for, so `SetLyric` with another text drops it, and with the same text keeps it. On a chord with no syllable in the verse it sets `Chord.heldReadings` instead (tag 146): how the note goes on under a syllable held from before. Writing a syllable there drops it.
 
 ---
 

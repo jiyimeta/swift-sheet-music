@@ -643,8 +643,9 @@ public enum EditIntent: Sendable, Equatable {
     /// `SetLyricGlottalStart`.
     case setLyricGlottalStart(text: ScoreTextID, glottalStart: Bool)
 
-    /// How one syllable is pronounced where that differs from how it is written, or `nil` for as written. Resolves to
-    /// nothing to apply when the syllable already reads this way, and is refused as `.targetNotFound` when `text` names
-    /// no syllable. See `SetLyricReading`.
+    /// How one syllable is pronounced where that differs from how it is written, or `nil` for as written; on a chord
+    /// with no syllable in that verse, how the note it is held over goes on. Resolves to nothing to apply when it
+    /// already reads this way, and is refused as `.targetNotFound` when `text` names no lyric slot of a chord. See
+    /// `SetLyricReading`.
     case setLyricReading(text: ScoreTextID, reading: String?)
 }

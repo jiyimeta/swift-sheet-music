@@ -93,6 +93,7 @@ extension Chord {
         // Lyrics sit between durationType and the first <Note>: this matches MuseScore's serializer (Chord::write) and
         // is what both MS3 and MS4 readers expect.
         children += lyricNodes(options: options)
+        children += heldReadingNodes()
         // Per-note overrides for a tie whose partner is one of this
         // chord's own graces rather than the neighbouring real chord
         // the `tieForwardLocation` / `tieBackLocation` arguments were

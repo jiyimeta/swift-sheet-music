@@ -2,6 +2,16 @@ import SheetMusicCore
 import SheetMusicFoundation
 import SheetMusicXMLTools
 
+extension Chord {
+    /// `heldReadings` as `<heldReading>` elements, in verse order.
+    func heldReadingNodes() -> [XMLTreeNode] {
+        heldReadings.sorted { $0.key < $1.key }.map { verse, reading in
+            let number = verse == 0 ? [] : [XMLTreeNode(name: "no", text: String(verse))]
+            return XMLTreeNode(name: "heldReading", children: number + [XMLTreeNode(name: "text", text: reading)])
+        }
+    }
+}
+
 extension Lyric {
     /// Build the `<Lyrics>` element attached to a Chord. Mirrors the
     /// inverse of `MSCXDecoder+Chord` lyric reading: emits `<no>` for

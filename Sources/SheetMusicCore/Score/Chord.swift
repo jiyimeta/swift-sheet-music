@@ -17,6 +17,11 @@ public struct Chord: Sendable, Equatable {
     /// Lyrics syllable(s) attached to this chord, one per verse line.
     /// Most scores use a single verse (index 0). C++: `mu::engraving::Lyrics`.
     public var lyrics: [Lyric]
+    /// How this chord is pronounced in a verse it has no syllable of its own in, by verse: a note a syllable is
+    /// held over, where the word goes on changing (the second note of "boy"). A verse's syllable, once written,
+    /// carries `Lyric.reading` instead. Nothing is engraved for it. Written as `<heldReading>`, an element of this
+    /// package that MuseScore skips.
+    public var heldReadings: [Int: String] = [:]
     /// Grace notes that play *before* this chord. Stored in mscx
     /// (left-to-right) order. They don't consume voice time —
     /// `MidiRenderer+Grace` steals from this chord's head or the
