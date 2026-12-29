@@ -247,8 +247,9 @@ never a tracked path, and never a copyrighted corpus):
 
     Training/.venv/bin/python Training/generate/build_dataset.py generate \
         --root $R --seed $SEED --engines ms4 --per-face 2 --textures 100 \
-        --extra-sources ~/Desktop/free_score
+        --extra-sources $EXTRA_SCORES
 
+`$EXTRA_SCORES` is a directory of `.mscz` files you may train on; it is not in the repository.
 An `--extra-sources` score that carries no `<Style>` element cannot be
 given a face — style is applied by rewriting that element, since
 `mscore -S style.mss` is silently ignored on headless export. Such a

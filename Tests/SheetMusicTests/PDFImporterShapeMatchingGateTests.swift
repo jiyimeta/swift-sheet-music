@@ -45,11 +45,6 @@
             }
         }
 
-        private static var corpusPath: String {
-            FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Desktop/pdf_test/ギブス.pdf").path
-        }
-
         /// Tier 4 can only answer where the bundled Bravura exemplars built,
         /// and those reach the face through `BravuraFont`, which needs macOS
         /// 15 while this package deploys to macOS 14. With no exemplars Tier
@@ -79,13 +74,11 @@
         /// and this test's assertions fail — proving both signals actually
         /// depend on the flag rather than being coincidentally always true.
         ///
-        /// Skips gracefully (returns) when the developer's local PDF corpus
-        /// isn't present, so CI — which has no copy of this copyrighted
-        /// fixture — stays green; the assertions bite whenever the file IS
-        /// present, including every local run in this worktree.
-        @Test func defaultOptionsLeaveUnknownDiagnosticsAndLyricsIntact() throws {
-            let path = Self.corpusPath
-            guard FileManager.default.fileExists(atPath: path) else { return }
+        /// Skipped unless `SM_TEST_PDF` names the PDF (see `LocalTestAssets`):
+        /// it is copyrighted, so CI has no copy.
+        @Test(.enabled(if: LocalTestAssets.pdfPath != nil))
+        func defaultOptionsLeaveUnknownDiagnosticsAndLyricsIntact() throws {
+            let path = try #require(LocalTestAssets.pdfPath)
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
 
             let sink = DiagnosticSink()
@@ -129,10 +122,9 @@
         /// once the global switch is flipped on. Measured with the gate on
         /// (Task 14): 779 lyrics attach, identical to the default-off parse
         /// of this same PDF — the gate loses nothing on the real corpus.
-        @Test func shapeMatchingWithGateDoesNotCollapseLyrics() throws {
-            let path = Self.corpusPath
-            guard FileManager.default.fileExists(atPath: path), Self.tier4Available
-            else { return }
+        @Test(.enabled(if: LocalTestAssets.pdfPath != nil && tier4Available))
+        func shapeMatchingWithGateDoesNotCollapseLyrics() throws {
+            let path = try #require(LocalTestAssets.pdfPath)
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
 
             var options = PDFImportOptions()
@@ -175,10 +167,9 @@
         /// concurrently in another suite (Task 15 final review, C1).
         /// Per-`PDFImporter.parse` instance configuration makes that
         /// interference impossible by construction.
-        @Test func noGateAtPlaceholderThresholdReproducesTask12Collapse() throws {
-            let path = Self.corpusPath
-            guard FileManager.default.fileExists(atPath: path), Self.tier4Available
-            else { return }
+        @Test(.enabled(if: LocalTestAssets.pdfPath != nil && tier4Available))
+        func noGateAtPlaceholderThresholdReproducesTask12Collapse() throws {
+            let path = try #require(LocalTestAssets.pdfPath)
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
 
             var options = PDFImportOptions()

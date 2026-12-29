@@ -1,47 +1,47 @@
 #!/usr/bin/env bash
-# Copies developer-supplied assets from ~/Desktop into the Android
-# example's assets directory. All destinations are gitignored.
+# Copies the assets you supply into the Android example's assets directory. All destinations are gitignored.
 #
-# Assets copied:
-#   ~/Desktop/test.mscz  -> app/src/main/assets/test.mscz  (required)
-#   ~/Desktop/gm.sf2     -> app/src/main/assets/gm.sf2     (optional — audio)
+# Usage:
+#   Scripts/android-bundle-test-score.sh <score.mscz> [soundfont.sf2] [click-dir]
 #
-# If gm.sf2 is absent the app builds and parses scores normally; the
+#   score.mscz     -> app/src/main/assets/test.mscz
+#   soundfont.sf2  -> app/src/main/assets/gm.sf2 (audio playback)
+#   click-dir      -> its click_strong.wav and click_weak.wav (custom metronome click)
+#
+# Without a SoundFont the app builds and parses scores normally; the
 # Play button remains disabled (engine state stays STOPPED after prepare
-# fails with AudioBackendException.NoSoundfont). Download a General MIDI
-# SoundFont (e.g. GeneralUserGS.sf2 from schristiancollins.com) and
-# save it as ~/Desktop/gm.sf2 to enable audio playback.
+# fails with AudioBackendException.NoSoundfont). GeneralUser GS from
+# schristiancollins.com is a free General MIDI SoundFont.
 set -euo pipefail
+
+if [[ $# -lt 1 || $# -gt 3 ]]; then
+    echo "usage: $0 <score.mscz> [soundfont.sf2] [click-dir]" >&2
+    exit 2
+fi
+
+SRC_MSCZ="$1"
+SRC_SF2="${2:-}"
+CLICK_DIR="${3:-}"
+
+for src in "$SRC_MSCZ" ${SRC_SF2:+"$SRC_SF2"}; do
+    if [[ ! -f "$src" ]]; then
+        echo "error: $src not found" >&2
+        exit 1
+    fi
+done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 ASSETS_DIR="$ROOT/Examples/Android/app/src/main/assets"
 
-# ── test.mscz (required) ─────────────────────────────────────────────────────
-
-SRC_MSCZ="$HOME/Desktop/test.mscz"
-DST_MSCZ="$ASSETS_DIR/test.mscz"
-
-if [[ ! -f "$SRC_MSCZ" ]]; then
-    echo "error: $SRC_MSCZ not found" >&2
-    echo "      place a MuseScore file there (or a symlink) and rerun this script" >&2
-    exit 1
-fi
-
 mkdir -p "$ASSETS_DIR"
-cp "$SRC_MSCZ" "$DST_MSCZ"
-echo "copied $SRC_MSCZ -> $DST_MSCZ"
+cp "$SRC_MSCZ" "$ASSETS_DIR/test.mscz"
+echo "copied $SRC_MSCZ -> $ASSETS_DIR/test.mscz"
 
-# ── gm.sf2 (optional — enables audio playback) ───────────────────────────────
-
-SRC_SF2="$HOME/Desktop/gm.sf2"
-DST_SF2="$ASSETS_DIR/gm.sf2"
-
-if [[ -f "$SRC_SF2" ]]; then
-    cp "$SRC_SF2" "$DST_SF2"
-    echo "copied $SRC_SF2 -> $DST_SF2"
-else
-    echo "WARNING: $SRC_SF2 not found — audio will be silent." >&2
-    echo "         Download a General MIDI SoundFont (e.g. GeneralUserGS) and save as $SRC_SF2" >&2
+if [[ -n "$SRC_SF2" ]]; then
+    cp "$SRC_SF2" "$ASSETS_DIR/gm.sf2"
+    echo "copied $SRC_SF2 -> $ASSETS_DIR/gm.sf2"
+elif [[ ! -f "$ASSETS_DIR/gm.sf2" ]]; then
+    echo "WARNING: no SoundFont given — audio will be silent." >&2
 fi
 
 # ── click_strong.wav / click_weak.wav (optional — custom metronome click) ────
@@ -49,8 +49,10 @@ fi
 # via a MetronomeClickProvider, so the metronome plays these samples instead of
 # the GM drum-kit. Absent → the metronome falls back to GM (DefaultGm).
 
+[[ -n "$CLICK_DIR" ]] || exit 0
+
 for click in click_strong click_weak; do
-    src="$HOME/Desktop/$click.wav"
+    src="$CLICK_DIR/$click.wav"
     dst="$ASSETS_DIR/$click.wav"
     if [[ -f "$src" ]]; then
         cp "$src" "$dst"

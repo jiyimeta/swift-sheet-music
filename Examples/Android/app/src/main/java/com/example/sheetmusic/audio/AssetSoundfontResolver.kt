@@ -19,9 +19,8 @@ import java.io.File
  * silence. A follow-up should surface a "No SoundFont" warning in the UI.
  *
  * To supply the SoundFont:
- *   1. Place `gm.sf2` at `~/Desktop/gm.sf2`
- *   2. Run `Scripts/android-bundle-test-score.sh`
- *   3. Rebuild the app
+ *   1. Run `Scripts/android-bundle-test-score.sh <score.mscz> <soundfont.sf2>`
+ *   2. Rebuild the app
  */
 class AssetSoundfontResolver(private val context: Context) : SoundfontResolver {
 
@@ -50,7 +49,7 @@ class AssetSoundfontResolver(private val context: Context) : SoundfontResolver {
             android.util.Log.w(
                 "AssetSoundfontResolver",
                 "gm.sf2 not found in assets — audio will be silent. " +
-                    "Run Scripts/android-bundle-test-score.sh to install it."
+                    "Run Scripts/android-bundle-test-score.sh <score.mscz> <soundfont.sf2> to install it."
             )
             null
         }

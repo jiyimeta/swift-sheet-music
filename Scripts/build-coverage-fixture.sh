@@ -2,12 +2,12 @@
 # build-coverage-fixture.sh
 #
 # Packages Scripts/coverage-fixture.mscx into a MuseScore 4 .mscz bundle
-# and copies both the .mscx and .mscz to ~/Desktop/.
+# and copies both the .mscx and .mscz to the given directory.
 #
 # Usage:
-#   Scripts/build-coverage-fixture.sh
+#   Scripts/build-coverage-fixture.sh <output-dir>
 #
-# No arguments needed. Run from any directory inside the repository.
+# Run from any directory.
 # Requires: zip (pre-installed on macOS).
 
 set -euo pipefail
@@ -16,7 +16,7 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 FIXTURE_NAME="notation-coverage-fixture"
 SRC_MSCX="${SCRIPT_DIR}/coverage-fixture.mscx"
 OUT_DIR="${TMPDIR:-/tmp}/coverage-fixture-build"
-DESKTOP="${HOME}/Desktop"
+DEST="${1:?usage: $0 <output-dir>}"
 
 # ── 1. Validate source exists ─────────────────────────────────────────────────
 if [[ ! -f "${SRC_MSCX}" ]]; then
@@ -46,10 +46,11 @@ MSCZ_OUT="${OUT_DIR}/${FIXTURE_NAME}.mscz"
 # Must zip from inside the staging directory so paths in the archive are relative
 ( cd "${OUT_DIR}" && zip -q "${MSCZ_OUT}" "META-INF/container.xml" "${FIXTURE_NAME}.mscx" )
 
-# ── 4. Copy to Desktop ────────────────────────────────────────────────────────
-cp "${SRC_MSCX}" "${DESKTOP}/${FIXTURE_NAME}.mscx"
-cp "${MSCZ_OUT}" "${DESKTOP}/${FIXTURE_NAME}.mscz"
+# ── 4. Copy to the output directory ────────────────────────────────────────────────────────
+mkdir -p "${DEST}"
+cp "${SRC_MSCX}" "${DEST}/${FIXTURE_NAME}.mscx"
+cp "${MSCZ_OUT}" "${DEST}/${FIXTURE_NAME}.mscz"
 
 echo "Delivered:"
-echo "  ${DESKTOP}/${FIXTURE_NAME}.mscx"
-echo "  ${DESKTOP}/${FIXTURE_NAME}.mscz"
+echo "  ${DEST}/${FIXTURE_NAME}.mscx"
+echo "  ${DEST}/${FIXTURE_NAME}.mscz"

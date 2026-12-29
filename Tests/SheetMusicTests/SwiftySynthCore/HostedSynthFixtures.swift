@@ -42,14 +42,8 @@
         /// The click font's strong key; the weak one is 77. Both live in a bank-128 preset.
         static let strongKey = 76
 
-        /// GeneralUser GS — the copy in the folino checkout beside this one, or the path the other SwiftySynth suites
-        /// read. Suites that need real instruments are enabled only when it is there.
-        static let generalUserPath: String? = [
-            NSString(
-                string: "~/Developer/Personal/ios-apps/folino-ios/App/Resources/Soundfonts/GeneralUser-GS.sf2",
-            ).expandingTildeInPath,
-            "/Users/kiichi/Developer/Personal/ios-apps/Folino-iOS/App/Resources/Soundfonts/GeneralUser-GS.sf2",
-        ].first { FileManager.default.fileExists(atPath: $0) }
+        /// GeneralUser GS (see `LocalTestAssets`). Suites that need real instruments are enabled only when it is there.
+        static let generalUserPath = LocalTestAssets.soundfontPath
 
         /// The two-key click font `ClickSoundFontBuilder` writes, with square-wave samples `seconds` long.
         static func clickFontData(seconds: Double = 0.05) -> Data {

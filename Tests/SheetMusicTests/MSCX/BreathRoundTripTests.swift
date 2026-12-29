@@ -159,7 +159,7 @@ struct BreathRoundTripTests {
 
     @Test("MuseScore 3.6.2 fixture: all 8 symbols decode with correct kinds and pauses")
     func musescoreThreeFixtureDecodesAllSymbols() throws {
-        // User-provided fixture unpacked from ~/Desktop/test_breath.mscz.
+        // User-provided fixture unpacked from an `.mscz`.
         // Path is intentional: this test only runs locally where the file
         // exists, mirroring the project's "fixtures we own" rule.
         let path = "/tmp/test_breath_unpacked/test_breath.mscx"

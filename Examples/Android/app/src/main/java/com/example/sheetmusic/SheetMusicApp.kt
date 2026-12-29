@@ -63,10 +63,8 @@ private fun MissingFixtureMessage() {
     ) {
         Text(
             "test.mscz is not bundled.\n\n" +
-            "Place a MuseScore file at:\n" +
-            "  ~/Desktop/test.mscz\n\n" +
-            "Then run:\n" +
-            "  Scripts/android-bundle-test-score.sh\n\n" +
+            "Run:\n" +
+            "  Scripts/android-bundle-test-score.sh <score.mscz>\n\n" +
             "and rebuild the app.",
             style = MaterialTheme.typography.bodyLarge
         )

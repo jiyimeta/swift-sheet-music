@@ -4,7 +4,7 @@ import SheetMusicFoundation
 /// and recognized by the MSCX decoder.
 ///
 /// `v4` is the current default. `v3` covers MuseScore 3.x readers
-/// (programVersion 3.6.2 in `~/Desktop/test-min.mscx`). `v2` is
+/// (programVersion 3.6.2 in a minimal exported score). `v2` is
 /// **detection-only**: the decoder reports it when a file declares
 /// `<museScore version="2.x">` so consumers can surface a "MuseScore 2"
 /// badge, but the encoder normalizes `.v2` to `.v3` (see

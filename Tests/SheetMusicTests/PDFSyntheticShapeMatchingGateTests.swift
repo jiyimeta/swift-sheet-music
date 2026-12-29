@@ -9,9 +9,9 @@
     /// The music-font gate's regression tests, on a SYNTHETIC fixture.
     ///
     /// `PDFImporterShapeMatchingGateTests` asserts the same three behaviors,
-    /// but only when `~/Desktop/pdf_test/ギブス.pdf` is present — a
+    /// but only when `SM_TEST_PDF` names the PDF they were written on — a
     /// copyrighted file that cannot be committed. On CI that file is absent
-    /// and all three tests `return` before asserting anything, so the
+    /// and all three tests are skipped, so the
     /// "automated gate" the Task-12/14 ledger refers to does not actually
     /// run anywhere except one developer's machine. This file is that gate.
     ///

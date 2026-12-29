@@ -193,5 +193,4 @@ echo
 echo "Done. libSheetMusicAndroidJNI.so + libSwiftJava.so + runtime staged under:"
 echo "  $JNI_DIR/{arm64-v8a,x86_64}/"
 echo
-echo "Next: place ~/Desktop/test.mscz and run"
-echo "      Scripts/android-bundle-test-score.sh"
+echo "Next: Scripts/android-bundle-test-score.sh <score.mscz> [soundfont.sf2]"

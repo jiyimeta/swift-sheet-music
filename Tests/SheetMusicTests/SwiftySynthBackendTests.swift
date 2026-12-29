@@ -9,10 +9,9 @@
         import SheetMusicMIDI
         import Testing
 
-        let swiftySynthSoundfontPath =
-            "/Users/kiichi/Developer/Personal/ios-apps/Folino-iOS/App/Resources/Soundfonts/GeneralUser-GS.sf2"
-        let swiftySynthShinogonoPath =
-            NSString(string: "~/Downloads/shinogono.mscz").expandingTildeInPath
+        /// Empty, a path no file has, when the asset is not configured (see `LocalTestAssets`).
+        let swiftySynthSoundfontPath = LocalTestAssets.soundfontPath ?? ""
+        let swiftySynthShinogonoPath = LocalTestAssets.scorePath ?? ""
 
         var swiftySynthAssetsAvailable: Bool {
             let fm = FileManager.default

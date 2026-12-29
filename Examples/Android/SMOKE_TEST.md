@@ -6,10 +6,10 @@ Run this checklist on both:
 
 ## Prerequisites
 
-- `gm.sf2` (General MIDI SoundFont; GeneralUser GS is a free choice) installed at `~/Desktop/gm.sf2`
-- `test.mscz` MuseScore file at `~/Desktop/test.mscz`
+- A General MIDI SoundFont (GeneralUser GS is a free choice)
+- A MuseScore file
 - `Scripts/android-build-libs.sh` has run successfully
-- `Scripts/android-bundle-test-score.sh` has staged both files into `Examples/Android/app/src/main/assets/`
+- `Scripts/android-bundle-test-score.sh <score.mscz> <soundfont.sf2>` has staged both files into `Examples/Android/app/src/main/assets/`
 
 Build + install:
 ```

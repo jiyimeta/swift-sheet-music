@@ -12,8 +12,8 @@
     /// `GlyphBitmapTests.buildsCTFontFromAnchorEmbeddedProgram` assert the
     /// same pipeline — `extractEmbeddedFonts` → `/FontFile*` bytes →
     /// `makeCTFont` → real outlines — but only against
-    /// `~/Desktop/pdf_test/ギブス.pdf`, a copyrighted file that cannot be
-    /// committed. On CI they `return` before asserting. This file covers the
+    /// the PDF `SM_TEST_PDF` names, a copyrighted file that cannot be
+    /// committed. On CI they are skipped. This file covers the
     /// same path with a PDF built in memory, so the extraction that Tier 4
     /// and the music-font gate both stand on is actually verified somewhere.
     ///

@@ -204,9 +204,7 @@ The Compose example lives in `Examples/Android/`. From the repository root:
 
 ```bash
 Scripts/android-build-libs.sh
-cp /path/to/score.mscz ~/Desktop/test.mscz
-cp /path/to/GeneralUserGS.sf2 ~/Desktop/gm.sf2
-Scripts/android-bundle-test-score.sh
+Scripts/android-bundle-test-score.sh /path/to/score.mscz /path/to/GeneralUserGS.sf2
 ```
 
 Then open `Examples/Android/` in Android Studio. The score and SoundFont staged

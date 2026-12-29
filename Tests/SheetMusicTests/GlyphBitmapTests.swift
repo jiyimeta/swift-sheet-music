@@ -29,11 +29,10 @@
             #expect(normalizedBitmap(path: square) != normalizedBitmap(path: ring))
         }
 
-        @Test func buildsCTFontFromAnchorEmbeddedProgram() throws {
-            let p = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Desktop/pdf_test/ギブス.pdf")
-            guard FileManager.default.fileExists(atPath: p.path) else { return }
-            let doc = try #require(PDFDocument(url: p))
+        @Test(.enabled(if: LocalTestAssets.pdfPath != nil))
+        func buildsCTFontFromAnchorEmbeddedProgram() throws {
+            let path = try #require(LocalTestAssets.pdfPath)
+            let doc = try #require(PDFDocument(url: URL(fileURLWithPath: path)))
             let cgPage = try #require(doc.page(at: 0)?.pageRef)
             let fonts = PDFImporter.extractEmbeddedFonts(cgPage: cgPage)
             // Target the SMuFL music font DETERMINISTICALLY — Dictionary

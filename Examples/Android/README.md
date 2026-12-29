@@ -25,14 +25,9 @@ disabled without one.
 # from the repo root:
 Scripts/android-build-libs.sh        # cross-compile + stage .so per ABI
 
-# Provide your own MuseScore file (this is gitignored and never committed)
-cp /path/to/your/file.mscz ~/Desktop/test.mscz
-
-# Optional, but required for audible playback
-cp /path/to/GeneralUserGS.sf2 ~/Desktop/gm.sf2
-
-# Copies the available local assets into the gitignored app directory
-Scripts/android-bundle-test-score.sh
+# Copies your own MuseScore file, and a SoundFont (optional, but required for
+# audible playback), into the gitignored app directory. Never commit them.
+Scripts/android-bundle-test-score.sh /path/to/score.mscz /path/to/GeneralUserGS.sf2
 
 # Open the example in Android Studio
 open -a "Android Studio" Examples/Android
@@ -59,8 +54,8 @@ navigation.
   and `Android/SheetMusicAndroid/src/main/jniLibs/x86_64/libSheetMusicJNI.so`
   exist.
 - App starts but shows "test.mscz is not bundled." — run
-  `Scripts/android-bundle-test-score.sh` after putting a MuseScore file
-  at `~/Desktop/test.mscz`. Then rebuild and reinstall.
+  `Scripts/android-bundle-test-score.sh <score.mscz>`. Then rebuild and
+  reinstall.
 - `'semaphore.h' file not found` during Swift cross-compile — the NDK
   sysroot wasn't set up. See the project root's
   `docs/development/android.md`.

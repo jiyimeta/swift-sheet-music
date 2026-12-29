@@ -11,10 +11,8 @@
     /// true demand and never pins at the ceiling (MeltySynth-style quietest-first
     /// stealing, no process-global recycler). Local, copyrighted assets → gated.
     struct SwiftySynthVoiceTests {
-        static let soundfontPath =
-            "/Users/kiichi/Developer/Personal/ios-apps/Folino-iOS/App/Resources/Soundfonts/GeneralUser-GS.sf2"
-        static let shinogonoPath =
-            NSString(string: "~/Downloads/shinogono.mscz").expandingTildeInPath
+        static let soundfontPath = LocalTestAssets.soundfontPath ?? ""
+        static let shinogonoPath = LocalTestAssets.scorePath ?? ""
 
         static var assetsAvailable: Bool {
             let fm = FileManager.default

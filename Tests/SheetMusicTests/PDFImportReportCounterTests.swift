@@ -233,18 +233,24 @@
 
         /// A report counter and the diagnostics it mirrors must agree on every real parse. Counters whose
         /// diagnostic never fires on a fixture are compared at zero, which still guards against over-counting.
-        @Test func countersMatchTheirDiagnosticsOnRealFixtures() throws {
-            var inputs: [(name: String, data: Data)] = []
-            if #available(macOS 15.0, iOS 16.0, *) {
-                try inputs.append(("synthetic", PDFSwiftReaderEntryTests.fixtureData()))
-            }
-            let corpus = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop/pdf_test")
-            let files = (try? FileManager.default.contentsOfDirectory(atPath: corpus.path)) ?? []
-            for file in files.sorted() where file.hasSuffix(".pdf") {
-                if let data = try? Data(contentsOf: corpus.appendingPathComponent(file)) {
-                    inputs.append((file, data))
-                }
-            }
+        @Test func countersMatchTheirDiagnosticsOnTheSyntheticFixture() throws {
+            guard #available(macOS 15.0, iOS 16.0, *) else { return }
+            try expectCountersMatchDiagnostics([("synthetic", PDFSwiftReaderEntryTests.fixtureData())])
+        }
+
+        /// The same on every PDF in `SM_TEST_PDF_DIR` (see `LocalTestAssets`).
+        @Test(.enabled(if: LocalTestAssets.pdfDirectoryPath != nil))
+        func countersMatchTheirDiagnosticsOnRealFixtures() throws {
+            let corpus = try URL(fileURLWithPath: #require(LocalTestAssets.pdfDirectoryPath))
+            let files = try FileManager.default.contentsOfDirectory(atPath: corpus.path)
+                .filter { $0.hasSuffix(".pdf") }
+            #expect(!files.isEmpty)
+            try expectCountersMatchDiagnostics(files.sorted().map { file in
+                try (file, Data(contentsOf: corpus.appendingPathComponent(file)))
+            })
+        }
+
+        private func expectCountersMatchDiagnostics(_ inputs: [(name: String, data: Data)]) throws {
             for (name, data) in inputs {
                 let sink = DiagnosticSink()
                 let collector = PDFImportReportCollector()
