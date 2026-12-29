@@ -204,6 +204,10 @@ struct FNV1a {
         combineOccupied(lyric.elementProperties, visibleTag: 61, colorTag: 62, placementTag: 80)
         combineOccupied(lyric.properties, firstTag: 85)
         if lyric.glottalStart { combine(144) }
+        if let reading = lyric.reading {
+            combine(145)
+            combine(reading)
+        }
     }
 
     /// Recurses into the grace chord's own notes (via `combine(_ note:)`) rather than hashing a count, so a

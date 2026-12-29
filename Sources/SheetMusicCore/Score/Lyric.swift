@@ -64,6 +64,12 @@ public struct Lyric: Sendable, Equatable {
     /// library's own: MuseScore skips it, and a file without it reads `false`.
     public var glottalStart = false
 
+    /// How this one syllable is pronounced, where that differs from how it is written: 「は」 read ワ. The host decides
+    /// the spelling. Nothing is engraved for it. Written as `<reading>`, an element of this library's own like
+    /// `<glottalStart>`; `nil` is pronounced as written. It belongs to the text it was given for, so writing another
+    /// text over the syllable drops it (`SetLyric`).
+    public var reading: String?
+
     /// Source XML children this model does not represent.
     public var preservedMarkup: [PreservedXML] = []
 

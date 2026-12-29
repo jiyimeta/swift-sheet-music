@@ -35,6 +35,7 @@ extension Chord {
             )
             lyric.elementProperties = ElementProperties(decodingMSCXChildrenOf: lyricsNode)
             lyric.glottalStart = lyricsNode.first("glottalStart")?.text == "1"
+            lyric.reading = lyricsNode.first("reading").flatMap { $0.text.isEmpty ? nil : $0.text }
             lyricsMap[verse] = lyric
         }
         let maxVerse = lyricsMap.keys.max() ?? -1
@@ -63,7 +64,7 @@ extension Chord {
     /// `TextProperties.decode`, or `ElementProperties`.
     private static let consumedLyricsChildren: Set = [
         "bold", "color", "face", "framePadding", "frameType", "glottalStart", "italic",
-        "no", "offset", "autoplace", "placement", "size", "strike", "syllabic", "text", "ticks", "ticks_f",
-        "underline", "visible",
+        "no", "offset", "autoplace", "placement", "reading", "size", "strike", "syllabic", "text", "ticks",
+        "ticks_f", "underline", "visible",
     ]
 }

@@ -642,4 +642,9 @@ public enum EditIntent: Sendable, Equatable {
     /// syllable already says so, and is refused as `.targetNotFound` when `text` names no syllable. See
     /// `SetLyricGlottalStart`.
     case setLyricGlottalStart(text: ScoreTextID, glottalStart: Bool)
+
+    /// How one syllable is pronounced where that differs from how it is written, or `nil` for as written. Resolves to
+    /// nothing to apply when the syllable already reads this way, and is refused as `.targetNotFound` when `text` names
+    /// no syllable. See `SetLyricReading`.
+    case setLyricReading(text: ScoreTextID, reading: String?)
 }

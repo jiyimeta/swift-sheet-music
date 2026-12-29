@@ -8,8 +8,9 @@ import SheetMusicFoundation
 /// entries from the end.
 ///
 /// A write changes only the trimmed text, `syllabic`, `ticks` and normalized `verse`; it preserves the existing
-/// lyric's `properties`, `elementProperties` and `preservedMarkup`. The inputs are scalar so a future `EditIntent`
-/// can wrap this command without needing to carry non-wire model metadata.
+/// lyric's `properties`, `elementProperties` and `preservedMarkup`. `reading` is dropped when the text changes, since
+/// it was given for the old one. The inputs are scalar so a future `EditIntent` can wrap this command without needing
+/// to carry non-wire model metadata.
 ///
 /// > Note: This command is sugar over `ReplaceVoiceElement` —
 /// > read the chord, swap its `lyrics`, write it back. It exists
@@ -113,6 +114,9 @@ public struct SetLyric: EditCommand {
             }
             Self.pad(&chord.lyrics, through: verse)
             var lyric = chord.lyrics[verse]
+            if lyric.text != trimmed {
+                lyric.reading = nil
+            }
             lyric.text = trimmed
             lyric.syllabic = syllabic
             lyric.ticks = ticks

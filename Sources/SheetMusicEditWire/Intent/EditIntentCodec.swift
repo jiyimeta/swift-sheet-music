@@ -149,6 +149,7 @@ import Wirelet
 /// 100 = setPartTransposition(SetPartTranspositionIntentWire)
 /// 101 = setMetaTag(SetMetaTagIntentWire)
 /// 102 = setLyricGlottalStart(SetLyricGlottalStartIntentWire)
+/// 103 = setLyricReading(SetLyricReadingIntentWire)
 /// ```
 ///
 /// Cases 5…11 were appended in SP1, 12…13 in SP2, 14…15 for M1 solo scratch creation, 16…18 for M2 ensemble
@@ -169,8 +170,8 @@ import Wirelet
 /// was appended for removing a selected slur, 94 for saving the mix to the score, 95 for drum voice conversion, 96 for
 /// a gradual tempo change (rit. / accel.), 97 for entering ornaments, 98 for a stem
 /// direction, 99 for the score's text placement style, and 100 for changing a part's transposition. 97…100 are final
-/// (100 since 4.49.0). Cases 101 and 102 were appended for folino's singing voice — a metadata entry, and a syllable's
-/// glottal start — the catalogue's last. The next intent appends at 103.
+/// (100 since 4.49.0). Cases 101…103 were appended for folino's singing voice — a metadata entry, a syllable's glottal
+/// start and a syllable's reading — the catalogue's last. The next intent appends at 104.
 ///
 /// `InputNoteIntentWire` fields, in tag order:
 /// ```
@@ -1230,6 +1231,8 @@ public enum EditIntentWire {
     case setMetaTag(SetMetaTagIntentWire)
     /// Appended for folino's singing voice — index 102. Never renumber anything above it.
     case setLyricGlottalStart(SetLyricGlottalStartIntentWire)
+    /// Appended for folino's singing voice — index 103. Never renumber anything above it.
+    case setLyricReading(SetLyricReadingIntentWire)
 
     /// One `switch` over every intent, past the length rule and for the same reason `decoded(depth:)` states: the
     /// compiler's insistence that every case be encoded here is the only thing standing between an appended
@@ -1470,6 +1473,8 @@ public enum EditIntentWire {
             self = .setMetaTag(SetMetaTagIntentWire(name: name, value: value))
         case let .setLyricGlottalStart(text, glottalStart):
             self = .setLyricGlottalStart(SetLyricGlottalStartIntentWire(text: text, glottalStart: glottalStart))
+        case let .setLyricReading(text, reading):
+            self = .setLyricReading(SetLyricReadingIntentWire(text: text, reading: reading))
         case let .setNoteSmall(location, isSmall):
             self = .setNoteSmall(SetNoteSmallIntentWire(location: location, isSmall: isSmall))
         case let .setNotePlay(location, play):
@@ -1783,6 +1788,9 @@ public enum EditIntentWire {
         case let .setLyricGlottalStart(wire):
             let decoded = wire.decoded()
             return .setLyricGlottalStart(text: decoded.text, glottalStart: decoded.glottalStart)
+        case let .setLyricReading(wire):
+            let decoded = wire.decoded()
+            return .setLyricReading(text: decoded.text, reading: decoded.reading)
         case let .setTextVisible(wire):
             let decoded = wire.decoded()
             return .setTextVisible(text: decoded.text, visible: decoded.visible)

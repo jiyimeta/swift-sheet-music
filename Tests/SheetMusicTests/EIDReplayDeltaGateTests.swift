@@ -78,7 +78,7 @@ import Testing
             // Text and part-level value writes.
             case .setTextVisible, .setTextFont, .setTempoFont, .setLyricSyllables, .setLyricVerse,
                  .setPartNames, .setPartTransposition, .setStripMix, .setDrumsetEntry, .setMetaTag,
-                 .setLyricGlottalStart:
+                 .setLyricGlottalStart, .setLyricReading:
                 .preserved
             // The two rows P3 added to the table.
             case .addNoteToChord: .exactly(created: 1, deleted: 0)

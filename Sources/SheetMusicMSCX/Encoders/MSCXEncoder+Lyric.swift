@@ -31,6 +31,9 @@ extension Lyric {
         if glottalStart {
             children.append(XMLTreeNode(name: "glottalStart", text: "1"))
         }
+        if let reading {
+            children.append(XMLTreeNode(name: "reading", text: reading))
+        }
         children.append(contentsOf: elementProperties.mscxChildren())
         properties.appendXML(to: &children)
         children.append(encodeText(
