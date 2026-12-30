@@ -65,3 +65,8 @@ jobs:
       # the branch, before a tag exists.
       - name: SheetMusicEngine.version is CHANGELOG's newest release
         run: python3 Scripts/check-engine-version.py
+
+      # Edit refusals carry a typed reason, not authored text (the script's own header says how it tells). Only
+      # preflight.sh ran it, so a violation written in October 2026 stayed on main until the end of December.
+      - name: Edit refusals carry typed reasons
+        run: Scripts/gate-error-codes.sh

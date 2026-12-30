@@ -95,9 +95,12 @@ public struct RevoiceDrumStaff: EditCommand {
 
     private func validatedStaff(in score: Score) throws -> Staff {
         guard let target = score[staff] else { throw Self.refused(.staffNotFound(staff)) }
-        // A bar holds at most four voices.
-        guard voiceForPitch.values.allSatisfy({ (0 ... 3).contains($0) }) else {
-            throw Self.refused(.unexpected(description: "voice index out of range"))
+        // A bar holds at most four voices. The refusal names the lowest index outside them, so one map always refuses
+        // the same way, and uses the reason `CreateVoice` gives for a voice a bar cannot have.
+        if let voiceIndex = voiceForPitch.values.filter({ !(0 ... 3).contains($0) }).min() {
+            throw Self.refused(.targetNotFound(
+                VoiceElementID(staff: staff, measureIndex: 0, voiceIndex: voiceIndex, elementIndex: 0),
+            ))
         }
         return target
     }

@@ -97,9 +97,11 @@ struct RevoiceDrumStaffTests {
 
     @Test func `an out-of-range voice index is refused`() {
         var score = RevoiceFixtures.score([["H+K/4 H/4 H+S/4 H/4", "r/m"]])
-        let command = RevoiceDrumStaff(staff: RevoiceFixtures.staff, voiceForPitch: [36: 4], policy: .default)
+        let command = RevoiceDrumStaff(staff: RevoiceFixtures.staff, voiceForPitch: [36: 4, 38: 5], policy: .default)
         let refusal = Self.reason { try command.apply(to: &score) }
-        #expect(refusal == .unexpected(description: "voice index out of range"))
+        #expect(refusal == .targetNotFound(
+            VoiceElementID(staff: RevoiceFixtures.staff, measureIndex: 0, voiceIndex: 4, elementIndex: 0),
+        ))
     }
 
     @Test func `undo of the plan restores the score exactly`() throws {
